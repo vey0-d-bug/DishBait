@@ -33,6 +33,13 @@ namespace Leviathan.Contracts
     /// <summary>SurfaceHeightQuery.</summary>
     public interface ISurfaceField { SurfaceSample Sample(float x, float z, double time); }
     public interface IOdorField { OdorSample Sample(float3 pos); }
+    /// <summary>Added in version 4. Read-only, and safe to call from several threads at once.</summary>
+    public interface ISolidField
+    {
+        SolidSample Sample(float3 pos);
+        /// <summary>Same answer for many points. Use this inside loops and jobs.</summary>
+        void Sample(ReadOnlySpan<float3> pos, Span<SolidSample> into);
+    }
 
     // ---- 02 and 03 meet here ----------------------------------------------------------------------------------------
 
@@ -125,6 +132,10 @@ namespace Leviathan.Contracts
         IEventSink<TactileTelemetryFrame> Touch { get; }
         /// <summary>Added in version 2. 02 simulates the anglers whose Player is Session.LocalPlayer and only draws the others.</summary>
         IAnglerSource Anglers { get; }
+        /// <summary>Added in version 4.</summary>
+        ISolidField Solids { get; }
+        /// <summary>Added in version 4. Seats and poses are in the space of the boat; SpaceFormulas needs the boat to turn them into world space.</summary>
+        int CopyBoats(Span<BoatState> into);
     }
 
     /// <summary>Handed to 03. No player input and no sonar: a fish only knows what its senses report. It may not read AcousticImpulseEvent.Source.</summary>
@@ -138,6 +149,8 @@ namespace Leviathan.Contracts
         IEventStream<AcousticImpulseEvent> Sounds { get; }
         IEventSink<OdorPuffEmit> Odors { get; }
         IEventSink<FishDiagnosticTrace> Trace { get; }
+        /// <summary>Added in version 4. Keeps fish out of the steel, and lets one feel a wall about a body length away. Not a map: a fish has to see or remember a wreck to swim to it.</summary>
+        ISolidField Solids { get; }
     }
 
     /// <summary>

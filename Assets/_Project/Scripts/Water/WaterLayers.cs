@@ -43,11 +43,13 @@ namespace Leviathan.Water
         /// <summary>Wind stirs the warm layer deeper. Wind blowing north along the coast also pushes warm water out to sea and lifts the cold layer: the summer upwelling Jersey anglers know.</summary>
         static float ThermoclineTarget(in WeatherState w) { float north = w.WindVector.z; return Mathf.Clamp(9f + .45f * w.WindSpeed - .05f * north * w.WindSpeed, 4f, 21f); }
 
-        /// <summary>Steady state of wind push against bottom drag: about 2.5 cm/s for each m/s of wind along the coast.</summary>
+        /// <summary>Usual tidal speed near the bottom, m/s. It adds to the drag that a wind-driven current feels.</summary>
+        const float TideStir = .11f;
+        /// <summary>Steady state of wind push against bottom drag, u * sqrt(u^2 + tide^2) = push: about 1.6 cm/s for each m/s of wind along the coast.</summary>
         static float WindCurrentTarget(in WeatherState w)
         {
             float push = AirDrag(w.WindSpeed) * 1.22f / 1025f * w.WindSpeed * w.WindVector.z / SeaFormulas.BedDrag(Depth);
-            return CoastalDrift + Mathf.Sign(push) * Mathf.Sqrt(Mathf.Abs(push));
+            const float t = TideStir * TideStir; return CoastalDrift + Mathf.Sign(push) * Mathf.Sqrt((Mathf.Sqrt(t * t + 4 * push * push) - t) * .5f);
         }
 
         /// <summary>Drag of the sea surface on the wind. Large and Pond 1981.</summary>

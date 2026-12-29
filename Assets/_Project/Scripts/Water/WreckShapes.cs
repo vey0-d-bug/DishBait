@@ -7,11 +7,6 @@ using UnityEngine;
 
 namespace Leviathan.Water
 {
-    // Contracts version 4 brings these two under the same names. Then delete them here.
-    /// <summary>The nearest solid thing standing on the bottom. Distance is in metres, negative inside, and stops at 10. Normal points out of it.</summary>
-    public struct SolidSample { public float Distance; public float3 Normal; public SubstrateId Substrate; }
-    public interface ISolidField { SolidSample Sample(float3 pos); void Sample(ReadOnlySpan<float3> pos, Span<SolidSample> into); }
-
     /// <summary>
     /// The sunken cars and the locomotive as walls, roofs, doorways and windows, with the measures of Tools/blender/reef.py, standing where SceneForge puts the models.
     /// The flow tool, sight and scent all use this one shape, so a current runs through the same doorway that a fish can look through.
@@ -29,7 +24,8 @@ namespace Leviathan.Water
 
         public sealed class Wreck
         {
-            public Vector3 Position; public Quaternion Rotation, Inverse; public int Kind; public Part[] Parts; public Vector3 Half; public float Height, Radius;
+            public Vector3 Position; public Quaternion Rotation, Inverse; public int Kind; public Part[] Parts; public Part Hull; public Vector3 Half; public float Height, Radius;
+            // Hull: the smallest box round all parts. Nothing in the wreck is closer than that, so most questions stop there.
             /// <summary>From the world into the wreck's own space.</summary>
             public Vector3 Local(Vector3 p) => Inverse * (p - Position);
         }
@@ -52,7 +48,8 @@ namespace Leviathan.Water
                     w.Half = Vector3.Max(w.Half, new Vector3(Mathf.Abs(p.Centre.x) + p.Half.x, 0, Mathf.Abs(p.Centre.z) + p.Half.z));
                     w.Height = Mathf.Max(w.Height, p.Centre.y + p.Half.y);
                 }
-                w.Half.y = w.Height / 2; w.Radius = w.Half.magnitude; list.Add(w);
+                Vector3 lo = Vector3.one * 1e9f, hi = -lo; foreach (var p in w.Parts) { lo = Vector3.Min(lo, p.Centre - new Vector3(p.Half.x, p.Round ? p.Half.x : p.Half.y, p.Half.z)); hi = Vector3.Max(hi, p.Centre + new Vector3(p.Half.x, p.Round ? p.Half.x : p.Half.y, p.Half.z)); }
+                w.Hull = new Part((lo + hi) / 2, (hi - lo) / 2); w.Half.y = w.Height / 2; w.Radius = w.Half.magnitude; list.Add(w);
             }
             All = list.ToArray();
         }
@@ -113,7 +110,7 @@ namespace Leviathan.Water
             foreach (var w in All)
             {
                 Vector3 d = p - w.Position; float reach = w.Radius + w.Half.y + best; if (d.x * d.x + d.z * d.z > reach * reach) continue;
-                Vector3 q = w.Inverse * d; foreach (var part in w.Parts) best = Mathf.Min(best, Distance(part, q));
+                Vector3 q = w.Inverse * d; if (Distance(w.Hull, q) >= best) continue; foreach (var part in w.Parts) best = Mathf.Min(best, Distance(part, q));
             }
             return best;
         }
@@ -125,7 +122,7 @@ namespace Leviathan.Water
             foreach (var w in All)
             {
                 Vector3 d = p - w.Position; float reach = w.Radius + w.Half.y + best; if (d.sqrMagnitude > reach * reach) continue;
-                Vector3 q = w.Inverse * d; int hit = -1; for (int i = 0; i < w.Parts.Length; i++) { float x = Distance(w.Parts[i], q); if (x < best) { best = x; hit = i; } }
+                Vector3 q = w.Inverse * d; if (Distance(w.Hull, q) >= best) continue; int hit = -1; for (int i = 0; i < w.Parts.Length; i++) { float x = Distance(w.Parts[i], q); if (x < best) { best = x; hit = i; } }
                 if (hit >= 0) n = w.Rotation * Normal(w.Parts[hit], q);
             }
             return new SolidSample { Distance = best, Normal = new float3(n.x, n.y, n.z), Substrate = best < Far ? SubstrateId.ArtificialReef : SubstrateId.None };

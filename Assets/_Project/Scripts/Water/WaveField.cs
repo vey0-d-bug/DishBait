@@ -113,7 +113,7 @@ namespace Leviathan.Water
         {
             for (int id = 0; id < N * N; id++)
             {
-                if (t.K[id] == 0) { re[id] = im[id] = 0; continue; }
+                if (t.K[id] == 0) { buf[id] = buf[N * N + id] = 0; continue; }
                 double ph = -t.W[id] * time; ph -= Math.Floor(ph / (2 * Math.PI)) * 2 * Math.PI; float c = (float)Math.Cos(ph), s = (float)Math.Sin(ph), x = t.Re[id] * c - t.Im[id] * s, y = t.Re[id] * s + t.Im[id] * c;
                 if (what > 0) { float q = (what == 1 ? t.Kx[id] : t.Kz[id]) / t.K[id] / Flat(t, id); (x, y) = (-y * q, x * q); } // i k/|k|: water moves in ellipses, flatter near a shallow bottom
                 buf[id] = x; buf[N * N + id] = y;
@@ -192,8 +192,9 @@ namespace Leviathan.Water
         {
             float k = Shore(x, z), px = x, pz = z; float3 s, v;
             for (int i = 0; i < 3; i++) { Move(now, px, pz, out s, out _); px = x - s.x * k; pz = z - s.z * k; }
-            const float e = .2f; Move(now, px, pz, out s, out v); Move(now, px + e, pz, out var a, out _); Move(now, px, pz + e, out var b, out _);
-            float ax = e + (a.x - s.x) * k, ay = (a.y - s.y) * k, az = (a.z - s.z) * k, bx = (b.x - s.x) * k, by = (b.y - s.y) * k, bz = e + (b.z - s.z) * k;
+            // The slope comes from three points evenly round this one, so it isn't shifted to one side.
+            const float e = .13f, c30 = .8660254f * e, s30 = .5f * e; Move(now, px, pz, out s, out v); Move(now, px, pz + e, out var o, out _); Move(now, px + c30, pz - s30, out var a, out _); Move(now, px - c30, pz - s30, out var b, out _);
+            float ax = 2 * c30 + (a.x - b.x) * k, ay = (a.y - b.y) * k, az = (a.z - b.z) * k, bx = (o.x - (a.x + b.x) * .5f) * k, by = (o.y - (a.y + b.y) * .5f) * k, bz = 1.5f * e + (o.z - (a.z + b.z) * .5f) * k;
             float nx = by * az - bz * ay, ny = bz * ax - bx * az, nz = bx * ay - by * ax, l = 1f / MathF.Sqrt(nx * nx + ny * ny + nz * nz);
             return new SurfaceSample { Height = s.y * k, Normal = new float3(nx * l, ny * l, nz * l), OrbitalVelocity = new float3(v.x * k, v.y * k, v.z * k) };
         }
