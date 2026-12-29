@@ -43,7 +43,8 @@ namespace Leviathan.Water
         /// <summary>Forget everything. Used at the start and at every merge or split of worlds.</summary>
         void Reset()
         {
-            world = context.Session.WorldNumber; started = true; Scent.Clear(); cursor = 0; lastClock = double.NaN; state = WaterLayers.Settled(sky.Weather); Waves.SetWind(state.SeaWind); Refresh();
+            world = context.Session.WorldNumber; started = true; Scent.Clear(); while (context.Odors.Read(ref cursor, mail, out _) > 0) { } // scent still in the queue belongs to the old world, whatever its clock said
+            lastClock = double.NaN; state = WaterLayers.Settled(sky.Weather); Waves.SetWind(state.SeaWind); Refresh();
         }
 
         /// <summary>Takes over the host's water after a merge, so a guest has the same layers, clarity and waves.</summary>

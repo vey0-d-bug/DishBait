@@ -149,7 +149,9 @@ public static class Checks
 
     static void Swap(World w, ReefWater sea)
     {
-        w.Mail.Post(new OdorPuffEmit { Time = 99999, Concentration = 1, Origin = new float3(0, -20, 0) }); w.Number++; w.ClockSeconds = 40 * 86400; sea.Step(SimLoops.Odor, 12, .1f); Check("a new world starts without the old one's scent", sea.Scent.Count == 0, "0 puffs, and old mail is ignored");
+        w.Mail.Post(new OdorPuffEmit { Time = 99999, Concentration = 1, Origin = new float3(0, -20, 0) }); w.Number++; w.ClockSeconds = 40 * 86400; sea.Step(SimLoops.Odor, 12, .1f); int old = sea.Scent.Count;
+        w.Mail.Post(new OdorPuffEmit { Time = 12.1, Concentration = 1, Origin = new float3(0, -20, 0) }); w.Number++; sea.Step(SimLoops.Odor, 12.2, .1f); int near = sea.Scent.Count; w.Mail.Post(new OdorPuffEmit { Time = 12.3, Concentration = 1, Origin = new float3(0, -20, 0) }); sea.Step(SimLoops.Odor, 12.3, .1f);
+        Check("a new world starts without the old one's scent, even with nearly the same clock, and smells its own", old == 0 && near == 0 && sea.Scent.Count == 1, $"{old}, {near} and {sea.Scent.Count} puffs");
         var host = new World { Weather = WeatherState.Of(WeatherPreset.Rain), ClockSeconds = 5e5 }; var a = new ReefWater(host, host, sea.Bed, sea.Currents, sea.Bottom, 7); Run(host, a, 0, 60); var guest = new World { Weather = host.Weather, ClockSeconds = host.ClockSeconds, Number = 9 }; var b = new ReefWater(guest, guest, sea.Bed, sea.Currents, sea.Bottom, 7); b.Restore(a.State); a.Step(SimLoops.Meso, 60, .016f); b.Step(SimLoops.Meso, 60, .016f);
         var p = new float3(5, -18, 9); var s = a.Sample(p); var t = b.Sample(p); Check("a guest who gets the host's state has the host's water", s.Flow.z == t.Flow.z && s.TempC == t.TempC && a.Constants.ScatteringPerMetre.y == b.Constants.ScatteringPerMetre.y && a.Sample(3, 4, 77.7).Height == b.Sample(3, 4, 77.7).Height, "current, warmth, clarity and waves are identical");
     }
