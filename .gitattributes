@@ -1,0 +1,11 @@
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.wav binary
+*.lvh binary
+*.asset -text
+*.unity -text
+*.prefab -text
+*.mat -text
+*.meta text eol=lf
+*.cmd text eol=crlf

@@ -1,0 +1,19 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace Leviathan.Client
+{
+    /// <summary>Everything the runtime spawns by name. Filled by ProjectBuilder.</summary>
+    public sealed class GameAssets : ScriptableObject
+    {
+        public GameObject[] Prefabs; public Material[] Materials; public AudioClip[] Clips; public ComputeShader Ripples; public Shader Composite; public Material WaterDecal; public PanelSettings Panel; public Font Font; public Texture2D SoftParticle;
+        Dictionary<string, GameObject> p; Dictionary<string, Material> m; Dictionary<string, AudioClip> c;
+        static Dictionary<string, T> Map<T>(T[] a, string prefix) where T : UnityEngine.Object { var d = new Dictionary<string, T>(); foreach (var x in a) if (x != null) d[prefix.Length > 0 && x.name.StartsWith(prefix) ? x.name[prefix.Length..] : x.name] = x; return d; }
+        public GameObject Prefab(string n) => (p ??= Map(Prefabs, "")).TryGetValue(n, out var g) ? g : throw new ArgumentException("no prefab " + n);
+        public Material Mat(string n) => (m ??= Map(Materials, "M_")).TryGetValue(n, out var g) ? g : throw new ArgumentException("no material " + n);
+        public AudioClip Clip(string n) => (c ??= Map(Clips, "")).TryGetValue(n, out var g) ? g : throw new ArgumentException("no clip " + n);
+        public GameObject Spawn(string n, Transform parent = null) { var g = Instantiate(Prefab(n), parent, false); g.name = n; return g; }
+    }
+}

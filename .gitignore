@@ -32,3 +32,11 @@ __pycache__/
 .vs/
 .vscode/
 .idea/
+
+# Built by ProjectBuilder (Tools/build_all.cmd). Several GB, fully reproducible from code.
+/Assets/_Project/Generated/
+/Assets/_Project/Generated.meta
+/Assets/StreamingAssets/
+/Assets/StreamingAssets.meta
+/Assets/_Project/Scenes/
+/Assets/_Project/Scenes.meta

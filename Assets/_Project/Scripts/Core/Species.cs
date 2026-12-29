@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Leviathan.Core
 {
-    public enum SpeciesId : byte { RainbowTrout, AlpineGrayling, ChinookSalmon, LakeChar, GiantFjordCod, AtlanticHalibut, Leviathan }
+    public enum SpeciesId : byte { RainbowTrout, AlpineGrayling, ChinookSalmon, LakeChar, GiantFjordCod, AtlanticHalibut, Leviathan, SummerFlounder, BlackSeaBass }
     public enum LureType : byte { Crankbait, Spinner, Spoon, Fly, SoftShad, Jig, DeepRig }
 
     public sealed class SpeciesDef
@@ -22,6 +22,8 @@ namespace Leviathan.Core
         public int Population;
         public Dictionary<LureType, float> LureAffinity;
         public float LengthFor(float kg) => Mathf.Pow(kg / LengthCoeff, 1f / 3f);
+        /// <summary>Lies on the sand and feeds there.</summary>
+        public bool Bottom;
         public bool IsBoss => Id == SpeciesId.Leviathan;
     }
 
@@ -55,6 +57,12 @@ namespace Leviathan.Core
             new() { Id = SpeciesId.Leviathan, Name = "Apex Leviathan", Sectors = Sea, MinKg = 900f, TypicalKg = 1400f, MaxKg = 2600f, TrophyKg = 900f, LengthCoeff = 6.5f, TempOpt = 6, TempWidth = 9, MinOxygen = 3,
                 DepthMin = 25, DepthMax = 170, Strength = 17, Endurance = 1f, Wariness = 0.1f, Aggression = 0.9f, LightPreference = 0.05f, HatchFeeding = 0, JumpChance = 0.05f, BasePrice = 60, Population = 1,
                 LureAffinity = A(0.05f, 0, 0.2f, 0, 0.5f, 0.6f, 1f) },
+            new() { Id = SpeciesId.SummerFlounder, Name = "Summer Flounder", Sectors = new[] { SectorId.JerseyReef }, MinKg = 0.4f, TypicalKg = 1.5f, MaxKg = 10f, TrophyKg = 4.5f, LengthCoeff = 11f, TempOpt = 14, TempWidth = 5, MinOxygen = 4.5f, Bottom = true,
+                DepthMin = 9, DepthMax = 45, Strength = 14, Endurance = 0.5f, Wariness = 0.35f, Aggression = 0.7f, LightPreference = 0.2f, HatchFeeding = 0, JumpChance = 0, BasePrice = 26, Population = 44,
+                LureAffinity = A(0.1f, 0.1f, 0.45f, 0, 1f, 1f, 0.6f) },
+            new() { Id = SpeciesId.BlackSeaBass, Name = "Black Sea Bass", Sectors = new[] { SectorId.JerseyReef }, MinKg = 0.25f, TypicalKg = 0.9f, MaxKg = 4.5f, TrophyKg = 2.3f, LengthCoeff = 16f, TempOpt = 14, TempWidth = 5, MinOxygen = 4.5f,
+                DepthMin = 14, DepthMax = 38, Strength = 17, Endurance = 0.45f, Wariness = 0.3f, Aggression = 0.85f, LightPreference = 0.25f, HatchFeeding = 0, JumpChance = 0, BasePrice = 18, Population = 48,
+                LureAffinity = A(0.2f, 0.2f, 0.6f, 0, 0.7f, 1f, 0.7f) },
         };
         public static SpeciesDef Get(SpeciesId id) => All[(int)id];
     }

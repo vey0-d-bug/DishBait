@@ -1,0 +1,201 @@
+// Deterministic PBR texture synthesis. All tiling kinds repeat on [0,1). Every pixel is computed at the full target size.
+#pragma kernel CSColor
+#pragma kernel CSNormal
+#pragma kernel CSOcclusion
+#pragma target 5.0
+RWTexture2D<float4> _Color;   // sRGB colour, alpha
+RWTexture2D<float4> _Mask;    // metallic, occlusion, detail, smoothness
+RWTexture2D<float4> _Extra;   // coat, thickness, iridescence mask, iridescence thickness
+RWTexture2D<float> _Height;   // metres, before scaling
+Texture2D<float> _HeightIn;
+RWTexture2D<float4> _NormalOut;
+int _Size, _Kind, _Seed, _YStart, _Wrap; float _Bump;  // bump = metres covered by the texture
+float4 _A, _B, _C, _D, _P, _Q;  // colours and per-kind parameters
+
+uint H1(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; x ^= x >> 16; return x; }
+uint H3(int3 p) { return H1((uint)p.x * 73856093u ^ H1((uint)p.y * 19349663u ^ H1((uint)p.z * 83492791u + (uint)_Seed * 2654435u))); }
+float R1(uint h) { return (h & 0xffffffu) / 16777215.0; }
+float2 R2(uint h) { return float2(R1(h), R1(H1(h + 17u))); }
+float3 R3(uint h) { return float3(R1(h), R1(H1(h + 17u)), R1(H1(h + 31u))); }
+int2 Md(int2 a, int2 b) { return ((a % b) + b) % b; }
+float N(float2 uv, float2 per, int s)
+{
+    int2 P = max(1, (int2)round(per)); float2 x = uv * P; int2 i = (int2)floor(x); float2 f = x - i; float2 u = f * f * f * (f * (f * 6 - 15) + 10); float r[4];
+    [unroll] for (int k = 0; k < 4; k++) { int2 o = int2(k & 1, k >> 1); float a = R1(H3(int3(Md(i + o, P), s))) * 6.2831853; r[k] = dot(float2(cos(a), sin(a)), f - o); }
+    return lerp(lerp(r[0], r[1], u.x), lerp(r[2], r[3], u.x), u.y) * 1.5;
+}
+float F(float2 uv, float2 per, int oct, int s) { float a = 1, t = 0, r = 0; for (int o = 0; o < oct; o++) { r += a * N(uv, per, s + o * 7); t += a; a *= 0.5; per *= 2; } return r / t; }
+float Rg(float2 uv, float2 per, int oct, int s) { float a = 1, t = 0, r = 0; for (int o = 0; o < oct; o++) { float n = 1 - abs(N(uv, per, s + o * 7)); r += a * n * n; t += a; a *= 0.5; per *= 2; } return r / t; }
+// Cells: x = nearest distance, y = second minus first, z = id, w = random
+float4 W(float2 uv, float2 per, float jit, int s, out float2 off)
+{
+    int2 P = max(1, (int2)round(per)); float2 x = uv * P; int2 i = (int2)floor(x); float2 f = x - i; float d1 = 9, d2 = 9; uint id = 0; off = 0;
+    [loop] for (int v = -1; v <= 1; v++) [loop] for (int u = -1; u <= 1; u++) { int2 o = int2(u, v); uint h = H3(int3(Md(i + o, P), s)); float2 c = o + 0.5 + (R2(h) - 0.5) * jit - f; float d = length(c); if (d < d1) { d2 = d1; d1 = d; id = h; off = -c; } else d2 = min(d2, d); }
+    return float4(d1, d2 - d1, R1(H1(id + 5u)), R1(H1(id + 99u)));
+}
+float S(float a, float b, float x) { return smoothstep(a, b, x); }
+struct Surf { float3 col; float alpha, h, met, ao, sm, coat, thick, iri, irt; };
+
+Surf Wood(float2 uv)
+{
+    // _P: grain frequency, crack amount, grey weathering, moss. _Q: smoothness lo, hi, wet puddles, saw marks
+    Surf o = (Surf)0; float2 w = float2(F(uv, float2(3, 1), 4, 1), F(uv, float2(2, 2), 3, 2)); float knot = 0; float2 kw = 0; float2 off; float4 k = W(uv, float2(3, 2), 0.9, 3, off);
+    float kd = length(off * float2(1.0, 1.5)); float kn = (k.z > 0.55) ? 1 : 0; float kr = 0.07 + 0.05 * k.w; knot = kn * S(kr, kr * 0.55, kd); kw = kn * off * exp(-kd * kd * 40) * 0.22;
+    float x = uv.x + w.x * 0.022 + kw.x; float2 gu = float2(frac(x), uv.y); float ring = 0.5 + 0.5 * sin((x * _P.x + w.y * 1.7) * 6.2831853 + kn * 9 * exp(-kd * 9));
+    float fib = F(gu, float2(170, 5), 4, 11), fib2 = F(gu, float2(420, 14), 2, 12); float cr = 1 - abs(N(gu, float2(26, 2), 21) + 0.35 * N(gu, float2(70, 5), 22)); float crack = S(0.978 - 0.02 * _P.y, 0.998, cr) * S(-0.25, 0.35, F(uv, float2(5, 3), 3, 23)) * _P.y;
+    float worn = 0.5 + 0.5 * F(uv, float2(4, 3), 5, 31); float t = saturate(0.45 * ring + 0.35 + 0.5 * fib); float3 c = lerp(_A.rgb, _B.rgb, t); c = lerp(c, _C.rgb, saturate(_P.z * (0.45 + 0.8 * worn + 0.3 * fib - 0.2))); c *= 1 + 0.22 * fib2; c = lerp(c, _A.rgb * 0.35, knot * 0.85); c = lerp(c, _A.rgb * 0.12, saturate(crack * 1.2));
+    float moss = _P.w * S(0.05, 0.42, F(uv, float2(5, 5), 5, 41) + 0.12 * fib); c = lerp(c, _D.rgb * (0.7 + 0.6 * R1(H3(int3(uv * 900, 9)))), moss); float saw = _Q.w * (0.5 + 0.5 * sin(uv.y * 6.2831853 * 90 + 3 * w.x));
+    o.h = 0.0011 * ring * 0.5 + 0.0009 * fib + 0.0004 * fib2 - 0.0045 * crack - 0.0012 * knot * (0.5 + 0.5 * sin(kd * 300)) + 0.0016 * moss * (0.5 + R1(H3(int3(uv * 700, 8)))) + 0.0002 * saw; float wet = _Q.z * S(0.02, 0.30, F(uv, float2(9, 3), 5, 51) - 0.14 * fib + 0.05 * ring);
+    o.sm = lerp(lerp(_Q.x, _Q.y, saturate(0.5 + 0.5 * fib + 0.3 * w.y)), 0.92, wet); c *= lerp(1, 0.72, wet); o.h = lerp(o.h, 0.0006, wet * 0.75); o.coat = wet; o.col = c; o.alpha = 1; o.ao = 1 - 0.7 * crack; return o;
+}
+Surf Bark(float2 uv)
+{
+    Surf o = (Surf)0; float2 w = float2(F(uv, float2(4, 4), 4, 1), F(uv, float2(4, 4), 4, 2)) * 0.05; float2 off; float4 c = W(uv + w, float2(9, 5), 0.95, 3, off); float4 c2 = W(uv + w * 1.4, float2(22, 13), 0.95, 4, off); float pl = S(0.03, 0.30, c.y) * (0.6 + 0.4 * S(0.02, 0.2, c2.y)); float f = F(uv, float2(40, 20), 5, 5); float lay = F(uv, float2(8, 40), 4, 6);
+    o.h = 0.014 * pl + 0.003 * f + 0.0022 * lay + 0.004 * c.z * pl; o.col = lerp(_A.rgb, _B.rgb, saturate(pl * 0.8 + 0.5 * f)); o.col = lerp(o.col, _C.rgb, 0.55 * c.w * pl * S(-0.1, 0.4, lay + 0.3)); float li = S(0.18, 0.4, F(uv, float2(7, 7), 5, 8)) * pl; o.col = lerp(o.col, _D.rgb, li * 0.55); o.sm = 0.18 + 0.1 * f; o.ao = 0.35 + 0.65 * pl; o.alpha = 1; return o;
+}
+Surf Rock(float2 uv)
+{
+    // _P: speckle, crack depth, lichen, moss. _Q.x wetness
+    Surf o = (Surf)0; float2 w = float2(F(uv, float2(3, 3), 5, 1), F(uv, float2(3, 3), 5, 2)); float big = F(uv + w * 0.06, float2(4, 4), 7, 3); float2 off; float4 c = W(uv + w * 0.09, float2(4, 6), 1, 4, off); float cr = S(0.045, 0.0, c.y) * S(-0.3, 0.2, F(uv, float2(3, 3), 3, 5)); float strata = F(float2(uv.x + w.y * 0.05, uv.y + w.x * 0.10), float2(3, 22), 5, 6); float gr = F(uv, float2(260, 260), 3, 7); float4 sp = W(uv, float2(420, 420), 1, 8, off); float4 sp2 = W(uv, float2(170, 170), 1, 9, off);
+    float t = saturate(0.5 + 0.7 * big + 0.35 * strata); o.col = lerp(_A.rgb, _B.rgb, t); o.col = lerp(o.col, _C.rgb, S(0.1, 0.5, F(uv, float2(5, 5), 5, 10)) * 0.5); float3 s3 = sp.z > 0.72 ? 0.42 : sp.z < 0.2 ? 0.05 : dot(o.col, 0.33); o.col = lerp(o.col, s3 * float3(1, 0.98, 0.95), _P.x * 0.5 * S(0.65, 0.2, sp.x)); o.col = lerp(o.col, 0.6, _P.x * 0.35 * (sp2.z > 0.86) * S(0.5, 0.3, sp2.x));
+    float li = _P.z * S(0.12, 0.34, F(uv, float2(9, 9), 6, 12)); o.col = lerp(o.col, lerp(float3(0.42, 0.42, 0.33), float3(0.50, 0.40, 0.16), S(0.1, 0.4, F(uv, float2(4, 4), 2, 13))), li * 0.65); float mo = _P.w * S(0.0, 0.3, F(uv, float2(4, 4), 6, 14) - 0.15 * c.y); o.col = lerp(o.col, _D.rgb * (0.65 + 0.7 * R1(H3(int3(uv * 1400, 9)))), mo);
+    o.col *= 1 - 0.7 * cr * _P.y; o.h = 0.035 * big + 0.012 * strata + 0.0028 * gr + 0.0016 * S(0.6, 0.2, sp.x) * (sp.z - 0.5) - 0.022 * cr * _P.y + 0.006 * mo * (0.6 + 0.8 * R1(H3(int3(uv * 1100, 5)))); o.sm = lerp(0.24 + 0.14 * gr + 0.1 * big, 0.86, _Q.x); o.col *= lerp(1, 0.55, _Q.x); o.ao = 1 - 0.65 * cr; o.alpha = 1; o.coat = _Q.x; return o;
+}
+float3 StoneCol(float r, float r2) { float3 g = lerp(float3(0.30, 0.30, 0.29), float3(0.50, 0.48, 0.45), r2); if (r < 0.14) return float3(0.40, 0.24, 0.17) * (0.7 + 0.6 * r2); if (r < 0.30) return float3(0.47, 0.38, 0.25) * (0.75 + 0.5 * r2); if (r < 0.42) return float3(0.24, 0.29, 0.31) * (0.8 + 0.6 * r2); if (r < 0.52) return float3(0.60, 0.57, 0.52) * (0.8 + 0.4 * r2); if (r < 0.62) return float3(0.16, 0.17, 0.17) * (0.8 + 0.8 * r2); return g; }
+Surf Pebbles(float2 uv)
+{
+    Surf o = (Surf)0; o.alpha = 1; float base = F(uv, float2(60, 60), 5, 1); o.col = lerp(float3(0.20, 0.17, 0.13), float3(0.34, 0.29, 0.22), 0.5 + base); o.h = 0.003 * base; o.ao = 0.5; o.sm = 0.35; float2 wp = float2(F(uv, float2(30, 30), 3, 2), F(uv, float2(30, 30), 3, 3));
+    float P[4] = { 64, 34, 19, 11 };
+    [loop] for (int L = 0; L < 4; L++)
+    {
+        float2 off; float4 c = W(uv + wp * 0.16 / P[L], float2(P[L], P[L]), 0.8, 20 + L, off); if (L > 0 && c.w < 0.30 + 0.1 * L) continue; float an = c.z * 6.28; float2 q = float2(cos(an) * off.x + sin(an) * off.y, -sin(an) * off.x + cos(an) * off.y) * float2(1, 1.35 + 0.4 * c.w); float r = pow(pow(abs(q.x), 2.4) + pow(abs(q.y), 2.4), 1 / 2.4) / (0.42 + 0.08 * c.z); r = min(r, L == 0 ? r : 9);
+        float dome = sqrt(saturate(1 - r * r)); if (r >= 1 || (L == 0 && c.y < 0.02)) continue; float rnd = frac(c.z * 7.31), r2 = frac(c.w * 13.7); float3 sc = StoneCol(rnd, r2); float sn = F(uv, float2(300, 300), 3, 30 + L), vein = S(0.93, 1, 1 - abs(N(uv + c.zw, float2(24, 24), 40 + L))) * (r2 > 0.6); sc *= 1 + 0.28 * sn; sc = lerp(sc, 0.62, vein * 0.5); float hh = 0.9 / P[L] * (0.42 * dome + 0.05 * L); if (hh < o.h && L > 0) continue;
+        o.h = hh + 0.0006 * sn; o.col = sc; o.ao = lerp(0.25, 1, S(0.0, 0.55, dome)); o.sm = 0.42 + 0.22 * r2 + 0.1 * sn;
+    }
+    return o;
+}
+Surf Forest(float2 uv)
+{
+    Surf o = (Surf)0; o.alpha = 1; float n = F(uv, float2(6, 6), 6, 1), f = F(uv, float2(120, 120), 4, 2); o.col = lerp(_A.rgb, _B.rgb, saturate(0.5 + n + 0.4 * f)); o.h = 0.012 * n + 0.003 * f; o.ao = 0.75; float moss = S(-0.05, 0.3, F(uv, float2(5, 5), 5, 3)); float fz = R1(H3(int3(uv * 1500, 4))); o.col = lerp(o.col, _C.rgb * (0.55 + 0.9 * fz), moss * 0.85); o.h += moss * (0.006 + 0.004 * fz);
+    // Fallen needles and short grass: many thin strokes in three grids.
+    [loop] for (int L = 0; L < 5; L++) { float P = 58 + 23 * L; float2 off; int2 G = int2(P, P); float2 x = uv * G; int2 i = (int2)floor(x); [loop] for (int v = -1; v <= 1; v++) [loop] for (int u = -1; u <= 1; u++) { int2 j = i + int2(u, v); uint h = H3(int3(Md(j, G), 50 + L)); float2 c = j + R2(h) - x; float a = R1(H1(h + 3u)) * 3.14159; float2 d = float2(cos(a), sin(a)); float al = dot(c, d), ac = dot(c, float2(-d.y, d.x)) + 0.12 * al * al; float len = 0.55 + 0.4 * R1(H1(h + 8u)); float w = 0.045 * (1 - abs(al) / len); if (abs(al) < len && abs(ac) < w) { float r = R1(H1(h + 12u)); float3 nc = r > 0.6 ? _D.rgb : r > 0.3 ? float3(0.24, 0.13, 0.06) : float3(0.33, 0.22, 0.11); bool grass = moss > 0.4 && r < 0.75; if (grass) nc = _C.rgb * (1.1 + r); o.col = nc * (0.6 + 0.6 * (1 - abs(ac) / w)); o.h = 0.016 + 0.002 * L + 0.003 * (1 - abs(ac) / w); o.ao = 1; } } }
+    o.sm = 0.15 + 0.1 * fz; return o;
+}
+Surf Snow(float2 uv) { Surf o = (Surf)0; float n = F(uv, float2(4, 4), 7, 1), s = F(uv, float2(200, 200), 3, 2), d = F(uv, float2(3, 14), 5, 3); o.h = 0.05 * n + 0.012 * d + 0.0012 * s; o.col = lerp(float3(0.80, 0.85, 0.92), float3(0.95, 0.96, 0.98), saturate(0.6 + n)); o.sm = 0.35 + 0.25 * s; o.ao = 1; o.alpha = 1; return o; }
+Surf Silt(float2 uv) { Surf o = (Surf)0; float w = F(uv, float2(3, 3), 4, 1); float r = 0.5 + 0.5 * sin((uv.y * 11 + w * 1.3) * 6.2831853); float g = F(uv, float2(320, 320), 3, 2); o.h = 0.008 * r + 0.0015 * g + 0.02 * w; o.col = lerp(_A.rgb, _B.rgb, saturate(0.35 + 0.35 * r + 0.6 * g + 0.4 * w)); o.col = lerp(o.col, _C.rgb, 0.7 * S(0.1, 0.4, F(uv, float2(5, 5), 5, 3))); o.sm = 0.3; o.ao = 0.7 + 0.3 * r; o.alpha = 1; return o; }
+Surf Metal(float2 uv)
+{
+    // _P: brushed amount, wear, cast pits, fingerprints/stain. _Q: smoothness, metallic
+    Surf o = (Surf)0; float br = F(uv, float2(4, 700), 3, 1), pit = F(uv, float2(180, 180), 3, 2), st = F(uv, float2(5, 5), 6, 3); float scr = S(0.985, 1.0, 1 - abs(N(uv + F(uv, float2(3, 3), 2, 5) * 0.2, float2(14, 60), 4))) + S(0.988, 1.0, 1 - abs(N(uv + F(uv, float2(3, 3), 2, 6) * 0.2, float2(50, 9), 7))); float wear = _P.y * S(0.05, 0.3, st + 0.25 * pit); o.col = lerp(_A.rgb, _B.rgb, saturate(wear)); o.col *= 1 + 0.06 * br * _P.x; o.h = 0.00004 * br * _P.x + 0.00005 * pit * _P.z - 0.00002 * scr * _P.y; o.met = _Q.y * (1 - 0.35 * wear * _P.z); o.sm = saturate(_Q.x + 0.05 * br * _P.x - 0.28 * wear - 0.10 * _P.w * S(0, 0.3, F(uv, float2(9, 9), 5, 8)) - 0.08 * scr); o.ao = 1; o.alpha = 1; return o;
+}
+Surf Paint(float2 uv)
+{
+    // _P: orange peel, scratches, dirt, flake. _Q: smoothness, coat, droplets, grain
+    Surf o = (Surf)0; float pl = F(uv, float2(90, 90), 2, 1), g = F(uv, float2(420, 420), 2, 2), d = F(uv, float2(4, 4), 6, 3); float scr = S(0.988, 1.0, 1 - abs(N(uv + 0.2 * F(uv, float2(3, 3), 2, 5), float2(18, 40), 4))); o.col = _A.rgb * (1 + 0.05 * g); float2 off; float4 fl = W(uv, float2(900, 900), 1, 6, off); o.col = lerp(o.col, o.col + 0.35 * fl.z * float3(0.6, 0.75, 1), _P.w * (fl.z > 0.6)); float dirt = _P.z * S(0.0, 0.42, d + 0.2 * g); o.col = lerp(o.col, _B.rgb, dirt * 0.7); o.h = 0.00006 * pl * _P.x + 0.00003 * g * _Q.w - 0.00003 * scr * _P.y; o.sm = saturate(_Q.x + 0.03 * pl - 0.3 * dirt - 0.15 * scr * _P.y - 0.2 * _Q.w * (0.5 + 0.5 * g)); o.coat = _Q.y * (1 - dirt); o.met = 0; 
+    if (_Q.z > 0) { [loop] for (int L = 0; L < 3; L++) { float4 dr = W(uv, float2(34, 34) * (L + 1) * 1.6, 1, 70 + L, off); float r = (0.16 + 0.22 * dr.w) ; if (dr.z < _Q.z && dr.x < r) { float dm = sqrt(saturate(1 - dr.x * dr.x / (r * r))); o.h += 0.0016 / (L + 1) * dm; o.sm = 0.97; o.coat = 1; o.col *= 0.82; } } float rn = S(0.80, 0.97, 1 - abs(N(uv + float2(0.02 * F(uv, float2(4, 9), 3, 9), 0), float2(26, 2), 10))) * _Q.z; o.sm = lerp(o.sm, 0.95, rn); o.h += 0.0004 * rn; }
+    o.ao = 1; o.alpha = 1; return o;
+}
+Surf Cloth(float2 uv)
+{
+    // _P: threads per tile, wrinkle, wear, ripstop. _Q: smoothness, wet spots, twill
+    Surf o = (Surf)0; float2 t = uv * _P.x; int2 i = (int2)floor(t); float2 f = frac(t) - 0.5; bool over = _Q.z > 0.5 ? ((i.x + i.y) & 3) < 2 : ((i.x + i.y) & 1) == 0; float th = over ? (1 - 4 * f.x * f.x) * (0.75 + 0.25 * cos(f.y * 3.14)) : (1 - 4 * f.y * f.y) * (0.75 + 0.25 * cos(f.x * 3.14)); float fz = F(uv, float2(500, 500), 2, 1), w = F(uv, float2(7, 7), 6, 2), wr = Rg(uv + 0.05 * w, float2(5, 5), 4, 3); float rn = R1(H3(int3(Md(over ? i.xx : i.yy, (int)_P.x), 4)));
+    o.col = lerp(_A.rgb, _B.rgb, saturate(0.45 * th + 0.35 * rn + 0.2)) * (1 + 0.14 * fz); o.col = lerp(o.col, _C.rgb, _P.z * S(0.05, 0.4, w + 0.3 * (wr - 0.6))); if (_P.w > 0) { float2 rs = frac(uv * 60); float r = max(S(0.93, 0.97, rs.x), S(0.93, 0.97, rs.y)); o.h += 0.00004 * r; o.col *= 1 - 0.08 * r; } o.h += 0.00005 * th + 0.0007 * _P.y * (wr - 0.6) + 0.00001 * fz; o.sm = _Q.x + 0.08 * fz; float2 off; float4 dr = W(uv, float2(45, 45), 1, 9, off); float wt = _Q.y * S(0.0, 0.25, F(uv, float2(6, 6), 5, 10)); if (_Q.y > 0 && dr.z < 0.5 && dr.x < 0.12 + 0.14 * dr.w) { float dm = sqrt(saturate(1 - dr.x * dr.x / ((0.12 + 0.14 * dr.w) * (0.12 + 0.14 * dr.w)))); o.h += 0.0011 * dm; o.sm = 0.95; o.coat = 1; } o.col *= 1 - 0.4 * wt; o.sm = lerp(o.sm, 0.55, wt); o.ao = 0.7 + 0.3 * th; o.alpha = 1; return o;
+}
+Surf Leather(float2 uv) { Surf o = (Surf)0; float2 off; float2 w = float2(F(uv, float2(20, 20), 3, 1), F(uv, float2(20, 20), 3, 2)); float4 c = W(uv + w * 0.012, float2(90, 90), 0.95, 3, off), c2 = W(uv + w * 0.02, float2(28, 28), 0.95, 4, off); float g = S(0.0, 0.22, c.y), cr = S(0.05, 0.0, c2.y); float w2 = F(uv, float2(4, 4), 6, 5); o.h = 0.00013 * g - 0.00010 * cr + 0.0008 * w2; o.col = lerp(_A.rgb, _B.rgb, saturate(0.5 + 0.9 * w2)) * (0.72 + 0.28 * g); float wear = S(0.12, 0.4, F(uv, float2(6, 6), 5, 6)); o.col = lerp(o.col, _C.rgb, wear * _P.x * 0.6); o.sm = _Q.x + 0.14 * w2 - 0.12 * wear; o.ao = 0.7 + 0.3 * g; o.alpha = 1; return o; }
+Surf Cork(float2 uv) { Surf o = (Surf)0; float2 off; float4 c = W(uv + 0.03 * F(uv, float2(9, 9), 3, 1), float2(34, 34), 1, 2, off), p = W(uv, float2(15, 9), 1, 3, off); float g = F(uv, float2(200, 200), 3, 4); float pit = (p.z > 0.45) * S(0.20 + 0.12 * p.w, 0.05, length(off * float2(1, 2.6)) + 0.12 * F(uv, float2(60, 60), 3, 5)); o.col = lerp(_A.rgb, _B.rgb, saturate(c.z * 0.75 + 0.3 * g + 0.15)); o.col *= 0.85 + 0.15 * S(0, 0.12, c.y); o.col = lerp(o.col, _C.rgb, pit * 0.9); o.h = 0.0003 * g - 0.0011 * pit + 0.00025 * S(0, 0.12, c.y); o.sm = 0.32 + 0.1 * g; o.ao = 1 - 0.6 * pit; o.alpha = 1; return o; }
+Surf Carbon(float2 uv) { Surf o = (Surf)0; float n = _P.x; float2 t = uv * n; int2 i = (int2)floor(t); float2 f = frac(t); bool a = ((i.x + i.y) & 3) < 2; float fb = a ? sin(f.x * 3.14159) : sin(f.y * 3.14159); float th = R1(H3(int3(a ? i.x * 40 + (int)(f.x * 24) : i.y * 40 + (int)(f.y * 24), a, 3))); o.col = lerp(0.012, 0.06, fb * 0.6 + 0.4 * th) * (a ? 1.25 : 0.8) * float3(0.95, 1, 1.08); o.met = 0.35; o.sm = 0.62 + 0.12 * th; o.coat = 1; o.h = 0.00006 * fb; o.ao = 1; o.alpha = 1; float2 off; float4 dr = W(uv, float2(30, 30), 1, 9, off); if (_P.y > 0 && dr.z < _P.y && dr.x < 0.1 + 0.16 * dr.w) { float rr = 0.1 + 0.16 * dr.w; o.h += 0.0009 * sqrt(saturate(1 - dr.x * dr.x / (rr * rr))); o.sm = 0.98; } return o; }
+Surf Thread(float2 uv) { Surf o = (Surf)0; float t = uv.y * _P.x; float f = frac(t) - 0.5; float br = 0.5 + 0.5 * sin((uv.x * _P.y + floor(t) * 0.5) * 6.2831853 + f * 5); float pr = sqrt(saturate(1 - 4 * f * f)); float r = R1(H3(int3((int)floor(t) % (int)_P.x, 0, 3))); o.col = lerp(_A.rgb, _B.rgb, br * 0.6 + 0.4 * r) * (0.45 + 0.55 * pr); o.h = 0.00035 * pr + 0.00008 * br; o.sm = _Q.x; o.coat = _Q.y; o.ao = 0.4 + 0.6 * pr; o.alpha = 1; return o; }
+Surf SkinS(float2 uv)
+{
+    Surf o = (Surf)0; float2 off; float2 w = float2(F(uv, float2(12, 12), 4, 1), F(uv, float2(12, 12), 4, 2)); float4 c = W(uv + w * 0.004, float2(260, 200), 1, 3, off), c2 = W(uv + w * 0.01, float2(95, 70), 1, 4, off); float g = S(0, 0.25, c.y), g2 = S(0, 0.16, c2.y); float b = F(uv, float2(6, 6), 6, 5), v = S(0.90, 1, 1 - abs(N(uv + w * 0.05, float2(5, 5), 6))); float sp = F(uv, float2(60, 60), 4, 7);
+    o.col = lerp(_A.rgb, _B.rgb, saturate(0.5 + 0.8 * b + 0.25 * sp)); o.col = lerp(o.col, _C.rgb, 0.35 * S(0.0, 0.5, F(uv, float2(9, 9), 4, 8))); o.col = lerp(o.col, o.col * float3(0.80, 0.88, 0.98), v * 0.35); o.col *= 0.92 + 0.08 * g; float fr = W(uv, float2(70, 70), 1, 9, off).x; o.h = 0.000035 * g + 0.00007 * g2 + 0.00004 * sp; o.sm = _Q.x + 0.10 * b - 0.08 * (1 - g); o.ao = 0.85 + 0.15 * g; o.thick = 0.55 + 0.3 * b; o.alpha = 1;
+    if (_Q.y > 0) { float wt = S(-0.15, 0.25, F(uv, float2(7, 7), 5, 10)); o.sm = lerp(o.sm, 0.86, wt * _Q.y); o.coat = wt * _Q.y; o.h = lerp(o.h, o.h * 0.55, wt); [loop] for (int L = 0; L < 2; L++) { float4 dr = W(uv, float2(55, 55) * (L + 1), 1, 70 + L, off); float r = 0.09 + 0.17 * dr.w; if (dr.z < 0.42 && dr.x < r) { o.h += 0.0011 / (L + 1) * sqrt(saturate(1 - dr.x * dr.x / (r * r))); o.sm = 0.97; o.coat = 1; } } }
+    return o;
+}
+Surf Needles(float2 uv)
+{
+    Surf o = (Surf)0; o.col = _A.rgb * 0.8; int2 cell = (int2)floor(uv * 2); float2 q = frac(uv * 2); int sd = cell.x + cell.y * 2; float2 p = float2(q.x - 0.5, q.y); float best = -1; float nx = N(uv, float2(16, 16), 3);
+    [loop] for (int k = -1; k < 34; k++)
+    {
+        float2 a, d; float len; if (k < 0) { a = float2(0, 0.0); d = float2(0, 1); len = 0.955; } else { uint h = H3(int3(k, sd, 9)); float t = 0.05 + 0.88 * (k + 0.6 * R1(h)) / 34.0; float s = (k & 1) ? 1 : -1; a = float2(0, t); float an = lerp(0.98, 0.62, t) + 0.22 * (R1(H1(h + 2u)) - 0.5); d = float2(s * sin(an), cos(an)); len = (0.47 * pow(1 - t, 0.62) * smoothstep(-0.08, 0.16, t) + 0.05) * (0.78 + 0.36 * R1(H1(h + 4u))); }
+        float2 r = p - a; float al = dot(r, d), ac = d.x * r.y - d.y * r.x; float bend = 0.10 * al * al * (k < 0 ? 0.4 : 1); ac += bend; if (al < -0.03 || al > len + 0.035) continue; float ad = abs(ac); float tw = 0.0042 * (1 - 0.7 * al / len) * (k < 0 ? 1.7 : 1); if (ad < tw && al > 0 && al < len) { if (best < 3) { best = 3; o.col = _C.rgb * (0.7 + 0.5 * (1 - ad / tw)); o.h = 0.004; } continue; }
+        [loop] for (int L = 0; L < 3; L++) { float cot = 0.75 + 0.35 * L; float sp = 0.0088; float qn = al - ad * cot + L * 0.0031; float idx = floor(qn / sp); uint hh = H3(int3((int)idx + k * 512, ac > 0 ? 1 : 0, 20 + L + sd * 5)); float nl = 0.030 * (0.65 + 0.6 * R1(hh)); if (ad > nl || idx * sp > len || idx < 0) continue; float dn = abs(qn / sp - idx - 0.5 + 0.5 * (R1(H1(hh + 1u)) - 0.5)) * sp / sqrt(1 + cot * cot); float wd = 0.00155 * sqrt(saturate(1.05 - ad / nl)); if (dn < wd) { float z = 1 + 0.5 * R1(H1(hh + 3u)) + 0.3 * (1 - dn / wd); if (z > best) { best = z; float3 g = lerp(_A.rgb, _B.rgb, saturate(0.25 + 0.6 * R1(H1(hh + 7u)) + 0.5 * al / len * 0.6 + 0.3 * nx)); o.col = g * (0.65 + 0.5 * (1 - dn / wd)); o.h = 0.002 * z; } } }
+    }
+    o.alpha = best > 0 ? 1 : 0; o.sm = 0.38; o.ao = 0.9; o.thick = 0.25; return o;
+}
+Surf Leaf(float2 uv) { Surf o = (Surf)0; float st = 0.5 + 0.5 * sin(uv.x * 6.2831853 * _P.x), f = F(uv, float2(60, 6), 4, 1), b = F(uv, float2(4, 4), 5, 2); float mid = exp(-pow((uv.x - 0.5) / 0.05, 2)); float3 c = lerp(_A.rgb, _B.rgb, saturate(uv.y * 0.75 + 0.4 * b + 0.15)); c = lerp(c, _C.rgb, saturate(S(0.72, 1.02, uv.y + 0.25 * b) + S(0.25, 0.5, F(uv, float2(9, 5), 4, 3)) * _P.y)); o.col = c * (0.86 + 0.14 * st + 0.2 * f) * (1 + 0.25 * mid); o.h = 0.0003 * st + 0.0006 * mid + 0.0002 * f; o.sm = _Q.x + 0.1 * f; o.thick = saturate(0.35 + 0.4 * mid); o.ao = 0.55 + 0.45 * S(0, 0.35, uv.y); o.alpha = 1; return o; }
+Surf Lily(float2 uv) { Surf o = (Surf)0; float2 p = uv * 2 - 1; float r = length(p), a = atan2(p.y, p.x); float v = 0; [loop] for (int k = 0; k < 22; k++) { float an = (k + 0.5) / 22.0 * 6.2831853 + 0.05 * sin(r * 9 + k); float d = abs(sin(a - an)) * r; if (cos(a - an) > 0) v = max(v, S(0.012 * (1.3 - r), 0.0, d)); } float b = F(uv, float2(5, 5), 6, 1), f = F(uv, float2(80, 80), 3, 2); o.col = lerp(_A.rgb, _B.rgb, saturate(0.5 + b + 0.2 * f)); o.col = lerp(o.col, _B.rgb * 1.35, v * 0.5); o.col = lerp(o.col, _C.rgb, S(0.90, 1.0, r + 0.08 * b) * 0.7 + 0.55 * S(0.28, 0.45, F(uv, float2(7, 7), 5, 3))); o.h = 0.0009 * v + 0.0003 * f + 0.002 * b; o.sm = 0.62 + 0.1 * f; o.thick = 0.4 + 0.4 * v; o.ao = 1; o.alpha = 1; float2 off; [loop] for (int L = 0; L < 2; L++) { float4 dr = W(uv, float2(13, 13) * (L + 1), 1, 70 + L, off); float rr = 0.10 + 0.2 * dr.w; if (dr.z < 0.34 && dr.x < rr) { o.h += 0.0045 / (L + 1) * sqrt(saturate(1 - dr.x * dr.x / (rr * rr))); o.sm = 0.98; o.coat = 1; } } return o; }
+
+// ---- fish. uv.x runs from snout to tail, uv.y 0..0.74 from back to belly, 0.76..1 holds six fin strips.
+float2 Scale(float2 p, float d, out float2 id)
+{
+    // Rows of overlapping discs. A scale nearer the head covers the ones behind it.
+    float2 g = float2(d * 0.62, d * 0.5); float bestS = 1e9; float2 r = float2(1, 0); id = 0; int ci = (int)floor(p.x / g.x);
+    [loop] for (int i = ci - 2; i <= ci + 1; i++) { float yo = (i & 1) ? 0.5 : 0; float jy = floor(p.y / (2 * g.y) - yo + 0.5); [loop] for (int j = -1; j <= 1; j++) { float2 c = float2((i + 0.5) * g.x, (jy + j + yo) * 2 * g.y); float2 q = (p - c) / (d * 0.62); q.x *= q.x < 0 ? 0.8 : 1; float l = length(q); if (l < 1 && c.x < bestS) { bestS = c.x; r = float2(l, q.x); id = float2(i, jy + j); } } }
+    return r;
+}
+float Spots(float2 p, float freq, float rad, float keep, int s) { float2 off; float2 x = p * freq; int2 i = (int2)floor(x); float r = 0; [loop] for (int v = -1; v <= 1; v++) [loop] for (int u = -1; u <= 1; u++) { int2 j = i + int2(u, v); uint h = H3(int3(j, s)); if (R1(H1(h + 5u)) > keep) continue; float2 c = j + 0.5 + (R2(h) - 0.5) * 0.8 - x; c *= 1 + 0.5 * (R2(H1(h + 9u)) - 0.5); float rr = rad * (0.55 + 0.8 * R1(H1(h + 7u))); r = max(r, S(rr, rr * 0.62, length(c))); } return r; }
+Surf FishBody(float2 uv)
+{
+    Surf o = (Surf)0; o.alpha = 1; int sp = (int)_P.x; float s = uv.x, a = saturate((uv.y - 0.005) / 0.73); float2 p = float2(s, a * 0.33); float b = F(uv, float2(9, 5), 5, 1), g = F(uv, float2(240, 100), 3, 2), wig = F(uv, float2(7, 3), 3, 3); float gill = _P.y; bool head = s < gill + 0.012 * sin(a * 9); float d = _P.z; float2 id; float2 sc = Scale(p + 0.0004 * g, d, id); float rn = R1(H3(int3(id, 5)));
+    float hd = S(gill + 0.012, gill - 0.004, s); float scl = (1 - hd) * S(0.985, 0.94, s); float dome = 1 - sc.x * sc.x, edge = S(0.78, 0.98, sc.x);
+    float back = S(0.42 + 0.05 * wig, 0.16, a), belly = S(0.62, 0.80, a + 0.04 * wig), side = saturate(1 - back - belly); float3 c = _A.rgb * back + _B.rgb * side + _C.rgb * belly; float silver = side * 0.9 + belly * 0.35; float irid = side + 0.35 * belly + 0.3 * back; float3 stripe = 0; float sm = 0.80;
+    if (sp == 0) { float st = exp(-pow((a - 0.485 - 0.01 * sin(s * 12)) / 0.062, 2)) * S(0.06, 0.2, s) * S(0.97, 0.8, s) * (0.75 + 0.5 * b); c = lerp(c, _D.rgb, saturate(st * 0.62)); float ck = exp(-pow((s - gill * 0.74) / 0.045, 2) - pow((a - 0.52) / 0.13, 2)); c = lerp(c, _D.rgb * float3(1.05, 0.9, 1.0), ck * 0.55); float k = Spots(p, 62, 0.24, lerp(0.75, 0.25, S(0.2, 0.62, a)) * S(0.70, 0.60, a) * lerp(0.8, 1.2, s), 7); c = lerp(c, float3(0.035, 0.035, 0.03), k * 0.92); }
+    else if (sp == 1) { c = lerp(c, _D.rgb, 0.35 * exp(-pow((a - 0.45) / 0.2, 2)) * (0.5 + b)); float k = Spots(p, 40, 0.13, 0.32 * S(0.6, 0.3, s) * S(0.62, 0.5, a), 7); c = lerp(c, 0.04, k * 0.9); float ln = 0.5 + 0.5 * cos(p.y / d * 6.2831853); c *= 1 - 0.12 * ln * side; }
+    else if (sp == 2) { float bl = exp(-pow((a - 0.33) / 0.055, 2)); c = lerp(c, _D.rgb, bl * 0.65 * (0.8 + 0.5 * b)); float k = Spots(p, 58, 0.26, 0.5 * S(0.43, 0.30, a) * S(0.10, 0.25, s), 7); c = lerp(c, float3(0.03, 0.035, 0.035), k * 0.85); silver = side + 0.7 * belly; }
+    else if (sp == 3) { float k = Spots(p, 34, 0.26, 0.6 * S(0.80, 0.66, a), 7) ; c = lerp(c, _D.rgb, k * 0.75); float vm = S(0.75, 0.95, Rg(uv, float2(38, 16), 2, 9)) * back; c = lerp(c, _D.rgb * 0.8, vm * 0.4); c = lerp(c, float3(0.62, 0.22, 0.08), belly * 0.55 * S(0.2, 0.5, s)); silver *= 0.35; }
+    else if (sp == 4) { float m = F(uv, float2(16, 9), 5, 8), k = Spots(p + 0.004 * m, 48, 0.30, 0.55 * S(0.78, 0.62, a), 7); c = lerp(c, _D.rgb, saturate(0.5 * S(-0.05, 0.3, m) * (1 - belly) + 0.6 * k)); float ll = exp(-pow((a - 0.42 + 0.10 * S(0.25, 0.5, s) - 0.02) / 0.010, 2)) * S(gill, gill + 0.05, s); c = lerp(c, 0.62, ll * 0.7); silver *= 0.15; irid *= 0.3; }
+    else if (sp == 5) { float m = F(uv, float2(14, 8), 6, 8); c = lerp(_A.rgb, _B.rgb, saturate(0.5 + 1.2 * m)); float k = Spots(p + 0.01 * m, 22, 0.32, 0.45, 7); c = lerp(c, _D.rgb, k * 0.6 * S(-0.1, 0.2, b + 0.2)); silver = 0; irid = 0.12; }
+    else { float m = F(uv, float2(12, 7), 6, 8), pl = Rg(uv, float2(30, 14), 3, 9); c = lerp(_A.rgb, _B.rgb, saturate(0.4 + 0.9 * m)); c = lerp(c, _C.rgb, belly * 0.8); c = lerp(c, _D.rgb, S(0.8, 0.97, pl) * 0.4); float k = Spots(p, 26, 0.10, 0.5 * S(0.62, 0.4, abs(a - 0.45) * 3), 7); o.iri = 0; silver = 0.05; irid = 0.5; c = lerp(c, float3(0.10, 0.75, 0.70), k); }
+    float plate = hd * (sp < 4 ? 1 : 0.3); c = lerp(c, c * (0.92 + 0.3 * b), 1); c *= lerp(1, 0.74 + 0.30 * dome + 0.16 * rn, scl); c = lerp(c, c * 0.55, edge * scl * 0.5 * (1 - 0.6 * belly)); c = lerp(c, 0.9, scl * silver * S(0.55, 0.2, abs(sc.x - 0.45) * 3) * (rn > 0.72) * 0.25);
+    o.col = saturate(c * (1 + 0.10 * g)); o.h = scl * (0.0011 * d / 0.008) * (0.75 * dome + 0.35 * (0.5 - 0.5 * sc.y)) + 0.00016 * g + 0.0005 * b * hd; o.met = saturate(silver * lerp(0.55, 0.78, scl) * (0.75 + 0.4 * rn)); o.met = lerp(o.met, 0.45 * silver + 0.15, hd * plate); o.sm = sm + 0.05 * rn - 0.18 * edge * scl + 0.03 * g; o.ao = 1 - 0.35 * edge * scl; o.coat = 0.85 - 0.35 * edge * scl; o.iri = saturate(irid * (0.55 + 0.45 * rn) * (0.7 + 0.5 * b)); o.irt = saturate(0.42 + 0.30 * rn + 0.35 * b + 0.2 * (a - 0.4)); o.thick = 0.9; return o;
+}
+Surf FishFin(float2 uv)
+{
+    Surf o = (Surf)0; o.alpha = 1; int sp = (int)_P.x; float cx = uv.x * 6; int cell = (int)floor(cx); float u = (frac(cx) - 0.03) / 0.94, v = saturate((uv.y - 0.76) / 0.235); float n = cell == 4 ? 24 : cell == 0 ? 14 : 12; float br = 1 + step(0.45, v) ; float x = u * n; float r1 = abs(frac(x) - 0.5) * 2; float fork = abs(frac(x) - 0.5) * 2 - S(0.35, 1, v) * 0.45; float ray = S(0.30, 0.05, abs(fork)) ; float seg = 0.75 + 0.25 * S(0.1, 0.3, abs(frac(v * 34) - 0.5)); float f = F(uv, float2(300, 80), 3, 1), b = F(uv, float2(30, 12), 4, 2);
+    float3 c = lerp(_Q.rgb, _D.rgb, 0); float3 fin = _B.rgb; float3 F0[4] = { float3(0.42, 0.36, 0.20), float3(0.62, 0.30, 0.20), float3(0.55, 0.33, 0.20), float3(0.62, 0.32, 0.22) }; if (sp == 0) fin = cell == 0 || cell >= 4 ? F0[0] : cell == 1 ? F0[1] : F0[2]; else if (sp == 1) fin = cell == 0 ? float3(0.30, 0.26, 0.36) : float3(0.42, 0.34, 0.22); else if (sp == 2) fin = cell == 2 ? float3(0.16, 0.18, 0.21) : cell == 1 || cell == 3 ? float3(0.52, 0.42, 0.33) : float3(0.44, 0.36, 0.20); else if (sp == 3) fin = cell == 0 || cell >= 4 ? float3(0.22, 0.20, 0.13) : float3(0.66, 0.27, 0.10); else if (sp == 4) fin = float3(0.30, 0.25, 0.15); else if (sp == 5) fin = float3(0.20, 0.17, 0.10); else fin = float3(0.06, 0.09, 0.09);
+    c = fin * (0.8 + 0.35 * b + 0.15 * f); c = lerp(c, c * 0.50, ray * seg * 0.8); if (sp == 0 || sp == 2) { if (cell == 0 || cell == 4 || cell == 5) { float k = Spots(float2(u * (cell == 4 ? 1.7 : 1), v), 11, 0.30, 0.62, 7 + cell); c = lerp(c, 0.035, k * 0.88); } } if (sp == 1 && cell == 0) { float k = Spots(float2(u * 1.5, v), 8, 0.26, 0.8, 7); c = lerp(c, float3(0.55, 0.12, 0.22), k * 0.8); c = lerp(c, float3(0.6, 0.18, 0.2), S(0.9, 0.98, v)); } if (sp == 3 && cell > 0 && cell < 4) c = lerp(c, 0.85, S(0.12, 0.04, u)); c = lerp(c, c * 1.25 + 0.04, S(0.85, 1, v) * 0.4); c = lerp(c, _B.rgb, S(0.14, 0.0, v) * 0.6);
+    o.col = saturate(c); o.h = 0.0022 * ray * seg + 0.0003 * f; o.sm = 0.74 + 0.08 * f; o.thick = lerp(0.12, 0.75, saturate(ray * 0.8 + S(0.2, 0, v))); o.coat = 0.8; o.ao = 1; return o;
+}
+Surf Eye(float2 uv) { Surf o = (Surf)0; float2 p = uv * 2 - 1; float r = length(p), a = atan2(p.y, p.x); float f = F(float2(a / 6.2831853 + 0.5, r), float2(70, 4), 4, 1), b = F(uv, float2(9, 9), 4, 2); float pr = _P.x * (1 + 0.10 * max(0, -cos(a)) * _P.y); o.col = lerp(_A.rgb, _B.rgb, saturate(0.5 + 1.1 * f + 0.4 * b)); o.col = lerp(o.col, _C.rgb, S(0.72, 0.9, r + 0.08 * f)); o.col = lerp(o.col, _D.rgb, S(pr + 0.09, pr + 0.02, r) * 0.7); o.col = lerp(o.col, 0.004, S(pr + 0.012, pr - 0.012, r)); o.met = _P.z * S(pr, pr + 0.05, r) * S(0.9, 0.75, r); o.sm = 0.97; o.coat = 1; o.ao = 1; o.alpha = 1; return o; }
+Surf HumanEye(float2 uv) { Surf o = (Surf)0; o.col = lerp(float3(0.62, 0.58, 0.54), float3(0.16, 0.10, 0.06), 0.35); o.sm = 0.9; o.coat = 1; o.ao = 1; o.alpha = 1; return o; }
+Surf Lure(float2 uv)
+{
+    // u from nose to tail, v from belly to back
+    Surf o = (Surf)0; o.alpha = 1; float s = uv.x, v = uv.y; float back = S(0.62, 0.86, v), bel = S(0.36, 0.16, v); float n = F(uv, float2(20, 9), 4, 1); float3 c = lerp(_B.rgb, _A.rgb, back); c = lerp(c, _C.rgb, bel); float2 id; float2 sc = Scale(float2(s, v * 0.36), 0.026, id); float rn = R1(H3(int3(id, 5))); float sb = S(0.24, 0.30, s); c *= lerp(1, 0.75 + 0.45 * (1 - sc.x * sc.x) + 0.1 * rn, sb * (1 - bel));
+    if (_P.x > 0) { float b = 0; [loop] for (int k = 0; k < 7; k++) { float c0 = 0.27 + k * 0.105; b = max(b, S(0.024, 0.012, abs(s - c0 - 0.02 * sin(v * 9 + k) - 0.02 * n) + 0.05 * S(0.55, 0.25, v))); } c = lerp(c, _D.rgb, b * _P.x * S(0.24, 0.40, v)); } if (_P.y > 0) { float k = Spots(float2(s, v * 0.36), 26, 0.28, 0.6 * S(0.4, 0.6, v), 7); c = lerp(c, 0.03, k * _P.y); } c = lerp(c, _C.rgb, S(0.20, 0.12, s) * bel); c = lerp(c, _A.rgb * 0.6, S(0.92, 0.98, v)); o.col = c; o.met = 0.45 * (1 - back) * (1 - bel) * _P.z; o.sm = 0.86; o.coat = 1; o.iri = 0.6 * _P.z; o.irt = 0.3 + 0.5 * rn; o.h = 0.00012 * (1 - sc.x * sc.x) * sb; o.ao = 1; return o;
+}
+Surf Window(float2 uv) { Surf o = (Surf)0; float w = F(uv, float2(3, 3), 3, 1); float3 c = lerp(float3(1.0, 0.56, 0.20), float3(1.0, 0.78, 0.42), S(0.15, 0.75, uv.y + 0.1 * w)); float lamp = exp(-dot((uv - float2(0.68, 0.62)) * float2(3.2, 4), (uv - float2(0.68, 0.62)) * float2(3.2, 4))); c *= 0.40 + 1.5 * lamp; float cur = max(S(0.20, 0.13, uv.x + 0.02 * sin(uv.y * 14)), S(0.80, 0.87, uv.x + 0.02 * sin(uv.y * 12))); c = lerp(c, float3(0.62, 0.30, 0.13) * (0.55 + 0.35 * sin(uv.x * 190)), cur * 0.8); float furn = S(0.30, 0.27, uv.y + 0.05 * step(0.45, uv.x) - 0.09 * step(0.72, uv.x)); c *= 1 - 0.75 * furn; float shelf = step(0.45, uv.y) * step(uv.y, 0.80) * step(0.28, uv.x) * step(uv.x, 0.52); float bk = R1(H3(int3(uv.x * 60, uv.y * 9, 3))); c *= 1 - shelf * (0.25 + 0.55 * bk) * step(0.12, frac(uv.y * 9)); o.col = c; o.sm = 0.95; o.ao = 1; o.alpha = 1; return o; }
+Surf Screen(float2 uv)
+{
+    Surf o = (Surf)0; float d = 0.30 + 0.24 * F(float2(uv.x, 0.5), float2(3, 1), 5, 1) + 0.05; float3 c = lerp(float3(0.01, 0.05, 0.13), float3(0.02, 0.18, 0.34), uv.y); float bed = S(d + 0.012, d, uv.y); c = lerp(c, lerp(float3(1, 0.75, 0.1), float3(0.65, 0.10, 0.03), saturate((d - uv.y) * 5)), bed); float2 off; float4 f = W(uv, float2(9, 7), 1, 5, off); c += (uv.y > d + 0.05) * (f.z > 0.72) * S(0.035, 0.0, abs(off.y + 1.4 * off.x * off.x - 0.05)) * S(0.3, 0.2, abs(off.x)) * float3(1, 0.65, 0.1); float2 g = abs(frac(uv * float2(8, 5)) - 0.5); c += 0.05 * S(0.485, 0.5, max(g.x, g.y)); o.col = saturate(c); o.sm = 0.9; o.ao = 1; o.alpha = 1; return o;
+}
+Surf Lcd(float2 uv) { Surf o = (Surf)0; o.col = float3(0.47, 0.52, 0.42) * (0.95 + 0.05 * F(uv, float2(60, 60), 2, 1)); int D[4] = { 125, 111, 127, 47 }; int seg[4] = { 0x3f, 0x5b, 0x3f, 0x3f }; [loop] for (int k = 0; k < 4; k++) { float2 q = (uv - float2(0.14 + 0.19 * k, 0.24)) / float2(0.13, 0.52); q.x -= q.y * 0.12; bool on = false; float w = 0.15; if (q.x > -0.05 && q.x < 1.05 && q.y > -0.05 && q.y < 1.05) { int m = seg[k]; if ((m & 1) && q.y > 1 - w && q.x > 0.12 && q.x < 0.88) on = true; if ((m & 2) && q.x > 1 - w * 1.3 && q.y > 0.54 && q.y < 0.94) on = true; if ((m & 4) && q.x > 1 - w * 1.3 && q.y > 0.06 && q.y < 0.46) on = true; if ((m & 8) && q.y < w && q.x > 0.12 && q.x < 0.88) on = true; if ((m & 16) && q.x < w * 1.3 && q.y > 0.06 && q.y < 0.46) on = true; if ((m & 32) && q.x < w * 1.3 && q.y > 0.54 && q.y < 0.94) on = true; if ((m & 64) && abs(q.y - 0.5) < w * 0.5 && q.x > 0.12 && q.x < 0.88) on = true; } if (on) o.col = 0.05; } if (length((uv - float2(0.305, 0.27)) * float2(1.6, 1)) < 0.03) o.col = 0.05; o.sm = 0.85; o.ao = 1; o.alpha = 1; return o; }
+Surf Paper(float2 uv) { Surf o = (Surf)0; float l = frac(uv.y * _P.x); float n = F(uv, float2(3, 400), 3, 1); o.col = lerp(_A.rgb, _B.rgb, saturate(0.5 + n)) * (0.78 + 0.22 * S(0, 0.25, l)); o.h = 0.0003 * n; o.sm = 0.15; o.ao = 0.8; o.alpha = 1; return o; }
+Surf Carpet(float2 uv) { Surf o = (Surf)0; float2 off; float4 c = W(uv, float2(320, 320), 1, 1, off); o.col = _A.rgb * (0.5 + 0.8 * c.z) * (0.6 + 0.6 * S(0.7, 0.1, c.x)); o.h = 0.002 * S(0.7, 0.0, c.x) * (0.5 + c.w); o.sm = 0.1; o.ao = 0.5 + 0.5 * S(0.7, 0.1, c.x); o.alpha = 1; return o; }
+Surf NonSkid(float2 uv) { Surf o = (Surf)0; float2 q = frac(uv * float2(40, 40)) - 0.5; q = float2(q.x + q.y, q.x - q.y); float d = S(0.40, 0.30, max(abs(q.x), abs(q.y))); float n = F(uv, float2(5, 5), 6, 1), g = F(uv, float2(300, 300), 2, 2); o.col = lerp(_A.rgb, _B.rgb, saturate(0.5 + 0.9 * n)) * (0.9 + 0.1 * d + 0.06 * g); float wet = _P.x * (0.55 + 0.45 * S(-0.35, 0.3, F(uv, float2(3, 3), 6, 3))); o.h = 0.0006 * d * (1 - 0.65 * wet) + 0.0001 * g; o.sm = lerp(0.38, 0.95, wet); o.col *= lerp(1, 0.74, wet); o.coat = wet; o.ao = 0.85 + 0.15 * d; o.alpha = 1; return o; }
+
+Surf Eval(float2 uv)
+{
+    switch (_Kind)
+    {
+        case 0: return Wood(uv); case 1: return Bark(uv); case 2: return Rock(uv); case 3: return Pebbles(uv); case 4: return Forest(uv); case 5: return Snow(uv); case 6: return Silt(uv); case 7: return Metal(uv); case 8: return Paint(uv); case 9: return Cloth(uv); case 10: return Leather(uv); case 11: return Cork(uv); case 12: return Carbon(uv); case 13: return Thread(uv);
+        case 14: return SkinS(uv); case 15: return Needles(uv); case 16: return Leaf(uv); case 17: return Lily(uv); case 18: if (uv.y < 0.75) return FishBody(uv); return FishFin(uv); case 19: return Eye(uv); case 20: return HumanEye(uv); case 21: return Lure(uv); case 22: return Window(uv); case 23: return Screen(uv); case 24: return Lcd(uv); case 25: return Paper(uv); case 26: return Carpet(uv); default: return NonSkid(uv);
+    }
+}
+[numthreads(8, 8, 1)] void CSColor(uint3 id : SV_DispatchThreadID)
+{
+    uint2 q = uint2(id.x, id.y + _YStart); if (q.x >= (uint)_Size || q.y >= (uint)_Size) return; Surf s = Eval((q + 0.5) / _Size); _Color[q] = float4(saturate(s.col), s.alpha); _Mask[q] = saturate(float4(s.met, s.ao, 0.5, s.sm)); _Extra[q] = saturate(float4(s.coat, s.thick, s.iri, s.irt)); _Height[q] = s.h;
+}
+int2 Wp(int2 p) { return _Wrap ? Md(p, _Size) : clamp(p, 0, _Size - 1); }
+[numthreads(8, 8, 1)] void CSNormal(uint3 id : SV_DispatchThreadID)
+{
+    int2 p = int2(id.x, id.y + _YStart); if (p.x >= _Size || p.y >= _Size) return; float e = _Bump / _Size; float x = 0, y = 0; 
+    x = (_HeightIn[Wp(p + int2(1, 0))] - _HeightIn[Wp(p - int2(1, 0))]) * 2 + _HeightIn[Wp(p + int2(1, 1))] - _HeightIn[Wp(p + int2(-1, 1))] + _HeightIn[Wp(p + int2(1, -1))] - _HeightIn[Wp(p + int2(-1, -1))]; y = (_HeightIn[Wp(p + int2(0, 1))] - _HeightIn[Wp(p - int2(0, 1))]) * 2 + _HeightIn[Wp(p + int2(1, 1))] - _HeightIn[Wp(p + int2(1, -1))] + _HeightIn[Wp(p + int2(-1, 1))] - _HeightIn[Wp(p + int2(-1, -1))];
+    float3 n = normalize(float3(-x / (8 * e), -y / (8 * e), 1)); _NormalOut[p] = float4(n * 0.5 + 0.5, 1);
+}
+[numthreads(8, 8, 1)] void CSOcclusion(uint3 id : SV_DispatchThreadID)
+{
+    int2 p = int2(id.x, id.y + _YStart); if (p.x >= _Size || p.y >= _Size) return; float h = _HeightIn[p], occ = 0; [loop] for (int r = 0; r < 4; r++) { int d = 2 << (r * 1); d = r == 0 ? 2 : r == 1 ? 6 : r == 2 ? 16 : 36; float m = d * _Bump / _Size; [loop] for (int k = 0; k < 8; k++) { float a = (k + r * 0.4) * 0.7853981; occ += saturate((_HeightIn[Wp(p + int2(round(cos(a) * d), round(sin(a) * d)))] - h) / m * 0.9 - 0.05); } }
+    float4 v = _Mask[p]; v.g *= saturate(1 - occ / 32 * 1.5); _Mask[p] = v;
+}

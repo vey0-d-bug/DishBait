@@ -97,10 +97,13 @@ namespace Leviathan.Core
             f.Hunger = rng.Range(0.2f, 0.8f); f.Curiosity = rng.Range(0.3f, 1f); f.Wariness = Mathf.Clamp01(def.Wariness * Mathf.Lerp(1.25f, 0.75f, g.Boldness) * Mathf.Lerp(0.8f, 1.25f, Mathf.InverseLerp(0, def.TrophyKg, kg)));
             if (f.IsTrophy) f.Name = def.IsBoss ? "The Leviathan" : Titles[(int)(f.Id % (uint)Titles.Length)];
             if (!Bed.TryFindWater(rng, Home, HomeRadius, Mathf.Max(1f, def.DepthMin), out var p) && !Bed.TryFindWater(rng, Home, HomeRadius, 1f, out p)) p = Home;
-            f.Pos = new Vector3(p.x, -Mathf.Min(PreferredDepth(f), Bed.DepthAt(p.x, p.y) * 0.85f), p.y);
+            f.Pos = new Vector3(p.x, f.Def.Bottom ? -Bed.DepthAt(p.x, p.y) + 0.3f : -Mathf.Min(PreferredDepth(f), Bed.DepthAt(p.x, p.y) * 0.85f), p.y);
             f.Goal = f.Pos; f.Yaw = rng.Range(0, 360); f.TailPhase = rng.Range(0, 6.28f);
             Fish.Add(f); return f;
         }
+
+        /// <summary>Places every fish again inside the home circle.</summary>
+        public void Gather() { foreach (var f in Fish) { if (!Bed.TryFindWater(rng, Home, HomeRadius, Mathf.Max(1f, f.Def.DepthMin), out var p) && !Bed.TryFindWater(rng, Home, HomeRadius, 1f, out p)) p = Home; f.Pos = new Vector3(p.x, f.Def.Bottom ? -Bed.DepthAt(p.x, p.y) + 0.3f : -Mathf.Min(PreferredDepth(f), Bed.DepthAt(p.x, p.y) * 0.85f), p.y); f.Goal = f.Pos; } }
 
         /// <summary>How well a depth suits a fish: temperature, oxygen, light and learned fear.</summary>
         public float Comfort(Fish f, float depth)
@@ -252,7 +255,7 @@ namespace Leviathan.Core
                 if ((new Vector2(g.x, g.z) - Home).magnitude > HomeRadius) continue;
                 float bed = Bed.DepthAt(g.x, g.z);
                 if (bed < Mathf.Max(0.8f, f.Def.DepthMin * 0.8f)) continue;
-                g.y = -Mathf.Clamp(want + rng.Range(-1f, 1f), 0.3f, Mathf.Max(0.35f, bed - 0.25f - f.Length * 0.15f)); f.Goal = g; return;
+                g.y = f.Def.Bottom ? -(bed - 0.10f - f.Length * 0.12f) : -Mathf.Clamp(want + rng.Range(-1f, 1f), 0.3f, Mathf.Max(0.35f, bed - 0.25f - f.Length * 0.15f)); f.Goal = g; return;
             }
             f.Goal = new Vector3(Home.x, -want, Home.y);
         }

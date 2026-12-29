@@ -35,6 +35,9 @@ namespace Leviathan.Net
             World.BountyPosted += _ => All(Msg.Bounties, WriteBounties);
         }
 
+        readonly System.Collections.Concurrent.ConcurrentQueue<Action<WorldServer>> queue = new();
+        /// <summary>Runs an action on the server thread before the next step.</summary>
+        public void Run(Action<WorldServer> a) => queue.Enqueue(a);
         public void Start() { thread = new Thread(Loop) { IsBackground = true, Name = "Leviathan server" }; thread.Start(); }
 
         void Loop()
@@ -51,7 +54,7 @@ namespace Leviathan.Net
 
         public void Step(float dt)
         {
-            time += dt; Ticks++; Accept();
+            time += dt; Ticks++; while (queue.TryDequeue(out var job)) job(World); Accept();
             for (int i = clients.Count - 1; i >= 0; i--) { var c = clients[i]; c.Tcp.Poll((m, r) => OnTcp(c, m, r)); if (c.Tcp.Closed || !c.Greeted && time - c.Joined > 10) Drop(c); }
             ReceiveUdp(); World.Step(dt);
             if (++sendTick % 2 == 0) foreach (var c in clients) if (c.Greeted) SendSnapshot(c);

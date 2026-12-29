@@ -1,0 +1,17 @@
+// Heightfield ripples: a damped wave equation on a window that follows the camera. x = height, y = previous height, z = foam.
+#pragma kernel Step
+#pragma kernel Pack
+#pragma target 5.0
+struct Drop { float2 pos; float radius; float strength; float foam; float3 pad; };
+RWTexture2D<float4> _Out; Texture2D<float4> _In; RWTexture2D<float4> _Packed; StructuredBuffer<Drop> _Drops; int _DropCount, _N; int2 _Shift; float _C2, _Damp, _FoamDamp, _Size, _Rain; uint _Frame;
+float4 At(int2 p) { p += _Shift; return any(p < 0) || any(p >= _N) ? 0 : _In[p]; }
+uint H(uint x) { x ^= x >> 16; x *= 0x7feb352du; x ^= x >> 15; x *= 0x846ca68bu; return x ^ (x >> 16); }
+[numthreads(8, 8, 1)] void Step(uint3 id : SV_DispatchThreadID)
+{
+    int2 p = id.xy; float4 c = At(p); float lap = (At(p + int2(1, 0)).x + At(p - int2(1, 0)).x + At(p + int2(0, 1)).x + At(p - int2(0, 1)).x) * 0.6667 + (At(p + int2(1, 1)).x + At(p - int2(1, 1)).x + At(p + int2(1, -1)).x + At(p + int2(-1, 1)).x) * 0.16667 - 3.33333 * c.x;
+    float h = c.x + (c.x - c.y) * _Damp + _C2 * lap; float foam = c.z * _FoamDamp; float2 w = (p + 0.5) / _N * _Size;
+    [loop] for (int i = 0; i < _DropCount; i++) { Drop d = _Drops[i]; float r = length(w - d.pos) / d.radius; if (r < 2.5) { h += d.strength * (1 - r * r) * exp(-r * r * 1.5); foam += d.foam * exp(-r * r * 2); } }
+    if (_Rain > 0) { int2 cell = p / 7; uint r = H(cell.x + H(cell.y + H(_Frame))); if ((r & 0xffff) / 65535.0 < _Rain * 0.02) { float2 q = cell * 7 + 3 + float2((r >> 16) & 3, (r >> 18) & 3) - 1.5; float d = length(p - q); h += 0.006 * exp(-d * d * 0.8); } }
+    float edge = saturate(min(min(p.x, p.y), min(_N - 1 - p.x, _N - 1 - p.y)) / 24.0); _Out[p] = float4(clamp(h, -0.6, 0.6) * lerp(0.9, 1, edge), c.x, saturate(foam), 1);
+}
+[numthreads(8, 8, 1)] void Pack(uint3 id : SV_DispatchThreadID) { int2 p = id.xy; float4 c = _In[p]; float edge = saturate(min(min(p.x, p.y), min(_N - 1 - p.x, _N - 1 - p.y)) / 40.0); _Packed[p] = float4(saturate(c.x * edge * 0.8333 + 0.5), saturate(c.z * edge), saturate(c.z * edge), 1); }

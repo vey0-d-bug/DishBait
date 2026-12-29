@@ -72,7 +72,7 @@ namespace Leviathan.Tests
     {
         static (FishingSession s, Fish f, Ecosystem e) Hook(SpeciesId id, float kg, Loadout g, float dist = 25)
         {
-            var e = TestWorld.Eco(id >= SpeciesId.GiantFjordCod ? SectorId.NordicFjord : SectorId.AlpineLake, 40, 0.01f); var s = TestWorld.Session(e, g); s.Step(1 / 60f, TestWorld.In()); var f = e.Spawn(Species.Get(id), new FishGenome { Growth = 1, Metabolism = 1, Vigour = 1, Boldness = 0.5f }, kg); f.Pos = new Vector3(0, -3, dist); s.ForceHook(f, Vector3.Distance(s.RodTip, f.Pos)); return (s, f, e);
+            var e = TestWorld.Eco(id is SpeciesId.GiantFjordCod or SpeciesId.AtlanticHalibut or SpeciesId.Leviathan ? SectorId.NordicFjord : SectorId.AlpineLake, 40, 0.01f); var s = TestWorld.Session(e, g); s.Step(1 / 60f, TestWorld.In()); var f = e.Spawn(Species.Get(id), new FishGenome { Growth = 1, Metabolism = 1, Vigour = 1, Boldness = 0.5f }, kg); f.Pos = new Vector3(0, -3, dist); s.ForceHook(f, Vector3.Distance(s.RodTip, f.Pos)); return (s, f, e);
         }
 
         [Test] public void DragCapsTensionAndPaysOutLine()
@@ -127,6 +127,7 @@ namespace Leviathan.Tests
             Assert.Greater(bites, 0); CollectionAssert.IsSupersetOf(seen, new[] { FishMode.Investigate, FishMode.Stalk, FishMode.Strike });
         }
         [Test] public void FearFadesWithTimeAndLowersLureAppeal() { var e = TestWorld.Eco(pop: 0.02f); var s = TestWorld.Session(e); s.Step(0.016f, TestWorld.In()); var f = e.Fish.First(x => x.Def.Id == SpeciesId.RainbowTrout); float before = e.LureAppeal(f, s); f.Remember(0, 1, 0.9f, 0); Assert.Less(e.LureAppeal(f, s), before * 0.4f + 1e-4f); Assert.Less(f.FearOf(0, 1, WorldClock.SecondsPerDay * 20), f.FearOf(0, 1, 0) * 0.1f); }
+        [Test] public void FlounderLiveOnTheBottomOfTheJerseyReef() { var e = TestWorld.Eco(SectorId.JerseyReef, 25); for (int i = 0; i < 4000; i++) e.Step(1 / 20f, 0, null); var fl = e.Fish.Where(f => f.Def.Id == SpeciesId.SummerFlounder).ToList(); Assert.Greater(fl.Count, 20); Assert.Less(fl.Average(f => f.Pos.y - e.Bed.HeightAt(f.Pos.x, f.Pos.z)), 1.0f); }
         [Test] public void FishStayInTheWater() { var e = TestWorld.Eco(); for (int i = 0; i < 3000; i++) e.Step(1 / 20f, 0, null); foreach (var f in e.Fish) { Assert.Less(f.Pos.y, 0.01f, f.Def.Name); Assert.GreaterOrEqual(f.Pos.y, e.Bed.HeightAt(f.Pos.x, f.Pos.z) - 0.01f, f.Def.Name); } }
         [Test] public void ReleasedFishKeepGrowing() { var e = TestWorld.Eco(); var f = e.Fish.First(x => x.Def.Id == SpeciesId.RainbowTrout); float kg = f.Kg; e.GrowDays(30); Assert.Greater(f.Kg, kg); for (int i = 0; i < 200; i++) e.GrowDays(30); Assert.LessOrEqual(f.Kg, f.Def.MaxKg); }
     }

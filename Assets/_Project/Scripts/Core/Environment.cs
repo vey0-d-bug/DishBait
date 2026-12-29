@@ -3,15 +3,16 @@ using UnityEngine;
 
 namespace Leviathan.Core
 {
-    public enum SectorId : byte { AlpineLake = 0, TimberlineMarina = 1, NordicFjord = 2, ChinookRun = 3 }
+    public enum SectorId : byte { AlpineLake = 0, TimberlineMarina = 1, NordicFjord = 2, ChinookRun = 3, JerseyReef = 4 }
     public enum WeatherPreset : byte { GoldenDawn, ClearDay, BlueHour, Overcast, Rain, Cat4Storm }
 
     public static class SectorInfo
     {
-        public static readonly string[] Names = { "ALPINE LAKE - SECTOR 4", "TIMBERLINE MARINA", "NORDIC FJORD", "CHINOOK RUN" };
-        public static readonly string[] Scenes = { "AlpineLake", "TimberlineMarina", "NordicFjord", "ChinookRun" };
-        public static readonly string[] HeightFiles = { "alpine.lvh", "marina.lvh", "fjord.lvh", "river.lvh" };
-        public const int Count = 4;
+        public static readonly string[] Names = { "ALPINE LAKE - SECTOR 4", "TIMBERLINE MARINA", "NORDIC FJORD", "CHINOOK RUN", "JERSEY SHORE REEF" };
+        public static readonly string[] Scenes = { "AlpineLake", "TimberlineMarina", "NordicFjord", "ChinookRun", "JerseyReef" };
+        public static readonly string[] HeightFiles = { "alpine.lvh", "marina.lvh", "fjord.lvh", "river.lvh", "jersey.lvh" };
+        public const int Count = 5;
+        public static bool IsSea(SectorId s) => s is SectorId.NordicFjord or SectorId.JerseyReef;
         public static string Name(SectorId s) => Names[(int)s];
     }
 
@@ -131,21 +132,21 @@ namespace Leviathan.Core
         public Hydrology(SectorId s)
         {
             Sector = s;
-            bool sea = s == SectorId.NordicFjord;
-            SurfaceTemp = sea ? 8.5f : 11f; DeepTemp = sea ? 5.5f : 4.2f;
-            ThermoclineDepth = sea ? 28f : 7.5f; ThermoclineWidth = sea ? 8f : 2.2f;
+            bool sea = SectorInfo.IsSea(s), jersey = s == SectorId.JerseyReef;
+            SurfaceTemp = jersey ? 20f : sea ? 8.5f : 11f; DeepTemp = jersey ? 12.5f : sea ? 5.5f : 4.2f;
+            ThermoclineDepth = jersey ? 14f : sea ? 28f : 7.5f; ThermoclineWidth = jersey ? 4f : sea ? 8f : 2.2f;
             Turbidity = sea ? 0.25f : 0.08f;
         }
 
         public void Step(float dt, WorldClock clock, in WeatherState w)
         {
-            bool sea = Sector == SectorId.NordicFjord;
+            bool sea = SectorInfo.IsSea(Sector), jersey = Sector == SectorId.JerseyReef;
             float sun = Mathf.Max(0, Mathf.Sin((clock.Hour - 6f) / 12f * Mathf.PI)) * (1f - 0.7f * w.Cloud);
-            float surfTarget = (sea ? 7.5f : 8f) + 0.25f * w.AirTemp + 3f * sun;
+            float surfTarget = (jersey ? 14.5f : sea ? 7.5f : 8f) + 0.25f * w.AirTemp + 3f * sun;
             float k = 1f - Mathf.Exp(-dt / 240f);
             SurfaceTemp = Mathf.Lerp(SurfaceTemp, surfTarget, k);
             // Wind mixes the top layer and pushes the thermocline down.
-            ThermoclineDepth = Mathf.Lerp(ThermoclineDepth, (sea ? 24f : 6.5f) + w.WindSpeed * (sea ? 0.6f : 0.35f), k);
+            ThermoclineDepth = Mathf.Lerp(ThermoclineDepth, (jersey ? 11f : sea ? 24f : 6.5f) + w.WindSpeed * (sea ? 0.6f : 0.35f), k);
             Turbidity = Mathf.Lerp(Turbidity, Mathf.Clamp01((sea ? 0.2f : 0.06f) + 0.35f * w.Rain + 0.012f * w.WindSpeed), 1f - Mathf.Exp(-dt / 90f));
             // Insects hatch around dawn and dusk, in light wind and mild air.
             float dawn = Mathf.Exp(-Mathf.Pow((clock.Hour - 7.5f) / 1.8f, 2)), dusk = Mathf.Exp(-Mathf.Pow((clock.Hour - 19.5f) / 2f, 2));
@@ -161,7 +162,7 @@ namespace Leviathan.Core
             float t = TemperatureAt(depth);
             float sat = 14.62f - 0.3898f * t + 0.006969f * t * t - 5.896e-5f * t * t * t;
             float below = Mathf.Clamp01((depth - ThermoclineDepth) / (ThermoclineDepth * 3f));
-            return sat * (Sector == SectorId.NordicFjord ? 0.85f : 1f) * (1f - 0.55f * below);
+            return sat * (SectorInfo.IsSea(Sector) ? 0.85f : 1f) * (1f - 0.55f * below);
         }
 
         /// <summary>Beer-Lambert light left at a depth, 0..1.</summary>

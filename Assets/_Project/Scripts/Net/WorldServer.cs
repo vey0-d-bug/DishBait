@@ -42,18 +42,19 @@ namespace Leviathan.Net
         public WorldServer(Func<SectorId, Bathymetry> loadBed, ulong seed = 20261228, float startHour = 7.7f, float population = 1f)
         {
             rng = new Rng(seed); Clock = new WorldClock(startHour); Market = new FishMarket(seed + 1); SeaSeed = (uint)(seed & 0xFFFFFF) + 7;
-            WeatherPreset[] start = { WeatherPreset.GoldenDawn, WeatherPreset.BlueHour, WeatherPreset.Cat4Storm, WeatherPreset.GoldenDawn };
+            WeatherPreset[] start = { WeatherPreset.GoldenDawn, WeatherPreset.BlueHour, WeatherPreset.Cat4Storm, WeatherPreset.GoldenDawn, WeatherPreset.ClearDay };
             for (int i = 0; i < Sectors.Length; i++)
             {
                 var id = (SectorId)i; var s = Sectors[i] = new SectorSim { Id = id, Bed = loadBed(id), Water = new Hydrology(id), Weather = new WeatherSim(start[i], seed + 10 + (ulong)i) };
                 s.Eco = new Ecosystem(id, s.Bed, s.Water, seed + 100 + (ulong)i, (uint)(1 + i * 1000000), population);
                 s.Weather.Lightning += (p, sd) => Lightning?.Invoke(id, p, sd);
-                if (id != SectorId.NordicFjord) continue;
-                s.Eco.Home = new Vector2(40, 90); s.Eco.HomeRadius = 330;
+                // Fish gather in the waters that anglers can reach.
+                (s.Eco.Home, s.Eco.HomeRadius) = id switch { SectorId.AlpineLake => (new Vector2(28, 52), 82f), SectorId.TimberlineMarina => (new Vector2(52, 40), 85f), SectorId.ChinookRun => (new Vector2(0, 14), 60f), SectorId.JerseyReef => (new Vector2(4, 12), 75f), _ => (new Vector2(45, 95), 260f) }; s.Eco.HomeRadius = Mathf.Min(s.Eco.HomeRadius, s.Bed.Size * 0.45f); s.Eco.Gather();
+                var fleet = WorldLayout.Boats(id); if (fleet.Length == 0) continue;
                 RebuildSea(s);
-                for (int b = 0; b < WorldLayout.FjordBoats.Length; b++)
+                for (int b = 0; b < fleet.Length; b++)
                 {
-                    var spot = WorldLayout.FjordBoats[b];
+                    var spot = fleet[b];
                     s.Boats.Add(new ServerBoat { Id = (ushort)b, Body = new BoatBody(WorldLayout.BoatMass, WorldLayout.BoatLength, WorldLayout.BoatBeam, WorldLayout.BoatThrust) { Pos = spot.Pos, Rot = Quaternion.Euler(0, spot.Yaw, 0) }, Waypoint = spot.Pos });
                 }
             }
@@ -76,15 +77,15 @@ namespace Leviathan.Net
         static string Clean(string s) { var b = new System.Text.StringBuilder(); foreach (char c in s ?? "") if ((char.IsLetterOrDigit(c) || c is '_' or '-') && b.Length < 16) b.Append(c); return b.Length == 0 ? "Angler" : b.ToString(); }
         bool NameTaken(string n) { foreach (var o in Players.Values) if (string.Equals(o.Name, n, StringComparison.OrdinalIgnoreCase)) return true; return false; }
 
-        public void Leave(uint id) { if (!Players.Remove(id, out var p)) return; Sectors[(int)p.Sector].Sessions.Remove(p.Session); p.Session.Abort(); foreach (var b in Sectors[(int)SectorId.NordicFjord].Boats) if (b.Pilot == id) b.Pilot = 0; }
+        public void Leave(uint id) { if (!Players.Remove(id, out var p)) return; Sectors[(int)p.Sector].Sessions.Remove(p.Session); p.Session.Abort(); foreach (var q in Sectors) foreach (var b in q.Boats) if (b.Pilot == id) b.Pilot = 0; }
 
         public void Place(ServerPlayer p, SectorId sector, WorldLayout.Spot? at = null)
         {
             Sectors[(int)p.Sector].Sessions.Remove(p.Session);
-            foreach (var b in Sectors[(int)SectorId.NordicFjord].Boats) if (b.Pilot == p.Id) b.Pilot = 0;
+            foreach (var q in Sectors) foreach (var b in q.Boats) if (b.Pilot == p.Id) b.Pilot = 0;
             p.Sector = sector; var s = Sectors[(int)sector]; p.Session.MoveTo(s.Eco); p.Session.Surface = s.Sea != null ? s.Surface : null; s.Sessions.Add(p.Session);
             var spot = at ?? WorldLayout.Spawn[(int)sector]; p.Pos = spot.Pos; p.Yaw = spot.Yaw; p.BoatId = -1;
-            if (sector == SectorId.NordicFjord) { int boat = p.IsBot ? 1 + (int)(p.Id % (uint)(s.Boats.Count - 1)) : 0; int aboard = 0; foreach (var o in Players.Values) if (o != p && o.Sector == sector && o.BoatId == boat) aboard++; p.BoatId = (short)boat; p.DeckPos = WorldLayout.BoatDeckSpots[aboard % WorldLayout.BoatDeckSpots.Length]; if (s.Boats[boat].Pilot == 0) s.Boats[boat].Pilot = p.Id; }
+            if (s.Boats.Count > 0) { int boat = p.IsBot ? 1 + (int)(p.Id % (uint)(s.Boats.Count - 1)) : 0; int aboard = 0; foreach (var o in Players.Values) if (o != p && o.Sector == sector && o.BoatId == boat) aboard++; p.BoatId = (short)boat; p.DeckPos = WorldLayout.BoatDeckSpots[aboard % WorldLayout.BoatDeckSpots.Length]; if (s.Boats[boat].Pilot == 0) s.Boats[boat].Pilot = p.Id; }
             p.Input = new AnglerInput { Aim = Quaternion.Euler(0, p.Yaw, 0) * Vector3.forward }; p.Dirty = true;
         }
 
@@ -165,7 +166,7 @@ namespace Leviathan.Net
             {
                 bool fishing = false; foreach (var p in Players.Values) if (p.Sector == s.Id && p.BoatId == b.Id && p.Session.State is not (AnglerState.Idle or AnglerState.ChargingCast)) fishing = true;
                 b.WaypointTimer -= dt; Vector3 to = b.Waypoint - b.Body.Pos; to.y = 0;
-                if (b.WaypointTimer <= 0 || to.magnitude < 12f) { b.WaypointTimer = rng.Range(60f, 150f); var home = WorldLayout.FjordBoats[b.Id].Pos; for (int k = 0; k < 12; k++) { var c = home + new Vector3(rng.Range(-70, 70), 0, rng.Range(-70, 70)); if (s.Bed.DepthAt(c.x, c.z) > 15f) { b.Waypoint = c; break; } } }
+                if (b.WaypointTimer <= 0 || to.magnitude < 12f) { b.WaypointTimer = rng.Range(60f, 150f); var home = WorldLayout.Boats(s.Id)[b.Id].Pos; for (int k = 0; k < 12; k++) { var c = home + new Vector3(rng.Range(-28, 28), 0, rng.Range(-28, 28)); if (s.Bed.DepthAt(c.x, c.z) > 15f) { b.Waypoint = c; break; } } }
                 Vector3 fwd = b.Body.Rot * Vector3.forward; float err = Vector3.SignedAngle(new Vector3(fwd.x, 0, fwd.z), to, Vector3.up);
                 steer = Mathf.Clamp(err / 40f, -1, 1); throttle = fishing ? 0.12f : Mathf.Lerp(0.55f, 0.2f, Mathf.Abs(steer));
             }

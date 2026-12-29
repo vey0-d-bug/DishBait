@@ -5,7 +5,7 @@ namespace Leviathan.Core
 {
     public enum LineMaterial : byte { Mono, Braid, Fluoro }
 
-    [Serializable] public sealed class RodDef { public string Name; public float Length, ModulusGPa, ButtRadius, TipRadius, WallRatio, CastWeightMin, CastWeightMax, Sensitivity; public int Price; public Color Accent; }
+    [Serializable] public sealed class RodDef { public string Name; public float Length, ModulusGPa, ButtRadius, TipRadius, WallRatio, CastWeightMin, CastWeightMax, Sensitivity; public int Price; public Color Accent; /** Stiff grip in metres. */ public float Handle = 0.57f; }
     [Serializable] public sealed class ReelDef { public string Name; public bool Baitcaster; public float MaxDragKg, RetrievePerTurn, GearRatio, Smoothness, SpoolCapacity; public int Price; public Color Accent; }
     [Serializable] public sealed class LineDef { public string Name; public LineMaterial Material; public float BreakKg, DiameterMm, StretchPercent, Visibility, AbrasionResistance, Density; public int Price; public Color Tint; }
     [Serializable] public sealed class LureDef { public string Name; public LureType Type; public float MassG, RunDepth, MaxDepth, Flash, Vibration, HookSharpness, SizeCm; public int Price; public Color Primary, Secondary; }
@@ -17,7 +17,7 @@ namespace Leviathan.Core
             new() { Name = "Cedar Creek 2.1 m Light", Length = 2.1f, ModulusGPa = 210, ButtRadius = 0.0052f, TipRadius = 0.0008f, WallRatio = 0.24f, CastWeightMin = 3, CastWeightMax = 14, Sensitivity = 0.9f, Price = 0, Accent = new Color(0.55f, 0.35f, 0.14f) },
             new() { Name = "Alpine Carbon 2.4 m Medium", Length = 2.4f, ModulusGPa = 265, ButtRadius = 0.0063f, TipRadius = 0.0010f, WallRatio = 0.24f, CastWeightMin = 7, CastWeightMax = 35, Sensitivity = 0.8f, Price = 420, Accent = new Color(0.08f, 0.16f, 0.32f) },
             new() { Name = "Salmon Runner 2.7 m Heavy", Length = 2.7f, ModulusGPa = 290, ButtRadius = 0.0078f, TipRadius = 0.0014f, WallRatio = 0.26f, CastWeightMin = 15, CastWeightMax = 80, Sensitivity = 0.65f, Price = 980, Accent = new Color(0.4f, 0.05f, 0.05f) },
-            new() { Name = "Fjord Titan 2.2 m Boat", Length = 2.2f, ModulusGPa = 240, ButtRadius = 0.0115f, TipRadius = 0.0028f, WallRatio = 0.32f, CastWeightMin = 60, CastWeightMax = 500, Sensitivity = 0.45f, Price = 1900, Accent = new Color(0.45f, 0.06f, 0.08f) },
+            new() { Name = "Fjord Titan 2.2 m Boat", Length = 2.2f, ModulusGPa = 240, ButtRadius = 0.0115f, TipRadius = 0.0028f, WallRatio = 0.32f, CastWeightMin = 60, CastWeightMax = 500, Sensitivity = 0.45f, Handle = 0.77f, Price = 1900, Accent = new Color(0.45f, 0.06f, 0.08f) },
         };
         public static readonly ReelDef[] Reels =
         {
@@ -91,7 +91,7 @@ namespace Leviathan.Core
         static float EI(RodDef r, float t)
         {
             float ro = Mathf.Lerp(r.ButtRadius, r.TipRadius, Mathf.Pow(t, 0.85f)), ri = ro * (1f - r.WallRatio * 2f);
-            return r.ModulusGPa * 1e9f * 0.38f * Mathf.PI / 4f * (ro * ro * ro * ro - ri * ri * ri * ri);
+            return r.ModulusGPa * 1e9f * 0.38f * Mathf.PI / 4f * (ro * ro * ro * ro - ri * ri * ri * ri) * (t * r.Length < r.Handle ? 60f : 1f);
         }
 
         /// <summary>Fills points (Segments + 1) from butt to tip. The load is a world-space force on the tip, in newtons.</summary>
