@@ -52,7 +52,8 @@ namespace Leviathan.FishSim
 
             // Is it food? It moves like something alive, it flashes, it smells right.
             float speed = math.length(b.Velocity), alive = math.saturate((speed - 0.015f) / 0.06f), wobble = math.saturate(b.WobbleHz / 2f) * 0.5f;
-            float life = math.max(alive, wobble) * sure, smell = f.ScentAge < 6f ? 1f : 0f, line = math.saturate((b.LineRatio - 1f) / 6f), known = f.FearOf(b.Length, b.Bright, b.Flash, b.WobbleHz, smell, now);
+            float life = math.max(alive, wobble) * sure, smell = math.saturate(1.2f - f.ScentAge / 30f), // a scent stays on its mind for half a minute [E]
+                 line = math.saturate((b.LineRatio - 1f) / 6f), known = f.FearOf(b.Length, b.Bright, b.Flash, b.WobbleHz, smell, now);
             float x = -1.7f + 2.4f * life + 0.9f * math.saturate(b.Flash) * sure + 2.4f * smell + (b.Felt ? 0.7f : 0f) - 3.0f * line * (0.5f + wary) - 4.5f * known;
             float food = 1f / (1f + math.exp(-x)); // [E] weights
             loss.Add(TraceReason.TooSlow, (1f - life) * (1f - smell) * 0.45f); loss.Add(TraceReason.LineSeen, line * (0.5f + wary) * 0.7f); loss.Add(TraceReason.KnownLure, known * 0.9f);
@@ -104,11 +105,11 @@ namespace Leviathan.FishSim
                 float v = Value(s, f, baits[i], w, now, out var y) + (baits[i].Token == f.BaitToken ? 0.03f : 0f);
                 if (best < 0 || v > bestValue) { best = i; bestValue = v; why = y; }
             }
-            bool after = f.Activity == FishActivity.Investigate && f.BaitToken != 0 || f.Activity == FishActivity.Follow || f.Activity == FishActivity.Strike;
+            bool after = f.Chasing != 0;
             if (best >= 0)
             {
-                var b = baits[best];
-                if (b.Token != f.BaitToken) { if (after) f.Belief *= 0.5f; else f.Belief = 0; f.BaitToken = b.Token; Say(ref f, said, ref count, TraceReason.Detected, b.By, b.Ratio, 1f, b.Token); }
+                var b = baits[best]; bestValue -= math.max(0f, f.ChaseTime - 20f) * 0.01f; // it doesn't go on for ever after something it can't get [E]
+                if (b.Token != f.BaitToken) { if (after) f.Belief *= 0.5f; else { f.Belief = 0; f.WatchTimer = 1.5f; } f.BaitToken = b.Token; Say(ref f, said, ref count, TraceReason.Detected, b.By, b.Ratio, 1f, b.Token); }
                 float rate = 1.6f * (1f - 1f / b.Ratio) + (b.Felt ? 1.5f : 0f) + (f.ScentAge < 6f ? 0.5f : 0f); // clear senses convince faster
                 f.Belief += (bestValue - f.Belief) * (1f - math.exp(-dt * rate)); f.BaitAt = b.At; f.BaitVel = b.Velocity; f.BaitLost = 0; f.BaitSense = b.By;
                 f.BaitLength = b.Length; f.BaitBright = b.Bright; f.BaitFlash = b.Flash; f.BaitWobble = b.WobbleHz;
@@ -119,7 +120,7 @@ namespace Leviathan.FishSim
                 if (f.BaitLost > 2.5f)
                 {
                     bool blocked = false; float ratio = 0; for (int i = 0; i < baits.Length; i++) if (baits[i].Token == f.BaitToken) { blocked = baits[i].Blocked; ratio = baits[i].Ratio; }
-                    if (after) Say(ref f, said, ref count, blocked ? TraceReason.Blocked : TraceReason.BelowThreshold, f.BaitSense, ratio, 1f, f.BaitToken); Drop(ref f); if (after) f.Activity = FishActivity.Forage;
+                    if (after) Say(ref f, said, ref count, blocked ? TraceReason.Blocked : TraceReason.BelowThreshold, f.BaitSense, ratio, 1f, f.BaitToken); Drop(ref f);
                 }
             }
 
@@ -128,7 +129,7 @@ namespace Leviathan.FishSim
                 float need = after ? GiveUp : Approach * math.lerp(0.75f, 1.3f, wary);
                 if (f.Belief > need || after && f.Belief > GiveUp)
                 {
-                    if (!after) Say(ref f, said, ref count, TraceReason.Approached, f.BaitSense, f.Belief, need, f.BaitToken);
+                    if (!after) Say(ref f, said, ref count, TraceReason.Approached, f.BaitSense, f.Belief, need, f.BaitToken); f.Chasing = 1; f.ChaseTime += dt;
                     return Hunt(s, ref f, w, wary, dt);
                 }
                 if (after || f.BaitLost <= 0 && f.WatchTimer <= 0) { Say(ref f, said, ref count, why, f.BaitSense, f.Belief, need, f.BaitToken); f.WatchTimer = 12f; if (after) { Drop(ref f); f.Activity = FishActivity.Rest; f.GoalTimer = 4f; } }
@@ -169,7 +170,7 @@ namespace Leviathan.FishSim
             return new Intent { Activity = d < 1.5f + f.Length ? FishActivity.Follow : FishActivity.Investigate, Toward = math.normalizesafe(to, f.Forward), Speed = speed };
         }
 
-        static void Drop(ref FishCore f) { f.BaitToken = 0; f.Belief = 0; f.BaitLost = 0; }
+        static void Drop(ref FishCore f) { f.Chasing = 0; f.ChaseTime = 0; f.BaitToken = 0; f.Belief = 0; f.BaitLost = 0; }
         static void Tell(Span<Verdict> said, ref int n, TraceReason why, SenseChannel by, float signal, float threshold, uint token) { if (n < said.Length) said[n++] = new Verdict { Reason = why, Sense = by, Signal = signal, Threshold = threshold, Token = token }; }
         /// <summary>Changes of mind only: the same thought about the same bait isn't repeated within a few seconds.</summary>
         static void Say(ref FishCore f, Span<Verdict> said, ref int n, TraceReason why, SenseChannel by, float signal, float threshold, uint token)

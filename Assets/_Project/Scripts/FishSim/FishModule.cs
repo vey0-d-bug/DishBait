@@ -44,7 +44,7 @@ namespace Leviathan.FishSim
         {
             if (kind == null) throw new ArgumentNullException(nameof(kind)); if (id == 0) { while (byId.ContainsKey(nextId)) nextId++; id = nextId++; } else if (byId.ContainsKey(id)) throw new ArgumentException("fish " + id + " already exists");
             float a = Hash(seed, 1), b = Hash(seed, 2), c = Hash(seed, 3), d = Hash(seed, 4), e = Hash(seed, 5) * 2f * math.PI; var w = world.Water.Sample(position);
-            var g = new Agent { Home = this, HeardTo = soundSeen, Kind = kind, F = new FishCore { Id = id, Species = kind.Id, Kg = kg, Length = kind.LengthFor(kg), Boldness = a, Metabolism = 0.75f + 0.5f * b, Vigour = 0.8f + 0.4f * c, Hand = d < 0.5f ? -1f : 1f, Full = 0.1f + 0.8f * Hash(seed, 6), White = 1, Red = 1, Pos = position, Home = position, Goal = position, Forward = new float3(math.sin(e), 0, math.cos(e)), Up = new float3(0, 1, 0), Activity = FishActivity.Rest, ScentAge = 1000, GoalTimer = 20f * Hash(seed, 7), Wander = seed, Reserved0 = 0 } };
+            var g = new Agent { Home = this, HeardTo = soundSeen, Kind = kind, F = new FishCore { Id = id, Species = kind.Id, Kg = kg, Length = kind.LengthFor(kg), Boldness = a, Metabolism = 0.75f + 0.5f * b, Vigour = 0.8f + 0.4f * c, Hand = d < 0.5f ? -1f : 1f, Full = 0.1f + 0.8f * Hash(seed, 6), White = 1, Red = 1, Pos = position, Home = position, Goal = position, Forward = new float3(math.sin(e), 0, math.cos(e)), Up = new float3(0, 1, 0), Activity = FishActivity.Rest, ScentAge = 1000, GoalTimer = 20f * Hash(seed, 7), Wander = seed } };
             if (kind.Flat) g.F.Pos.y = -w.Depth + kind.WidthShare * g.F.Length * 0.5f; fish.Add(g); byId[id] = g; g.Pose = g.PosePrev = PoseOf(g); return id;
         }
 

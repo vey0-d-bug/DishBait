@@ -15,7 +15,7 @@ namespace Leviathan.FishSim
     {
         public double Clock;                       // time of its last step
         public uint Id, RunByPlayer, AnglerId, CastId;
-        public ushort Species; public FishActivity Activity; public HookContact Contact; public byte Emerging, Asleep, Reserved0, Reserved1;
+        public ushort Species; public FishActivity Activity; public HookContact Contact; public byte Emerging, Asleep, Chasing, Reserved1; // Chasing: 1 while it has decided to go for the bait it follows
         // who it is
         public float Kg, Length, Boldness, Metabolism, Vigour, Hand;  // Hand: -1 or 1, the side it tries first when it loses a trail
         // body
@@ -24,7 +24,7 @@ namespace Leviathan.FishSim
         public float Full, Fear, White, Red;       // stomach, fright, fast muscle, slow muscle
         // what it is after. Its own belief, updated only by its senses.
         public float3 Home, Goal; public float GoalTimer; public uint Wander; public float Detour, DetourSide;
-        public float3 BaitAt, BaitVel; public float Belief, BaitLost, WatchTimer; public uint BaitToken; public SenseChannel BaitSense;
+        public float3 BaitAt, BaitVel; public float Belief, ChaseTime, BaitLost, WatchTimer; public uint BaitToken; public SenseChannel BaitSense;
         public float3 ScentDir; public float ScentAge, ScentCast, Sniff, SoundTimer, Bored; public float3 SoundDir;
         public float3 FleeDir; public float FleeTimer; public TraceReason FleeWhy;
         public TraceReason LastSaid; public uint LastSaidAbout; public float SaidTimer;

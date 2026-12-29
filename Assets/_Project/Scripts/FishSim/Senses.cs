@@ -63,7 +63,7 @@ namespace Leviathan.FishSim
             r.Ratio = best * size / need * (moving ? 1f : 0.5f); // a still thing is about twice as hard to notice [E]
             // The line is long and thin: only its thickness is below what the eye resolves, and eyes find long lines far thinner than single points [E].
             float thin = math.min(1f, lineMm * 0.001f / math.max(0.05f, r.Metres) / (1f / s.Acuity * (math.PI / 180f / 60f) * 0.1f));
-            r.LineRatio = lineVisibility * o.ContrastRatio * thin / need * 0.1f;
+            r.LineRatio = lineVisibility * o.ContrastRatio * thin / need;
             return r;
         }
 

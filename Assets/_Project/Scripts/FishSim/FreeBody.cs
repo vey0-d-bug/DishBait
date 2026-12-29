@@ -54,7 +54,11 @@ namespace Leviathan.FishSim
             float3 up = new float3(0, 1, 0); f.Up = math.normalizesafe(up - f.Forward * math.dot(up, f.Forward), up);
 
             float3 next = f.Pos + f.Vel * dt; bool inside = Solid(here.Substrate);
-            if (!inside && !Free(water, next, 0.2f)) { f.Vel.x = f.Vel.z = 0; next = f.Pos + f.Vel * dt; }
+            if (!inside && !Free(water, next, 0.2f))
+            {   // Against steel it slides along rather than sticking.
+                if (Free(water, f.Pos + new float3(f.Vel.x * dt, 0, 0), 0.2f)) f.Vel.z = 0; else if (Free(water, f.Pos + new float3(0, 0, f.Vel.z * dt), 0.2f)) f.Vel.x = 0; else f.Vel.x = f.Vel.z = 0;
+                next = f.Pos + f.Vel * dt;
+            }
             var there = water.Sample(next); float floor = -there.Depth + lie; if (next.y < floor) { next.y = floor; f.Vel.y = math.max(0, f.Vel.y); }
             float top = -0.1f - L * 0.2f; if (next.y > top) { next.y = math.max(floor, top); f.Vel.y = math.min(0, f.Vel.y); }
             f.Pos = next;
