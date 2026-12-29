@@ -20,7 +20,7 @@ There is no VR mode yet. The headset to plan for is the Steam Frame, with the ga
 
 | Part | State |
 |---|---|
-| Views | `Views.cs` and `ViewFormulas.cs`. Hiding, light, lightning and line width use them. Tested with a pretend headset; not run in Unity yet |
+| Views | `Views.cs` and `ViewFormulas.cs`. Hiding, light, lightning and line width use them. Tested in Unity, also with a pretend headset. The frame rate on a monitor did not drop |
 | Shared contracts | `RenderView`, `AnglerPose`, `IViewSource` and `IAnglerSource`, locked as version 2. Changes go through the architecture thread |
 | Hand controllers | `AnglerControlInput` already takes a rod pose, crank speed and thumb pressure |
 | Fishing simulation | Never knew about a camera, so nothing changes |
