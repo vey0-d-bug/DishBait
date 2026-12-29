@@ -75,13 +75,14 @@ namespace Leviathan.Net
         public ServerPlayer Join(PlayerProfile profile, SectorId sector, bool bot = false, string token = null)
         {
             var p = new ServerPlayer { Id = nextPlayer++, Profile = profile, IsBot = bot, Token = token, Palette = (byte)rng.Int(0, 8) };
-            string baseName = Clean(profile.Name); profile.Name = baseName; int n = 2;
-            while (NameTaken(profile.Name)) profile.Name = $"{baseName}_{n++}";
+            profile.Name = FreeName(profile.Name);
             p.Session = new FishingSession(p.Id, p.Name, Sectors[(int)sector].Eco, profile.Gear, rng.Next());
             p.Session.Raised += (s, e) => OnSession(p, e);
             Players[p.Id] = p; Place(p, sector); return p;
         }
 
+        string FreeName(string wish) { string b = Clean(wish), s = b; int n = 2; while (NameTaken(s)) s = $"{b}_{n++}"; return s; }
+        public void Rename(uint id, string name) { if (!Players.TryGetValue(id, out var p) || p.Name == Clean(name)) return; p.Profile.Name = FreeName(name); p.Dirty = true; }
         static string Clean(string s) { var b = new System.Text.StringBuilder(); foreach (char c in s ?? "") if ((char.IsLetterOrDigit(c) || c is '_' or '-') && b.Length < 16) b.Append(c); return b.Length == 0 ? "Angler" : b.ToString(); }
         bool NameTaken(string n) { foreach (var o in Players.Values) if (string.Equals(o.Name, n, StringComparison.OrdinalIgnoreCase)) return true; return false; }
 
