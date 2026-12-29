@@ -1,1 +1,1 @@
-{ "name": "Leviathan.Client", "rootNamespace": "Leviathan.Client", "references": ["Leviathan.Core", "Leviathan.Net", "Unity.RenderPipelines.HighDefinition.Runtime", "Unity.RenderPipelines.Core.Runtime", "Unity.InputSystem", "Unity.Mathematics"], "autoReferenced": true }
+{ "name": "Leviathan.Client", "rootNamespace": "Leviathan.Client", "references": ["Leviathan.Core", "Leviathan.Net", "Leviathan.Contracts", "Unity.RenderPipelines.HighDefinition.Runtime", "Unity.RenderPipelines.Core.Runtime", "Unity.InputSystem", "Unity.Mathematics"], "autoReferenced": true }
