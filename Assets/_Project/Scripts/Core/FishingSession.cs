@@ -166,14 +166,14 @@ namespace Leviathan.Core
             Vector3 to = RodTip - p; float dist = to.magnitude; Vector3 pull = to / Mathf.Max(0.01f, dist);
             // The slanted part of the line under water is what the current pushes on.
             float flow = Current.magnitude, depth = Mathf.Max(0, level - p.y), wetLine = dist * Mathf.Clamp01(depth / Mathf.Max(0.1f, RodTip.y - p.y)), push = BottomRig.LineDragN(wetLine, flow, Gear.LineDef);
-            bool reeling = input.Cast; Vector3 v;
+            bool reeling = input.Cast; Vector3 v; float aside = new Vector2(to.x, to.z).magnitude; // from a deck the tip stays metres above the lure, so nearness is judged sideways
             if (reeling)
             {
                 float speed = Stats.RetrieveSpeed * 0.62f;
                 LineOut = Mathf.Max(0.5f, LineOut - speed * dt);
                 Vector3 flat = new Vector3(pull.x, 0, pull.z).normalized;
                 // A crankbait dives when pulled. A sinking lure climbs toward the rod.
-                float run = -lure.RunDepth * BottomRig.DiveFactor(Gear.LineDef) + level; float vy = lure.Type is LureType.Crankbait or LureType.Fly ? Mathf.Clamp((run - p.y) * 0.9f, -0.8f, 0.6f) : speed * 0.35f * Mathf.Clamp01(pull.y * 2f);
+                float run = -lure.RunDepth * BottomRig.DiveFactor(Gear.LineDef) * Mathf.Clamp01((aside - 1f) / 5f) + level; float vy = lure.Type is LureType.Crankbait or LureType.Fly ? Mathf.Clamp((run - p.y) * 0.9f, -0.8f, 0.6f) : speed * 0.35f * Mathf.Clamp01(pull.y * 2f);
                 v = flat * speed + Vector3.up * vy;
                 TensionN = Mathf.Lerp(TensionN, 1.2f + lure.MassG * 0.012f + 1.5f * lure.Vibration + 0.6f * push, 1f - Mathf.Exp(-dt * 6f));
             }
@@ -202,7 +202,7 @@ namespace Leviathan.Core
                 AddWear(0.004f * moved + 0.0004f * dt); if (rng.Chance(0.10f * moved + 0.012f * dt)) { LurePos = stuckAt = p; Stuck = true; stuckHold = rng.Range(25f, 190f); LureVel = Vector3.zero; Raise(SessionEvent.Hung); return; }
             }
             LurePos = p; Rub(dt, LureSpeed);
-            if (dist < 2.2f || bed > level - 0.1f) { Set(AnglerState.Idle); LureWet = false; Raise(SessionEvent.Retrieved); }
+            if (dist < 2.2f || reeling && aside < 1.6f && level - p.y < 0.8f || bed > level - 0.1f) { Set(AnglerState.Idle); LureWet = false; Raise(SessionEvent.Retrieved); }
         }
 
         /// <summary>Wear next to the hook. A leader takes it for the main line.</summary>

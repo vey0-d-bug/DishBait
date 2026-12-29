@@ -142,6 +142,20 @@ namespace Leviathan.Tests
         [Test] public void HeightfieldRoundTrips() { var b = TestWorld.Bowl(); using var m = new MemoryStream(); using (var w = new BinaryWriter(m, System.Text.Encoding.UTF8, true)) { w.Write(0x3148564Cu); w.Write(129); w.Write(512f); for (int j = 0; j < 129; j++) for (int i = 0; i < 129; i++) w.Write(b.HeightAt((i / 128f - 0.5f) * 512, (j / 128f - 0.5f) * 512)); } var c = Bathymetry.Load(new MemoryStream(m.ToArray())); Assert.AreEqual(b.DepthAt(12, 40), c.DepthAt(12, 40), 0.02f); Assert.Throws<InvalidDataException>(() => Bathymetry.Load(new MemoryStream(new byte[64]))); }
         [Test] public void BoatFloatsAtItsDraft() { var b = new BoatBody(3600, 9.6f, 3, 26000) { Pos = Vector3.up }; for (int i = 0; i < 1200; i++) b.Step(1 / 60f, (x, z) => 0); Assert.That(b.Pos.y, Is.EqualTo(0).Within(0.06f)); Assert.Less(Vector3.Angle(b.Rot * Vector3.up, Vector3.up), 3f); }
         [Test] public void BoatPitchesOnASlopeAndRidesAWave() { var b = new BoatBody(3600, 9.6f, 3, 26000); for (int i = 0; i < 600; i++) b.Step(1 / 60f, (x, z) => 0.12f * z); Assert.Greater((b.Rot * Vector3.forward).y, 0.05f); var sea = new OceanFft(3, 18, 0); b = new BoatBody(3600, 9.6f, 3, 26000); float lo = 9, hi = -9; for (int i = 0; i < 1800; i++) { sea.Evaluate(i / 60.0); b.Step(1 / 60f, sea.HeightAt); lo = Mathf.Min(lo, b.Pos.y); hi = Mathf.Max(hi, b.Pos.y); Assert.Greater((b.Rot * Vector3.up).y, 0.4f); } Assert.Greater(hi - lo, 0.8f); }
+        /// <summary>The drawn boat has to move like something heavy: no jumps, no sudden kicks, and it stays with the water, at any frame rate.</summary>
+        [TestCase(7f, 60)] [TestCase(18f, 60)] [TestCase(18f, 30)] public void DrawnBoatRidesWavesWithoutJerks(float wind, int fps)
+        {
+            var sea = new OceanFft(3, wind, 0); var boat = new BoatRide(); float dt = 1f / fps, v0 = 0, kick = 0, off = 0, lean = 0, turn = 0, oldKick = 0, yOld = 0, vOld = 0; Quaternion q0 = Quaternion.identity; Vector3 at = Vector3.zero;
+            for (int i = 0; i < fps * 40; i++)
+            {
+                sea.Evaluate(i * (double)dt); at += new Vector3(0, 0, 1.5f * dt); boat.Step(dt, at, 0, new Vector3(0, 0, 1.5f), sea.HeightAt);
+                // The earlier version for comparison: ease toward the mean height, then lift at once above any wave over the gunwale.
+                float mean = 0, need = 0; for (int a = -4; a <= 4; a++) for (int b = -1; b <= 1; b++) { float w = sea.HeightAt(at.x + b * 1.3f, at.z + a * 1.17f); mean += w / 27; need = Mathf.Max(need, w); } float y = Mathf.Lerp(yOld, mean, 1 - Mathf.Exp(-dt * 6.5f)); y = Mathf.Max(y, need - .85f); float vNew = (y - yOld) / dt;
+                if (i > fps * 4) { kick = Mathf.Max(kick, Mathf.Abs(boat.Climb - v0) / dt); oldKick = Mathf.Max(oldKick, Mathf.Abs(vNew - vOld) / dt); off = Mathf.Max(off, Mathf.Abs(boat.Pos.y - mean)); lean = Mathf.Max(lean, Vector3.Angle(boat.Rot * Vector3.up, Vector3.up)); turn = Mathf.Max(turn, Quaternion.Angle(q0, boat.Rot) / dt); }
+                v0 = boat.Climb; vOld = vNew; yOld = y; q0 = boat.Rot;
+            }
+            Debug.Log($"[LVN] boat ride, wind {wind} m/s at {fps} fps: hardest kick {kick / 9.81f:0.00} g (was {oldKick / 9.81f:0.00} g), furthest from the water {off:0.00} m, most lean {lean:0} deg, fastest turn {turn:0} deg/s"); Assert.Less(kick, 12f); Assert.Less(off, 1.3f); Assert.Less(lean, 38); Assert.Less(turn, 70);
+        }
         [Test] public void SeaIsDeterministicAndGrowsWithWind() { var a = new OceanFft(9, 20, 30); var b = new OceanFft(9, 20, 30); a.Evaluate(12.5); b.Evaluate(3); b.Evaluate(12.5); for (int i = 0; i < 50; i++) Assert.AreEqual(a.HeightAt(i * 3.3f, -i * 1.7f), b.HeightAt(i * 3.3f, -i * 1.7f)); Assert.Greater(a.SignificantHeight, new OceanFft(9, 6, 30).SignificantHeight * 2); Assert.That(a.SignificantHeight, Is.InRange(1.5f, 5f)); }
         [Test] public void FftHeightsMatchTheSpectrum() { var a = new OceanFft(4, 18, 0); double sum = 0; int n = 0; for (int t = 0; t < 40; t++) { a.Evaluate(t * 7.3); for (int i = 0; i < 100; i++) { float y = a.DisplacementAt(i * 13.7f, i * 7.9f).y; sum += y * y; n++; } } Assert.That(4 * Math.Sqrt(sum / n), Is.EqualTo(a.SignificantHeight).Within(a.SignificantHeight * 0.35f)); }
     }
@@ -174,6 +188,10 @@ namespace Leviathan.Tests
             }
             Assert.Greater(hung, 0); Assert.AreEqual(hung, over);
         }
+        [Test] public void ALureCanBeReeledInFromADeckHighAboveTheWater()
+        {
+            foreach (var g in new[] { new Loadout(1, 0, 1, 0), new Loadout(2, 1, 1, 8, 5, 1), new Loadout(1, 0, 0, 3) }) { var s = TestWorld.Session(TestWorld.Eco(pop: 0.01f), g); s.Eco.Fish.Clear(); AnglerInput In(bool c) => new() { Cast = c, Aim = Vector3.forward, Butt = Vector3.up * 3.4f, RodLift = .5f }; for (int i = 0; i < 50; i++) s.Step(1 / 60f, In(true)); for (int i = 0; i < 500; i++) s.Step(1 / 60f, In(false)); Assert.AreEqual(AnglerState.LureInWater, s.State); int k = 0; while (s.State == AnglerState.LureInWater && k++ < 60 * 120) s.Step(1 / 60f, In(true)); Assert.AreEqual(AnglerState.Idle, s.State, $"lure {g.Lure} was still out after two minutes"); }
+        }
         [Test] public void GearIsLockedWhileFishing() { var s = TestWorld.Session(TestWorld.Eco(pop: 0.02f)); s.Step(0.1f, TestWorld.In(true)); Assert.IsFalse(s.Equip(Loadout.Offshore)); Assert.AreEqual(Loadout.Starter, s.Gear); }
         [Test] public void SellingLowersThePriceAndItRecovers() { var m = new FishMarket(1); float p = m.PricePerKg(SpeciesId.GiantFjordCod); for (int i = 0; i < 6; i++) m.Sell(SpeciesId.GiantFjordCod, 15); float low = m.PricePerKg(SpeciesId.GiantFjordCod); Assert.Less(low, p * 0.85f); for (int i = 0; i < 900; i++) m.Step(1); Assert.Greater(m.PricePerKg(SpeciesId.GiantFjordCod), low * 1.1f); }
         [Test] public void KeepPaysAndReleaseEarnsReputation()
@@ -193,6 +211,13 @@ namespace Leviathan.Tests
             var w = TestWorld.Server(1f); AnglerBot.Populate(w, 16); Assert.AreEqual(16, w.Players.Count); var states = new HashSet<AnglerState>(); int ev = 0; w.PlayerEvent += (_, _) => ev++;
             for (int i = 0; i < 30 * 60 * 12; i++) { w.Step(1 / 30f); foreach (var p in w.Players.Values) states.Add(p.Session.State); }
             Assert.Greater(ev, 50); CollectionAssert.IsSupersetOf(states, new[] { AnglerState.Flight, AnglerState.LureInWater, AnglerState.BiteAlert, AnglerState.Fighting, AnglerState.TrophyReveal }); Assert.Greater(w.Feed.Count, 2); Assert.Greater(w.Board.Top.Count, 1); Debug.Log($"[LVN] bots: {ev} events, {w.Feed.Count} catches in the feed");
+        }
+        /// <summary>Boats on the reef should sit and drift while people fish, and only now and then run to a new spot in a steady line.</summary>
+        [Test] public void ReefBoatsDriftAndDoNotCircle()
+        {
+            var w = TestWorld.Server(); AnglerBot.Populate(w, 16); var s = w.Sectors[(int)SectorId.JerseyReef]; var yaw = new float[s.Boats.Count]; var turned = new float[s.Boats.Count]; var from = s.Boats.Select(b => b.Body.Pos).ToArray(); float moved = 0; int asked = 0; int fast = 0, spin = 0, n = 0; for (int b = 0; b < yaw.Length; b++) yaw[b] = s.Boats[b].Body.Rot.eulerAngles.y;
+            for (int i = 0; i < 60 * 300; i++) { w.Step(1 / 60f); if (i % 60 != 0 || i < 600) continue; for (int b = 1; b < yaw.Length; b++) { var body = s.Boats[b].Body; float y = body.Rot.eulerAngles.y, d = Mathf.Abs(Mathf.DeltaAngle(yaw[b], y)); yaw[b] = y; turned[b] += d; n++; if (s.Boats[b].Relocating) asked++; moved = Mathf.Max(moved, new Vector2(body.Pos.x - from[b].x, body.Pos.z - from[b].z).magnitude); if (d > 8) spin++; if (new Vector2(body.Vel.x, body.Vel.z).magnitude > 1.2f) fast++; } }
+            Debug.Log($"[LVN] reef boats over 5 min: under way {100f * fast / n:0}% of the time, turning faster than 8 deg/s {100f * spin / n:0}%, most turned {Mathf.Max(turned):0} deg, changing spots {100f * asked / n:0}%, farthest moved {moved:0} m"); Assert.Greater(moved, 18); Assert.Less(spin / (float)n, .06f); Assert.Less(fast / (float)n, .35f);
         }
         [Test] public void ServerRefusesTeleportsAndGearNotOwned() { var w = TestWorld.Server(); var p = w.Join(new PlayerProfile { Name = "X" }, SectorId.AlpineLake); p.Pos = new Vector3(0, 1, 0); w.MoveRequest(p, new Vector3(100, 1, 0), 0, 0.03f); Assert.Less(p.Pos.x, 0.5f); Assert.IsFalse(w.SetGear(p, Loadout.Offshore)); Assert.IsNull(w.ResolveCatch(p, true)); }
         [Test] public void NamesAreCleanedAndUnique() { var w = TestWorld.Server(); var a = w.Join(new PlayerProfile { Name = "Bob<b>" }, 0); var b = w.Join(new PlayerProfile { Name = "bobb" }, 0); Assert.AreEqual("Bobb", a.Name); Assert.AreNotEqual(a.Name.ToLower(), b.Name.ToLower()); }

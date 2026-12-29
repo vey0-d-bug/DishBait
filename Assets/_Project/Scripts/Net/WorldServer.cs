@@ -8,7 +8,7 @@ namespace Leviathan.Net
 {
     public sealed class ServerBoat
     {
-        public ushort Id; public BoatBody Body; public uint Pilot; public Vector3 Waypoint; public float WaypointTimer;
+        public ushort Id; public BoatBody Body; public uint Pilot; public Vector3 Waypoint; public float WaypointTimer; /** Changing spots: the crew keeps its lines in. */ public bool Relocating;
         public Vector3 DeckToWorld(Vector3 local) => Body.Pos + Body.Rot * local;
     }
 
@@ -55,7 +55,7 @@ namespace Leviathan.Net
                 for (int b = 0; b < fleet.Length; b++)
                 {
                     var spot = fleet[b];
-                    s.Boats.Add(new ServerBoat { Id = (ushort)b, Body = new BoatBody(WorldLayout.BoatMass, WorldLayout.BoatLength, WorldLayout.BoatBeam, WorldLayout.BoatThrust) { Pos = spot.Pos, Rot = Quaternion.Euler(0, spot.Yaw, 0) }, Waypoint = spot.Pos });
+                    s.Boats.Add(new ServerBoat { Id = (ushort)b, Body = new BoatBody(WorldLayout.BoatMass, WorldLayout.BoatLength, WorldLayout.BoatBeam, WorldLayout.BoatThrust) { Pos = spot.Pos, Rot = Quaternion.Euler(0, spot.Yaw, 0) }, Waypoint = spot.Pos, WaypointTimer = 60 + 75 * b });
                 }
             }
         }
@@ -158,17 +158,28 @@ namespace Leviathan.Net
             if (Clock.Seconds - lastGrowth > WorldClock.SecondsPerDay / 24) { float days = lastGrowth == 0 ? 0 : (float)((Clock.Seconds - lastGrowth) / WorldClock.SecondsPerDay); lastGrowth = Clock.Seconds; foreach (var s in Sectors) s.Eco.GrowDays(days); }
         }
 
+        /// <summary>True while the boat under this angler is changing spots.</summary>
+        public bool Relocating(ServerPlayer p) => p.BoatId > 0 && Sectors[(int)p.Sector].Boats[p.BoatId].Relocating;
         void StepBoat(SectorSim s, ServerBoat b, float dt)
         {
             float throttle = 0, steer = 0; Players.TryGetValue(b.Pilot, out var pilot);
             if (pilot != null && !pilot.IsBot) { throttle = pilot.Throttle; steer = pilot.Steer; }
             else if (b.Id != 0)
             {
-                bool fishing = false; foreach (var p in Players.Values) if (p.Sector == s.Id && p.BoatId == b.Id && p.Session.State is not (AnglerState.Idle or AnglerState.ChargingCast)) fishing = true;
-                b.WaypointTimer -= dt; Vector3 to = b.Waypoint - b.Body.Pos; to.y = 0;
-                if (b.WaypointTimer <= 0 || to.magnitude < 12f) { b.WaypointTimer = rng.Range(60f, 150f); var home = WorldLayout.Boats(s.Id)[b.Id].Pos; for (int k = 0; k < 12; k++) { var c = home + new Vector3(rng.Range(-28, 28), 0, rng.Range(-28, 28)); if (s.Bed.DepthAt(c.x, c.z) > 15f) { b.Waypoint = c; break; } } }
-                Vector3 fwd = b.Body.Rot * Vector3.forward; float err = Vector3.SignedAngle(new Vector3(fwd.x, 0, fwd.z), to, Vector3.up);
-                steer = Mathf.Clamp(err / 40f, -1, 1); throttle = fishing ? 0.12f : Mathf.Lerp(0.55f, 0.2f, Mathf.Abs(steer));
+                // Lie to and drift while lines are out. After some minutes the crew reels in, and the boat runs to another spot in one steady line.
+                bool fishing = false; foreach (var p in Players.Values) if (p.Sector == s.Id && p.BoatId == b.Id && p.Session.State is not AnglerState.Idle) fishing = true;
+                b.WaypointTimer -= dt; Vector3 to = b.Waypoint - b.Body.Pos; to.y = 0; Vector3 fwd = b.Body.Rot * Vector3.forward; fwd.y = 0; float turning = b.Body.AngVel.y;
+                if (!b.Relocating && b.WaypointTimer <= 0)
+                {
+                    b.Relocating = true; b.WaypointTimer = 90; var home = WorldLayout.Boats(s.Id)[b.Id].Pos; b.Waypoint = home;
+                    for (int k = 0; k < 20; k++) { var c = home + Quaternion.Euler(0, rng.Range(0, 360), 0) * Vector3.forward * rng.Range(20f, 60f); bool clear = s.Bed.DepthAt(c.x, c.z) > 12f && (c - b.Body.Pos).magnitude > 30; foreach (var o in s.Boats) if (o != b && ((o.Body.Pos - c).magnitude < 28 || (o.Waypoint - c).magnitude < 28)) clear = false; if (clear) { b.Waypoint = c; break; } } to = b.Waypoint - b.Body.Pos; to.y = 0;
+                }
+                if (b.Relocating && !fishing)
+                {
+                    float err = Vector3.SignedAngle(fwd, to, Vector3.up); steer = Mathf.Clamp(err / 45f - turning * 1.6f, -.6f, .6f); throttle = Mathf.Lerp(.42f, .14f, Mathf.Clamp01(Mathf.Abs(err) / 60f)) * Mathf.Clamp(to.magnitude / 25f, .35f, 1);
+                    if (to.magnitude < 9f || b.WaypointTimer <= 0) { b.Relocating = false; b.WaypointTimer = rng.Range(200f, 420f); throttle = steer = 0; }
+                }
+                else steer = Mathf.Clamp(-turning * 1.5f, -.2f, .2f);
             }
             b.Body.Throttle = throttle; b.Body.Steer = steer; b.Body.Step(dt, s.Surface);
             // The player boat drifts with a sea anchor, so an unattended one does not wander into the cliffs.

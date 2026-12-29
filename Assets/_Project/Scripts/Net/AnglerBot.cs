@@ -84,7 +84,7 @@ namespace Leviathan.Net
             switch (s.State)
             {
                 case AnglerState.Idle:
-                    if (timer > 0) break;
+                    if (timer > 0) break; if (w.Relocating(p)) { charged = false; break; }
                     if (castsLeft <= 0) { Begin(w, p, rng.Chance(0.3f) ? Plan.Social : Plan.GoFish); break; }
                     if (!charged)
                     {
@@ -98,7 +98,7 @@ namespace Leviathan.Net
                 case AnglerState.LureInWater:
                     reelTimer -= dt; float want = s.Gear.LureDef.RunDepth;
                     if (reelTimer <= 0) { reeling = !reeling; reelTimer = reeling ? rng.Range(1.8f, 5f) : rng.Range(0.4f, 1.6f); }
-                    input.Cast = s.LineDepth < want * 0.7f && s.Gear.LureDef.Type is not (LureType.Crankbait or LureType.Fly) && s.StateTime < 60 ? false : reeling; input.RodLift = 0.4f + 0.3f * Mathf.Sin(s.StateTime * 2f); if (s.Stuck) { input.Cast = false; input.Strike = rng.Chance(0.03f); }
+                    input.Cast = s.LineDepth < want * 0.7f && s.Gear.LureDef.Type is not (LureType.Crankbait or LureType.Fly) && s.StateTime < 60 ? false : reeling; input.RodLift = 0.4f + 0.3f * Mathf.Sin(s.StateTime * 2f); if (w.Relocating(p)) input.Cast = true; if (s.Stuck) { input.Cast = false; input.Strike = rng.Chance(0.03f); }
                     react = 0.55f - 0.4f * Skill + rng.Range(0, 0.3f); break;
                 case AnglerState.BiteAlert: if (s.StateTime > react && rng.Chance(0.9f)) input.Strike = true; break;
                 case AnglerState.Fighting:

@@ -1,0 +1,66 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using UnityEditor;
+using UnityEngine;
+using UnityEngine.Rendering.HighDefinition;
+
+namespace Leviathan.EditorTools
+{
+    /// <summary>
+    /// Brings in the Blender items of GeneratedRaw/items: FBX parts with _LOD0.._LOD2 in their names, and BaseColor, Normal and Mask maps per material.
+    /// Each becomes a prefab called New + the name the game spawns, so old and new can be shown side by side.
+    /// </summary>
+    public static class ItemForge
+    {
+        const string Raw = "GeneratedRaw/items", Dir = "Assets/_Project/Generated/Items"; static readonly Dictionary<string, Material> mats = new();
+
+        static readonly (string item, string prefab, string[] parts, bool keepPlace)[] Make =
+        {
+            ("SpinningReel", "SpinBody", new[] { "SpinBody" }, false), ("SpinningReel", "SpinRotor", new[] { "SpinRotor" }, false), ("SpinningReel", "SpinSpool", new[] { "SpinSpool" }, false), ("SpinningReel", "SpinHandle", new[] { "SpinHandle" }, false), ("SpinningReel", "SpinLineBraid", new[] { "SpinLine" }, false), ("SpinningReel", "SpinLineClear", new[] { "SpinLine" }, false),
+            ("RodHandleAndGuides", "HandleSpin", new[] { "RodHandle" }, false), ("RodHandleAndGuides", "Guide0", new[] { "Guide0" }, false), ("RodHandleAndGuides", "Guide1", new[] { "Guide1" }, false), ("RodHandleAndGuides", "Guide2", new[] { "Guide2" }, false), ("RodHandleAndGuides", "Guide3", new[] { "Guide3" }, false), ("RodHandleAndGuides", "Guide4", new[] { "Guide4" }, false), ("RodHandleAndGuides", "Guide5", new[] { "Guide5" }, false), ("RodHandleAndGuides", "TipTop", new[] { "TipTop" }, false),
+            ("LurePerchCrank", "LureCrank", new[] { "LureBody", "HookFront", "HookRear" }, true), ("SinkerRigHighLow", "LureHiLo", new[] { "RigLine", "Hook0", "Hook1", "Bait0", "Bait1", "Sinker" }, true),
+        };
+
+        static Material Mat(string item, string name)
+        {
+            if (mats.TryGetValue(name, out var had)) return had; string p = $"{Dir}/M_New{name}.mat"; var m = AssetDatabase.LoadAssetAtPath<Material>(p); if (m == null) { m = new Material(Shader.Find("HDRP/Lit")); AssetDatabase.CreateAsset(m, p); }
+            Texture2D T(string k) => AssetDatabase.LoadAssetAtPath<Texture2D>($"{Dir}/{item}/{name}_{k}.png"); bool clear = name.EndsWith("Cornea") || name is "LureLip" or "RigLine", fish = item is "RainbowTrout" or "SummerFlounder";
+            if (T("BaseColor") == null) throw new Exception($"no texture for {name} in {item}"); m.SetTexture("_BaseColorMap", T("BaseColor")); m.SetTexture("_NormalMap", T("Normal")); m.SetTexture("_MaskMap", T("Mask")); m.SetFloat("_NormalScale", 1); m.SetFloat("_Metallic", 1); m.SetFloat("_MetallicRemapMax", 1); m.SetFloat("_SmoothnessRemapMin", 0); m.SetFloat("_SmoothnessRemapMax", 1); m.SetColor("_BaseColor", Color.white);
+            if (clear) { HDMaterial.SetSurfaceType(m, true); m.SetColor("_BaseColor", new Color(1, 1, 1, name.EndsWith("Cornea") ? .03f : .38f)); m.SetFloat("_EnableBlendModePreserveSpecularLighting", 1); }
+            if (fish && !clear) m.SetFloat("_CoatMask", name.EndsWith("Body") ? .75f : name.EndsWith("Eye") ? 1f : .5f); if (name.EndsWith("Fins") || name == "RigBait") m.SetFloat("_DoubleSidedEnable", 1);
+            m.enableInstancing = true; HDMaterial.ValidateMaterial(m); EditorUtility.SetDirty(m); return mats[name] = m;
+        }
+        static Material Tint(string from, string name, Color c) { string p = $"{Dir}/M_{name}.mat"; AssetDatabase.DeleteAsset(p); var m = new Material(mats[from]); m.SetColor("_BaseColor", c); HDMaterial.ValidateMaterial(m); AssetDatabase.CreateAsset(m, p); return m; }
+
+        public static GameObject[] Prefabs => Directory.Exists(Dir) ? AssetDatabase.FindAssets("t:Prefab", new[] { Dir }).Select(g => AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(g))).ToArray() : Array.Empty<GameObject>();
+        public static Material Copper => AssetDatabase.LoadAssetAtPath<Material>(Dir + "/M_NewReelCopper.mat");
+
+        public static void Build()
+        {
+            if (!Directory.Exists(Raw)) { Debug.Log("[LVN] items: none, the built-in models are used"); return; } mats.Clear(); int copied = 0; foreach (var f in Directory.GetFiles(Raw, "*.*", SearchOption.AllDirectories).Where(f => f.EndsWith(".fbx") || f.EndsWith(".png"))) { string to = Dir + f.Replace('\\', '/')[Raw.Length..]; Directory.CreateDirectory(Path.GetDirectoryName(to)); if (File.Exists(to) && File.GetLastWriteTimeUtc(to) >= File.GetLastWriteTimeUtc(f)) continue; File.Copy(f, to, true); copied++; } AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            GameObject Fbx(string item) => AssetDatabase.LoadAssetAtPath<GameObject>($"{Dir}/{item}/{item}.fbx") ?? throw new Exception("no FBX for " + item);
+            void Paint(string item, Renderer r) => r.sharedMaterials = r.sharedMaterials.Select(m => Mat(item, m.name)).ToArray();
+            void Levels(GameObject root, Func<Renderer, int> level, float[] cut) { var by = root.GetComponentsInChildren<Renderer>().GroupBy(level).OrderBy(x => x.Key).ToArray(); var lg = root.AddComponent<LODGroup>(); lg.SetLODs(by.Select((x, i) => new LOD(i == by.Length - 1 ? cut[^1] : cut[i], x.ToArray())).ToArray()); lg.RecalculateBounds(); }
+            static int Lod(Renderer r) => r.name[^1] - '0'; int made = 0;
+            foreach (var (item, prefab, parts, keep) in Make)
+            {
+                var root = new GameObject("New" + prefab); foreach (var part in parts)
+                {
+                    var hold = parts.Length > 1 ? new GameObject(part).transform : root.transform; if (hold != root.transform) hold.SetParent(root.transform, false); bool placed = false;
+                    foreach (var mf in Fbx(item).GetComponentsInChildren<MeshFilter>()) { int cutAt = mf.name.IndexOf("_LOD"); if (cutAt < 0 || mf.name[..cutAt] != part) continue; if (keep && !placed) { hold.localPosition = mf.transform.position; placed = true; } var o = new GameObject(mf.name); o.transform.SetParent(hold, false); o.transform.localRotation = mf.transform.rotation; o.transform.localScale = mf.transform.lossyScale; o.AddComponent<MeshFilter>().sharedMesh = mf.sharedMesh; var r = o.AddComponent<MeshRenderer>(); r.sharedMaterials = mf.GetComponent<MeshRenderer>().sharedMaterials; Paint(item, r); if (prefab == "SpinLineClear") r.sharedMaterial = Tint("ReelLine", "NewReelLineClear", new Color(1.5f, 1.6f, 1.6f)); }
+                    if (hold.childCount == 0) throw new Exception($"{item} has no part {part}");
+                }
+                Levels(root, Lod, new[] { .10f, .0015f }); PrefabUtility.SaveAsPrefabAsset(root, $"{Dir}/New{prefab}.prefab"); UnityEngine.Object.DestroyImmediate(root); made++;
+            }
+            foreach (var (item, name) in new[] { ("RainbowTrout", "Trout"), ("SummerFlounder", "Flounder") })
+            {
+                var root = new GameObject("New" + name); var body = (GameObject)PrefabUtility.InstantiatePrefab(Fbx(item)); PrefabUtility.UnpackPrefabInstance(body, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction); if (body.TryGetComponent<Animator>(out var an)) UnityEngine.Object.DestroyImmediate(an); body.transform.SetParent(root.transform, false);
+                foreach (var sm in root.GetComponentsInChildren<SkinnedMeshRenderer>()) { Paint(item, sm); sm.quality = SkinQuality.Bone4; var b = sm.localBounds; b.Expand(b.size.magnitude * .3f); sm.localBounds = b; } var names = root.GetComponentsInChildren<SkinnedMeshRenderer>()[0].bones.Select(b => b.name).ToHashSet(); foreach (var n in new[] { "Root", "Spine0", "Spine7", "Jaw", "GillL", "GillR", "EyeL", "EyeR" }) if (!names.Contains(n)) throw new Exception($"{item} has no bone {n}");
+                Levels(root, Lod, new[] { .22f, .05f, .003f }); PrefabUtility.SaveAsPrefabAsset(root, $"{Dir}/New{name}.prefab"); UnityEngine.Object.DestroyImmediate(root); made++;
+            }
+            Tint("ReelBody", "NewReelCopper", new Color(1.0f, .52f, .30f)); AssetDatabase.SaveAssets(); Debug.Log($"[LVN] items: {made} prefabs, {mats.Count} materials, {copied} files copied");
+        }
+    }
+}
