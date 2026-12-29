@@ -20,8 +20,11 @@ namespace Leviathan.Net
 
         public static void Populate(WorldServer w, int count, ulong seed = 99)
         {
-            var rng = new Rng(seed);
-            for (int i = 0; i < count; i++)
+            var rng = new Rng(seed); for (int i = 0; i < count; i++) AddOne(w, i, rng); w.BotGoal = count;
+        }
+
+        public static void AddOne(WorldServer w, int i, Rng rng)
+        {
             {
                 var s = i % 6 == 5 ? SectorId.JerseyReef : i % 5 == 4 ? SectorId.ChinookRun : i % 3 == 2 ? SectorId.NordicFjord : i % 3 == 1 ? SectorId.TimberlineMarina : SectorId.AlpineLake;
                 var prof = new PlayerProfile { Name = Names[i % Names.Length], Xp = 60f * Mathf.Pow(rng.Range(14, 44), 2), Credits = rng.Int(300, 9000), Gear = GearFor(s, rng) };

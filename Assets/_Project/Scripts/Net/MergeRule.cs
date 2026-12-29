@@ -37,7 +37,9 @@ namespace Leviathan.Net
         public static ulong Pick(in Beacon me, IEnumerable<Beacon> friends, int max = MaxPeople)
         {
             if (me.Host != me.Id) return 0; Beacon best = me; bool found = false;
-            foreach (var f in friends) if (f.Version == me.Version && f.Map == me.Map && f.Host != me.Id && f.Id != me.Id && f.People < max && Beats(f, best)) { best = f; found = true; }
+            // A friend on this map may be a guest somewhere. The world's owner has to be a friend too: they are the one who opens the door.
+            var all = new List<Beacon>(friends); var hosts = new Dictionary<ulong, Beacon>(); foreach (var f in all) if (f.Host == f.Id) hosts[f.Id] = f;
+            foreach (var f in all) if (f.Version == me.Version && f.Map == me.Map && f.Host != me.Id && f.Id != me.Id && hosts.TryGetValue(f.Host, out var w) && w.Version == me.Version && w.People < max && Beats(w, best)) { best = w; found = true; }
             return found ? best.Host : 0;
         }
     }

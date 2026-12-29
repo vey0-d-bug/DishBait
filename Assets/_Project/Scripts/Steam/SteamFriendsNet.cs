@@ -10,14 +10,14 @@ namespace Leviathan.Steam
     /// Everything the game asks of Steam: which friends are playing and where, letting them in, and connecting to them.
     /// Call it from the main thread. Links it hands out may be used from any one thread.
     /// </summary>
-    public sealed class SteamFriendsNet : IDisposable
+    public sealed class SteamFriendsNet : IFriendsNet
     {
         /// <summary>Valve's public test game. The game shows up as "Spacewar" on Steam until it has a number of its own.</summary>
         public const uint TestAppId = 480; const string Key = "lvn"; const int Port = 7;
         public ulong Id { get; private set; } public string Name { get; private set; }
         /// <summary>Asked for every caller who is a friend. The game says no while it is full or on its way to another world.</summary>
-        public Func<ulong, bool> MayJoin; public event Action<Link> Joined;
-        readonly Dictionary<uint, SteamLink> links = new(); readonly Dictionary<uint, ulong> dialing = new(); readonly Callback<SteamNetConnectionStatusChangedCallback_t> onStatus; HSteamListenSocket listen; string published; float askTimer; Action<SteamLink, string> dialled; bool disposed;
+        public Func<ulong, bool> MayJoin { get; set; } public event Action<Link> Joined;
+        readonly Dictionary<uint, SteamLink> links = new(); readonly Dictionary<uint, ulong> dialing = new(); readonly Callback<SteamNetConnectionStatusChangedCallback_t> onStatus; HSteamListenSocket listen; string published; float askTimer; Action<Link, string> dialled; bool disposed;
         readonly SteamNetworkingConfigValue_t[] options =
         {
             Int(ESteamNetworkingConfigValue.k_ESteamNetworkingConfig_TimeoutConnected, 6000), Int(ESteamNetworkingConfigValue.k_ESteamNetworkingConfig_TimeoutInitial, 8000), Int(ESteamNetworkingConfigValue.k_ESteamNetworkingConfig_SendBufferSize, 2 << 20),
@@ -89,9 +89,19 @@ namespace Leviathan.Steam
             }
         }
 
+        /// <summary>Sends messages through Steam's own code from this PC to itself: 200 events, a big one, and 200 positions. Checks everything but the road between two homes.</summary>
+        public string SelfTest()
+        {
+            var me = new SteamNetworkingIdentity(); me.SetSteamID(new CSteamID(Id)); if (!SteamNetworkingSockets.CreateSocketPair(out var x, out var y, true, ref me, ref me)) return "FAILED: Steam gave no test connection";
+            using var a = new SteamLink(x, Id); using var b = new SteamLink(y, Id); int events = 0, fast = 0, big = 0; bool order = true; var clock = System.Diagnostics.Stopwatch.StartNew(); var blob = new string('x', 100000);
+            for (int i = 0; i < 200; i++) { int k = i; a.Send(Msg.Event, w => w.Write(k)); a.SendFast(Msg.World, w => w.Write(k)); } a.Send(Msg.Profile, w => w.Write(blob));
+            while (clock.ElapsedMilliseconds < 5000 && big == 0 && !b.Closed) { SteamAPI.RunCallbacks(); b.Poll((m, r) => { if (m == Msg.Event) order &= r.ReadInt32() == events++; else if (m == Msg.Profile) big = r.ReadString().Length; else fast++; }); System.Threading.Thread.Sleep(2); }
+            return $"{(order && events == 200 && big == blob.Length && fast > 0 ? "OK" : "FAILED")}: {events} of 200 events in order {order}, {fast} of 200 positions, big message {big} of {blob.Length}, {clock.ElapsedMilliseconds} ms";
+        }
+
         public void Dispose()
         {
-            if (disposed) return; disposed = true; foreach (var l in links.Values) l.Close(); links.Clear(); foreach (var k in dialing.Keys) SteamNetworkingSockets.CloseConnection(new HSteamNetConnection(k), 0, null, false); dialing.Clear();
+            if (disposed) return; disposed = true; bool talking = links.Count > 0; foreach (var l in links.Values) l.Close(); links.Clear(); if (talking) System.Threading.Thread.Sleep(150); /* friends learn at once that this game is closing */ foreach (var k in dialing.Keys) SteamNetworkingSockets.CloseConnection(new HSteamNetConnection(k), 0, null, false); dialing.Clear();
             SteamNetworkingSockets.CloseListenSocket(listen); SteamFriends.ClearRichPresence(); onStatus.Dispose(); SteamAPI.Shutdown();
         }
     }

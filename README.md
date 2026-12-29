@@ -22,9 +22,15 @@ You need Windows 10 or 11 and a graphics card with DirectX 12 ray tracing. It wa
 
 | Script | What it does |
 |---|---|
-| `run_demo.cmd` | Starts the game with a private server and 16 AI anglers |
+| `run_demo.cmd` | Starts the game with 16 AI anglers, open to your Steam friends |
 | `run_server.cmd` | Starts a server on port 27960 that others on your network can join |
 | `run_client.cmd <host> <name>` | Joins a server |
+
+### With friends
+
+Start Steam first. When a Steam friend is on the same map, your two games become one: there is no lobby and no invitation, and up to 8 people fit. The world with more people stays, or else the one that opened first. You keep your place, boat, gear and progress, and you only move over while your line is in. When the owner of the world leaves, everyone goes on in their own from the same spot.
+
+`-nosteam` plays alone. Until the game has its own number on Steam, it shows up there as Valve's test game "Spacewar".
 
 The game starts muted. Turn the sound on in the `Esc` menu, or start it with `-sound`.
 
@@ -41,6 +47,7 @@ The game starts muted. Turn the sound on in the `Esc` menu, or start it with `-s
 | `Shift` / `Space` | Run / jump |
 | Arrow keys | Drive the boat |
 | `X` | Drop the anchor, or haul it back up |
+| `T` | Tie up to a friend's boat next to yours, or cast off |
 | `Q` | Reset the line. With a fish on, hold it to let the fish go |
 | `C` | Lure camera: mouse looks round the lure, wheel zooms, and the reel turns slowly |
 | `V` | Third person |

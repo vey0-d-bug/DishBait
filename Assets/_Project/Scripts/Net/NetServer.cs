@@ -16,9 +16,21 @@ namespace Leviathan.Net
     /// <summary>TCP for things that must arrive, UDP for positions. One thread owns the world and all sockets.</summary>
     public sealed class NetServer : IDisposable
     {
-        sealed class Client { public Framed Tcp; public ServerPlayer Player; public uint UdpKey; public EndPoint Udp; public uint LastSeq; public byte LastStrike; public short LastDrag; public double LastMove, Joined; public string SavePath; public bool Greeted; }
+        sealed class Client { public Link Tcp; public ServerPlayer Player; public uint UdpKey; public EndPoint Udp; public uint LastSeq; public byte LastStrike; public short LastDrag; public double LastMove, Joined; public string SavePath; public bool Greeted; public double LastTold = -9; }
 
-        public readonly WorldServer World; public int Port { get; } public bool OpenDirector = true; public string SaveDir; public int ClientCount => clients.Count; public long Ticks { get; private set; } public double AverageStepMs { get; private set; }
+        public readonly WorldServer World; public int Port { get; } public bool OpenDirector = true; public string SaveDir; public int ClientCount => clients.Count; public const int MaxPeople = MergeRule.MaxPeople;
+        /// <summary>People in this world, AI anglers not counted.</summary>
+        public int People => Volatile.Read(ref people); int people;
+        /// <summary>No room for another friend. Counts those still on their way in.</summary>
+        public bool Full => clients.Count + arriving.Count >= MaxPeople;
+        /// <summary>True while the player is away in a friend's world: the clock stands still as soon as nobody is left.</summary>
+        public volatile bool Sleep;
+        readonly System.Collections.Concurrent.ConcurrentQueue<Link> arriving = new();
+        /// <summary>Takes in a friend. Safe from any thread.</summary>
+        public void Attach(Link l) => arriving.Enqueue(l);
+        /// <summary>Sends every friend back to their own world.</summary>
+        public void Dismiss(string why) => Run(_ => { foreach (var c in clients) if (c.Tcp.Peer != 0) { c.Tcp.Send(Msg.Reject, w => w.Write(why)); c.Tcp.Close(); } });
+        public long Ticks { get; private set; } public double AverageStepMs { get; private set; }
         readonly Socket listener, udp; readonly List<Client> clients = new(); readonly byte[] buf = new byte[2048]; readonly MemoryStream ms = new(new byte[4096], 0, 4096, true, true); readonly BinaryWriter mw; readonly RandomNumberGenerator rngKey = RandomNumberGenerator.Create();
         Thread thread; volatile bool stop; double time, nextSlow; int sendTick; public const float Tick = 1f / 60f;
 
@@ -61,13 +73,14 @@ namespace Leviathan.Net
         {
             time += dt; Ticks++; while (queue.TryDequeue(out var job)) job(World); Accept();
             for (int i = clients.Count - 1; i >= 0; i--) { var c = clients[i]; c.Tcp.Poll((m, r) => OnTcp(c, m, r)); if (c.Tcp.Closed || !c.Greeted && time - c.Joined > 10) Drop(c); }
+            { int n = 0; foreach (var c in clients) if (c.Greeted) n++; Volatile.Write(ref people, n); } if (Sleep && clients.Count == 0) return;
             ReceiveUdp(); World.Step(dt);
             if (++sendTick % 2 == 0) foreach (var c in clients) if (c.Greeted) SendSnapshot(c);
             if (time < nextSlow) return; nextSlow = time + 1.0;
             foreach (var c in clients) if (c.Greeted) { SendParty(c); c.Tcp.Send(Msg.Market, w => { foreach (var s in Species.All) { w.Write(World.Market.Demand(s.Id)); w.Write(World.Market.Trend(s.Id)); } }); c.Tcp.Send(Msg.Board, w => { w.Write((byte)World.Board.Top.Count); foreach (var r in World.Board.Top) w.Put(r); }); if (c.Player.Dirty) SendProfile(c); }
         }
 
-        void Accept() { while (true) { Socket s; try { s = listener.Accept(); } catch (SocketException) { return; } clients.Add(new Client { Tcp = new Framed(s), Joined = time }); } }
+        void Accept() { while (arriving.TryDequeue(out var l)) clients.Add(new Client { Tcp = l, Joined = time }); while (true) { Socket s; try { s = listener.Accept(); } catch (SocketException) { return; } clients.Add(new Client { Tcp = new Framed(s), Joined = time }); } }
 
         void Drop(Client c) { clients.Remove(c); c.Tcp.Dispose(); if (c.Player == null) return; Save(c); World.Leave(c.Player.Id); Debug.Log($"[server] {c.Player.Name} left"); }
         void Save(Client c) { if (c.SavePath == null) return; try { c.Player.Profile.Save(c.SavePath); } catch (IOException e) { Debug.LogWarning($"[server] could not save {c.Player.Name}: {e.Message}"); } }
@@ -84,32 +97,39 @@ namespace Leviathan.Net
                 case Msg.Travel: { int s = r.ReadByte(); if (s < SectorInfo.Count) World.Place(p, (SectorId)s); break; }
                 case Msg.Director:
                     {
-                        int w = r.ReadSByte(); float h = r.ReadSingle(); if (!OpenDirector) break;
+                        int w = r.ReadSByte(); float h = r.ReadSingle(); if (c.Tcp.Peer != 0) { if (time - c.LastTold > 4) { c.LastTold = time; Tell(c, "Weather and time belong to the friend whose water this is."); } break; } if (!OpenDirector) break;
                         if (w >= 0 && w <= (int)WeatherPreset.Cat4Storm) World.SetWeather(p.Sector, (WeatherPreset)w); if (h >= 0 && h < 24) World.Clock.SetHour(h); break;
                     }
                 case Msg.Assist: World.AssistBoss(p); break;
                 case Msg.ResetLine: p.Session.ResetLine(); break;
                 case Msg.Anchor: World.ToggleAnchor(p); break;
+                case Msg.Tie: Tell(c, World.ToggleTie(p)); break;
                 case Msg.Input: OnInput(c, r); break; // used when UDP is blocked
             }
         }
 
         void Greet(Client c, BinaryReader r)
         {
-            int v = r.ReadInt32(); string name = r.ReadString(), token = r.ReadString(); int sector = r.ReadByte();
+            int v = r.ReadInt32();
             if (v != Wire.Version) { c.Tcp.Send(Msg.Reject, w => w.Write($"This server needs protocol {Wire.Version}, the client has {v}.")); c.Tcp.Close(); return; }
-            PlayerProfile prof = null;
-            if (SaveDir != null && token.Length is >= 16 and <= 128)
+            var a = Arrival.Read(r); string token = a.Token; PlayerProfile prof = null; bool friend = c.Tcp.Peer != 0;
+            int here = 0; foreach (var o in clients) if (o.Greeted) here++;
+            if (friend && here >= MaxPeople) { c.Tcp.Send(Msg.Reject, w => w.Write("This world is full.")); c.Tcp.Close(); return; }
+            if (friend) prof = PlayerProfile.FromGuest(a.Profile); // friends bring their own progress, and their own game saves it
+            else if (SaveDir != null && token.Length is >= 16 and <= 128)
             {
                 // The token is the player's secret, so only its hash is stored.
-                using var sha = SHA256.Create(); c.SavePath = Path.Combine(SaveDir, BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(token)), 0, 12).Replace("-", "").ToLowerInvariant() + ".json"); prof = PlayerProfile.Load(c.SavePath);
+                c.SavePath = SavePathFor(SaveDir, token); prof = PlayerProfile.Load(c.SavePath);
             }
-            prof ??= new PlayerProfile(); prof.Name = name; var k = new byte[4]; rngKey.GetBytes(k); c.UdpKey = BitConverter.ToUInt32(k, 0) | 1;
-            c.Player = World.Join(prof, sector < SectorInfo.Count ? (SectorId)sector : SectorId.AlpineLake, false, token); c.Player.Party = 1; c.Greeted = true; c.LastMove = time;
+            prof ??= new PlayerProfile(); prof.Name = a.Name; var k = new byte[4]; rngKey.GetBytes(k); c.UdpKey = BitConverter.ToUInt32(k, 0) | 1;
+            c.Player = World.Join(prof, a.Sector, false, friend ? null : token); World.Settle(c.Player, a); c.Player.Party = 1; c.Greeted = true; c.LastMove = time;
             c.Tcp.Send(Msg.Welcome, w => { w.Write(c.Player.Id); w.Write(c.UdpKey); w.Write(World.SeaSeed); w.Write(World.SimTime); w.Write(c.Player.Name); });
             SendProfile(c); foreach (var f in World.Feed) c.Tcp.Send(Msg.Feed, w => { w.Put(f); w.Write(false); }); c.Tcp.Send(Msg.Bounties, WriteBounties);
-            Debug.Log($"[server] {c.Player.Name} joined in {(SectorId)sector}");
+            Debug.Log($"[server] {c.Player.Name} joined in {a.Sector}");
         }
+
+        public static string SavePathFor(string dir, string token) { using var sha = SHA256.Create(); return Path.Combine(dir, BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(token)), 0, 12).Replace("-", "").ToLowerInvariant() + ".json"); }
+        static void Tell(Client c, string s) { if (s != null) c.Tcp.Send(Msg.Note, w => w.Write(s)); }
 
         void ReceiveUdp()
         {
@@ -126,6 +146,7 @@ namespace Leviathan.Net
         {
             uint seq = r.ReadUInt32(); if (seq <= c.LastSeq) return; var p = c.Player;
             byte flags = r.ReadByte(), strikes = r.ReadByte(); short drag = r.ReadInt16(); Vector3 aim = r.V3(), pos = r.V3(); float yaw = r.ReadSingle(), lift = r.ReadSingle(), thr = r.ReadSingle(), steer = r.ReadSingle();
+            Vector3? butt = null; if ((flags & 8) != 0) { var b = new Vector3(r.Half(), r.Half(), r.Half()); if (Wire.Finite(b)) butt = Vector3.ClampMagnitude(b, 2.3f); } p.Butt = butt;
             if (!Wire.Finite(aim) || !Wire.Finite(pos) || !float.IsFinite(yaw + lift + thr + steer)) return;
             bool first = c.LastSeq == 0; c.LastSeq = seq; p.Input.Cast = (flags & 1) != 0; p.Input.SlowReel = (flags & 4) != 0; p.Input.Strike = false; p.Input.Aim = aim; p.Input.RodLift = Mathf.Clamp01(lift); p.Throttle = Mathf.Clamp(thr, -0.4f, 1); p.Steer = Mathf.Clamp(steer, -1, 1);
             if (!first) { if (strikes != c.LastStrike) p.StrikeLatch = true; p.DragLatch += Mathf.Clamp((short)(drag - c.LastDrag), -10, 10); }
@@ -140,13 +161,13 @@ namespace Leviathan.Net
 
         void SendParty(Client c)
         {
-            var l = new List<ServerPlayer>(); foreach (var p in World.Players.Values) if (p.Party == c.Player.Party) l.Add(p);
+            var l = new List<ServerPlayer>(); foreach (var p in World.Players.Values) if (p.Party == c.Player.Party) l.Add(p); l.Sort((x, y) => x.IsBot != y.IsBot ? x.IsBot.CompareTo(y.IsBot) : x.Id.CompareTo(y.Id)); // people before AI anglers
             c.Tcp.Send(Msg.Party, w => { int n = Mathf.Min(l.Count, 8); w.Write((byte)n); for (int i = 0; i < n; i++) { var p = l[i]; w.Write(p.Id); w.Write(p.Name); w.Write((ushort)p.Profile.Level); w.Write((byte)p.Sector); w.Write(p.Session.State == AnglerState.Fighting); } });
         }
 
         void Emit(Client c, Msg type, Action<BinaryWriter> body)
         {
-            if (c.Udp == null) { c.Tcp.Send(type, body); return; }
+            if (c.Udp == null) { c.Tcp.SendFast(type, body); return; }
             ms.SetLength(0); ms.Position = 0; mw.Write((byte)type); body(mw); mw.Flush();
             try { udp.SendTo(ms.GetBuffer(), 0, (int)ms.Length, SocketFlags.None, c.Udp); } catch (SocketException) { }
         }
@@ -169,10 +190,10 @@ namespace Leviathan.Net
                 Emit(c, Msg.Players, w =>
                 {
                     w.Write(t); w.Write((byte)n);
-                    for (int i = a; i < a + n; i++) { var p = near[i]; var f = p.Session; w.Write(p.Id); w.Put(p.Pos); w.PutAngle(p.Yaw); w.Write((byte)((p.Moving ? 1 : 0) | (int)f.State << 1)); w.Write((sbyte)p.BoatId); w.PutHalf(p.DeckPos.x); w.PutHalf(p.DeckPos.y); w.PutHalf(p.DeckPos.z); w.Write((byte)(f.Charge * 255)); w.Write((byte)(f.Tension * 255)); w.Put(f.LurePos); w.PutHalf(f.RodDir.x); w.PutHalf(f.RodDir.y); w.PutHalf(f.RodDir.z); w.PutHalf(f.TipLoad.x); w.PutHalf(f.TipLoad.y); w.PutHalf(f.TipLoad.z); w.Put(f.Gear); w.Write(p.Palette); w.Write(f.Hooked?.Id ?? 0); }
+                    for (int i = a; i < a + n; i++) { var p = near[i]; var f = p.Session; w.PutBlock(w => { w.Write(p.Id); w.Put(p.Pos); w.PutAngle(p.Yaw); w.Write((byte)((p.Moving ? 1 : 0) | (int)f.State << 1)); w.Write((sbyte)p.BoatId); w.PutHalf(p.DeckPos.x); w.PutHalf(p.DeckPos.y); w.PutHalf(p.DeckPos.z); w.Write((byte)(f.Charge * 255)); w.Write((byte)(f.Tension * 255)); w.Put(f.LurePos); w.PutHalf(f.RodDir.x); w.PutHalf(f.RodDir.y); w.PutHalf(f.RodDir.z); w.PutHalf(f.TipLoad.x); w.PutHalf(f.TipLoad.y); w.PutHalf(f.TipLoad.z); w.Put(f.Gear); w.Write(p.Palette); w.Write(f.Hooked?.Id ?? 0); w.PutHalf(p.Held.x); w.PutHalf(p.Held.y); w.PutHalf(p.Held.z); }); }
                 });
             }
-            if (s.Boats.Count > 0) Emit(c, Msg.Boats, w => { w.Write(t); w.Write((byte)s.Boats.Count); foreach (var b in s.Boats) { w.Write(b.Id); w.Put(b.Body.Pos); w.PutQ(b.Body.Rot); w.PutHalf(b.Body.Vel.magnitude); w.Write((byte)b.Anchor.State); w.Put(b.Anchor.Point); } });
+            if (s.Boats.Count > 0) Emit(c, Msg.Boats, w => { int n = 0; foreach (var b in s.Boats) if (b.Crewed) n++; w.Write(t); w.Write((byte)n); foreach (var b in s.Boats) { if (!b.Crewed) continue; w.Write(b.Id); w.Put(b.Body.Pos); w.PutQ(b.Body.Rot); w.PutHalf(b.Body.Vel.magnitude); w.Write((byte)b.Anchor.State); w.Put(b.Anchor.Point); w.Write(b.Owner); w.Write(s.TiedTo(b)); } });
             Vector3 centre = me.Session.State >= AnglerState.LureInWater ? me.Session.LurePos : me.Pos; nearFish.Clear();
             foreach (var f in s.Eco.Fish) if ((f.Pos - centre).sqrMagnitude < 70 * 70 || (f.Pos - me.Pos).sqrMagnitude < 70 * 70 || f.Mode == FishMode.Hooked) nearFish.Add(f); nearFish.Sort((a, b) => (a.Pos - centre).sqrMagnitude.CompareTo((b.Pos - centre).sqrMagnitude));
             { int n = Mathf.Min(34, nearFish.Count); Emit(c, Msg.Fish, w => { w.Write(t); w.Write((byte)n); for (int i = 0; i < n; i++) { var f = nearFish[i]; w.Write(f.Id); w.Write((byte)f.Def.Id); w.PutHalf(f.Kg); w.Put(f.Pos); w.PutAngle(f.Yaw + f.HeadShake); w.PutAngle(f.Pitch); w.PutHalf(f.TailPhase % 6.2831853f); /* one turn only: a half float is too coarse for a phase that keeps growing */ w.Write((byte)f.Mode); w.Write((byte)(f.Stamina * 255)); w.Write((sbyte)(f.Genome.Hue * 127)); } }); }

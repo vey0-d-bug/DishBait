@@ -119,7 +119,17 @@ namespace Leviathan.Client
             grapnel.gameObject.SetActive(true); ropeR.gameObject.SetActive(true); Vector3 bow = transform.TransformPoint(BoatAnchor.Cleat), d = bow - at; Vector3 flat = new Vector3(d.x, 0, d.z); bool lies = state == AnchorState.Holding; Quaternion up = Quaternion.LookRotation(flat.sqrMagnitude > .01f ? flat : Vector3.forward), q = lies ? up * Quaternion.Euler(62, 0, 0) : Quaternion.FromToRotation(Vector3.up, d.normalized);
             grapnel.SetPositionAndRotation(at, Quaternion.Slerp(grapnel.rotation, q, 1 - Mathf.Exp(-Time.deltaTime * 5))); Vector3 ring = grapnel.TransformPoint(0, .62f, 0); float slack = lies ? 1 : 0; for (int i = 0; i < ropeAt.Length; i++) { float t = i / (ropeAt.Length - 1f); Vector3 p = Vector3.Lerp(ring, bow, t); p.y -= slack * 4 * t * (1 - t) * (1 - t) * Mathf.Min(3f, .10f * d.magnitude); if (bed != null) p.y = Mathf.Max(p.y, bed(p.x, p.z) + .02f); ropeAt[i] = p; } rope.Set(ropeR.transform.worldToLocalMatrix, ropeAt, _ => .007f);
         }
-        void OnDestroy() { if (grapnel != null) { Destroy(grapnel.gameObject); Destroy(ropeR.gameObject); } }
+        /// <summary>Set by App: ropes on, and a friend's boat close by.</summary>
+        public bool Tied, FriendNear; readonly MeshRenderer[] lineR = new MeshRenderer[2]; readonly LiveTube[] lines = new LiveTube[2]; readonly Vector3[] lineAt = new Vector3[16], cleatA = new Vector3[2], cleatB = new Vector3[2];
+        /// <summary>The bow and stern line to another boat, hanging a little when the hulls lie close. Null takes them away.</summary>
+        public void ShowRopes(GameAssets g, BoatView to)
+        {
+            if (to == null) { if (lineR[0] != null) foreach (var r in lineR) r.gameObject.SetActive(false); return; }
+            if (lineR[0] == null) for (int k = 0; k < 2; k++) { var o = new GameObject("Mooring line"); o.transform.SetParent(transform.parent, false); lines[k] = new LiveTube(lineAt.Length, 8, .12f); o.AddComponent<MeshFilter>().sharedMesh = lines[k].Mesh; lineR[k] = o.AddComponent<MeshRenderer>(); lineR[k].sharedMaterial = g.Mat("Rope"); }
+            Mooring.Cleats(transform.position, transform.rotation, to.transform.position, to.transform.rotation, cleatA, cleatB);
+            for (int k = 0; k < 2; k++) { lineR[k].gameObject.SetActive(true); Vector3 a = transform.TransformPoint(cleatA[k]), b = to.transform.TransformPoint(cleatB[k]); float sag = Mathf.Max(0, 1.2f - Vector3.Distance(a, b)) * .3f + .03f; for (int i = 0; i < lineAt.Length; i++) { float t = i / (lineAt.Length - 1f); lineAt[i] = Vector3.Lerp(a, b, t) + Vector3.down * (sag * 4 * t * (1 - t)); } lines[k].Set(lineR[k].transform.worldToLocalMatrix, lineAt, _ => .009f); }
+        }
+        void OnDestroy() { if (grapnel != null) { Destroy(grapnel.gameObject); Destroy(ropeR.gameObject); } foreach (var r in lineR) if (r != null) Destroy(r.gameObject); }
         public ushort Id; readonly BoatRide ride = new(); Vector3 last; float y; bool init; public float Speed; public Vector3 Heading => transform.forward; float sprayT; List<GameObject> runoff;
         public void Tick(Vector3 pos, Quaternion rot, float speed, SectorRig rig, WeatherFx fx, float dt)
         {

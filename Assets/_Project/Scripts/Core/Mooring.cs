@@ -14,11 +14,14 @@ namespace Leviathan.Core
 
         Mooring(BoatBody a, BoatBody b)
         {
-            A = a; B = b; float sideA = Mathf.Sign(Vector3.Dot(b.Pos - a.Pos, a.Rot * Vector3.right)), sideB = Mathf.Sign(Vector3.Dot(a.Pos - b.Pos, b.Rot * Vector3.right)); bool facing = Vector3.Dot(a.Rot * Vector3.forward, b.Rot * Vector3.forward) < 0;
-            for (int i = 0; i < 2; i++)
-            {
-                float z = a.Length * (i == 0 ? .30f : -.36f), zb = b.Length * (i == 0 != facing ? .30f : -.36f); onA[i] = new Vector3(sideA * a.Beam * .46f, .75f, z); onB[i] = new Vector3(sideB * b.Beam * .46f, .75f, zb); length[i] = Mathf.Max(Slack, Vector3.Distance(EndA(i), EndB(i)));
-            }
+            A = a; B = b; Cleats(a.Pos, a.Rot, b.Pos, b.Rot, onA, onB); for (int i = 0; i < 2; i++) length[i] = Mathf.Max(Slack, Vector3.Distance(EndA(i), EndB(i)));
+        }
+
+        /// <summary>Where the bow and stern line are made fast, in each boat's own space: on the sides that face each other. The drawn ropes use the same places.</summary>
+        public static void Cleats(Vector3 posA, Quaternion rotA, Vector3 posB, Quaternion rotB, Vector3[] onA, Vector3[] onB)
+        {
+            const float L = WorldLayout.BoatLength, W = WorldLayout.BoatBeam * .46f, H = .75f; float sideA = Mathf.Sign(Vector3.Dot(posB - posA, rotA * Vector3.right)), sideB = Mathf.Sign(Vector3.Dot(posA - posB, rotB * Vector3.right)); bool facing = Vector3.Dot(rotA * Vector3.forward, rotB * Vector3.forward) < 0;
+            for (int i = 0; i < 2; i++) { onA[i] = new Vector3(sideA * W, H, L * (i == 0 ? .30f : -.36f)); onB[i] = new Vector3(sideB * W, H, L * (i == 0 != facing ? .30f : -.36f)); }
         }
 
         /// <summary>Ties up when the hulls are close and nearly still against each other. Otherwise says why not.</summary>

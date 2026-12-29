@@ -60,6 +60,16 @@ namespace Leviathan.Core
             Credits += r.Value + bounty; Logbook.Add(r); if (Logbook.Count > 200) Logbook.RemoveAt(0); return r;
         }
 
+        /// <summary>Reads progress that came over the network. Whatever makes no sense is dropped or brought into range.</summary>
+        public static PlayerProfile FromGuest(string json)
+        {
+            PlayerProfile p = null; try { if (!string.IsNullOrEmpty(json)) p = JsonUtility.FromJson<PlayerProfile>(json); } catch (ArgumentException) { } p ??= new PlayerProfile(); var fresh = new PlayerProfile();
+            p.Name ??= "Angler"; p.Credits = Mathf.Clamp(p.Credits, 0, 100000000); if (!(p.Xp >= 0 && p.Xp < 1e9f)) p.Xp = 0; if (!(p.ConservationRep >= 0 && p.ConservationRep < 1e9f)) p.ConservationRep = 0; p.Logbook ??= new(); p.TrophyWall ??= new();
+            p.OwnedRods ??= new(); p.OwnedReels ??= new(); p.OwnedLines ??= new(); p.OwnedLures ??= new(); p.OwnedWeights ??= new(); p.OwnedLeaders ??= new();
+            for (int s = 0; s < 6; s++) { int k = s, n = CountOf(s); var l = p.Owned(s); l.RemoveAll(i => i < 0 || i >= n); foreach (int i in fresh.Owned(k)) if (!l.Contains(i)) l.Add(i); }
+            if (!p.Owns(p.InlandGear)) p.InlandGear = Loadout.Starter; if (!p.Owns(p.Gear)) p.Gear = p.InlandGear; return p;
+        }
+
         public void Save(string path) { Directory.CreateDirectory(Path.GetDirectoryName(path)); string tmp = path + ".tmp"; File.WriteAllText(tmp, JsonUtility.ToJson(this, true)); if (File.Exists(path)) File.Replace(tmp, path, path + ".bak"); else File.Move(tmp, path); }
         public static PlayerProfile Load(string path) { try { if (File.Exists(path)) { var p = JsonUtility.FromJson<PlayerProfile>(File.ReadAllText(path)); if (p != null && p.Gear.Valid) return p; } } catch (Exception e) when (e is IOException or ArgumentException) { Debug.LogWarning($"Save {path} could not be read: {e.Message}"); } return null; }
     }
