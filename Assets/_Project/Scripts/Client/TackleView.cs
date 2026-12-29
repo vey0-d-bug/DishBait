@@ -71,37 +71,27 @@ namespace Leviathan.Client
     }
 
     /// <summary>Swims a fish: a travelling wave down the spine whose size follows speed.</summary>
-    /// <summary>Current state of one fish as its eyes need it. Target is the lure it is minding, when HasTarget.</summary>
-    public struct FishSense { public FishMode Mode; public float Stamina, Speed; public bool Held, HasTarget; public Vector3 Target; }
-
-    /// <summary>One eyeball on its own bone. Aim turns it toward a direction, within the reach and speed the caller gives for the species.</summary>
-    public sealed class FishEye
-    {
-        public Transform Bone; public int Side; public Vector3 Out; Quaternion turn = Quaternion.identity; public float Angle => Quaternion.Angle(Quaternion.identity, turn);
-        /// <summary>Sets the turn directly, for a caller that already works in the head's space.</summary>
-        public void Set(Quaternion local) { turn = local; Bone.localRotation = local; }
-        /// <summary>world is a direction, or zero to look straight out. reach in degrees, speed in degrees per second.</summary>
-        public void Aim(Vector3 world, float reach, float speed, float dt)
-        {
-            Quaternion want = Quaternion.identity; if (world.sqrMagnitude > 1e-6f) { Vector3 d = Bone.parent.InverseTransformDirection(world.normalized); want = Quaternion.RotateTowards(Quaternion.identity, Quaternion.FromToRotation(Out, d), reach); }
-            turn = Quaternion.RotateTowards(turn, want, speed * dt); Bone.localRotation = turn;
-        }
-    }
+    /// <summary>What one fish is doing right now, as its eyes need it. Target is the lure it is minding, when HasTarget.</summary>
+    public struct FishSense { public FishMode Mode; public float Stamina, Light, TurnAhead; public bool Held, HasTarget; public Vector3 Target; }
 
     public sealed class FishView : MonoBehaviour
     {
         static readonly string[] Names = { "Trout", "Grayling", "Chinook", "Char", "Cod", "Halibut", "Leviathan", "Flounder", "SeaBass" }; public SpeciesId Species; Transform[] spine; Quaternion[] rest; bool flat; public float Phase, Speed, Bend, Limp;
-        public static FishView Create(GameAssets g, SpeciesId s, float kg, Transform parent) { var go = g.Spawn(Names[(int)s], parent); var f = go.AddComponent<FishView>(); f.Species = s; f.flat = s is SpeciesId.AtlanticHalibut or SpeciesId.SummerFlounder; go.transform.localScale = Vector3.one * Core.Species.Get(s).LengthFor(kg); f.Init(); return f; }
+        public static FishView Create(GameAssets g, SpeciesId s, float kg, Transform parent) { var go = g.Spawn(Names[(int)s], parent); var f = go.AddComponent<FishView>(); f.Species = s; f.Sense = new FishSense { Mode = FishMode.Cruise, Stamina = 1, Light = 1 }; f.flat = s is SpeciesId.AtlanticHalibut or SpeciesId.SummerFlounder; go.transform.localScale = Vector3.one * Core.Species.Get(s).LengthFor(kg); f.Init(); return f; }
         readonly List<Transform[]> chains = new();
-        /// <summary>Eyes that can turn, for species whose model has them. Empty for the others.</summary>
-        public readonly List<FishEye> Eyes = new();
-        /// <summary>What the fish is doing right now, straight from the simulation. This is what an eye has to go on.</summary>
+        static ulong born; Transform root, eyeL, eyeR; Quaternion restL, restR; Vector3 posL, posR; FishEyes eyes;
+        /// <summary>What the fish is doing right now, straight from the simulation. This is what its eyes have to go on.</summary>
         public FishSense Sense;
-        void Init() { bool first = true; foreach (var sm in GetComponentsInChildren<SkinnedMeshRenderer>(true)) { var l = new List<Transform>(); foreach (var b in sm.bones) if (b.name.StartsWith("Spine")) l.Add(b); else if (first && b.name is "EyeL" or "EyeR") Eyes.Add(new FishEye { Bone = b, Side = b.name == "EyeL" ? 0 : 1, Out = flat ? Vector3.up : b.localPosition.x < 0 ? Vector3.left : Vector3.right }); if (first) chains.Add(l.ToArray()); first = false; sm.updateWhenOffscreen = false; } }
+        void Init() { bool first = true; foreach (var sm in GetComponentsInChildren<SkinnedMeshRenderer>(true)) { var l = new List<Transform>(); foreach (var b in sm.bones) if (b.name.StartsWith("Spine")) l.Add(b); else if (!first) continue; else if (b.name == "Root") root = b; else if (b.name == "EyeL") eyeL = b; else if (b.name == "EyeR") eyeR = b; if (first) chains.Add(l.ToArray()); first = false; sm.updateWhenOffscreen = false; } if (eyeL != null && eyeR != null) { restL = eyeL.localRotation; restR = eyeR.localRotation; posL = eyeL.localPosition; posR = eyeR.localPosition; eyes = new FishEyes(EyeProfile.For(Species), ++born * 2654435761UL); } }
         public void LateUpdate()
         {
             float amp = Mathf.Lerp(2.2f, 9.5f, Mathf.Clamp01(Speed)) * (1 - Limp); Vector3 axis = flat ? Vector3.right : Vector3.up;
             foreach (var c in chains) for (int i = 0; i < c.Length; i++) { float k = i / (c.Length - 1f); c[i].localRotation = Quaternion.AngleAxis(Mathf.Sin(Phase - k * 3.6f) * amp * (.18f + 1.05f * k * k) + Bend * (.3f + .7f * k), axis) * Quaternion.AngleAxis(Limp * 5f * k, Vector3.right); }
+            if (eyes == null) return;
+            // The head answers the tail beat with a small swing, and the eyes hold against it.
+            root.localRotation = Quaternion.AngleAxis(Mathf.Sin(Phase + 2.6f) * amp * .22f, axis); float size = transform.lossyScale.x;
+            eyes.Step(Time.deltaTime, new EyeInput { HeadPos = transform.position, HeadRot = eyeL.parent.rotation, Length = size, Mood = FishEyes.MoodOf(Sense.Mode, Sense.Held), HasTarget = Sense.HasTarget, Target = Sense.Target, TurnAhead = Sense.TurnAhead, Stamina = Sense.Stamina, Light = Sense.Light });
+            eyeL.localRotation = eyes.Left * restL; eyeR.localRotation = eyes.Right * restR; if (flat) { float sink = (eyes.Raise - 1) * .3f * .018f; eyeL.localPosition = posL + eyes.P.AxisL * sink; eyeR.localPosition = posR + eyes.P.AxisR * sink; }
         }
     }
 
@@ -113,7 +103,7 @@ namespace Leviathan.Client
             Speed = speed; float yaw = rot.eulerAngles.y; Quaternion q = Quaternion.Euler(0, yaw, 0); Vector3 f = q * Vector3.forward, r = q * Vector3.right; const float hl = 3.6f, hb = 1.2f; float bow = rig.Height(pos.x + f.x * hl, pos.z + f.z * hl), st = rig.Height(pos.x - f.x * hl, pos.z - f.z * hl), pl = rig.Height(pos.x - r.x * hb, pos.z - r.z * hb), sb = rig.Height(pos.x + r.x * hb, pos.z + r.z * hb), c = rig.Height(pos.x, pos.z);
             float ty = (bow + st + pl + sb + 2 * c) / 6f, tp = -Mathf.Atan2(bow - st, 2 * hl) * Mathf.Rad2Deg * .8f - Mathf.Clamp(speed * .5f, 0, 3), tr = Mathf.Atan2(pl - sb, 2 * hb) * Mathf.Rad2Deg * -.55f; float k = init ? 1 - Mathf.Exp(-dt * 6.5f) : 1; float oldY = y; y = Mathf.Lerp(y, ty, k); pitch = Mathf.Lerp(pitch, tp, k); roll = Mathf.Lerp(roll, tr, k * .8f); init = true; var rt = Quaternion.Euler(pitch, yaw, roll); float need = 0;
             // A real hull is pushed up by a wave before it comes over the side: keep the sea below the gunwale at every point of the deck.
-            for (int i = -3; i <= 4; i++) for (int j = -1; j <= 1; j++) { Vector3 o = rt * new Vector3(j * (i > 2 ? .55f : 1.2f), .98f, i * 1.05f); need = Mathf.Max(need, rig.Height(pos.x + o.x, pos.z + o.z) - (y + o.y)); }
+            for (int i = -4; i <= 4; i++) for (int j = -1; j <= 1; j++) { Vector3 o = rt * new Vector3(j * (i > 2 ? .55f : 1.3f), .85f, i * 1.17f); need = Mathf.Max(need, rig.Height(pos.x + o.x, pos.z + o.z) - (y + o.y)); }
             lift = Mathf.Max(need, lift * Mathf.Exp(-dt * 1.6f)); transform.SetPositionAndRotation(new Vector3(pos.x, y + .02f + lift, pos.z), rt);
             if (runoff == null) { runoff = new List<GameObject>(); foreach (var t in GetComponentsInChildren<Transform>(true)) if (t.name == "Runoff") runoff.Add(t.gameObject); } bool wetDeck = RippleField.Instance != null && RippleField.Instance.Rain > .3f; foreach (var o in runoff) if (o.activeSelf != wetDeck) o.SetActive(wetDeck);
             var rf = RippleField.Instance; if (rf != null && speed > .4f) { Vector3 b = transform.TransformPoint(new Vector3(0, 0, 4.4f)), s = transform.TransformPoint(new Vector3(0, 0, -5)); rf.Splash(b, .5f, .012f * Mathf.Min(speed, 6), .05f * speed); rf.Splash(s, .8f, -.01f * Mathf.Min(speed, 6), .09f * speed); }

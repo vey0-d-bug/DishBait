@@ -64,22 +64,9 @@ namespace Leviathan.Client
         /// <summary>Fish lies across the view, head to the left. Local x runs right, z away from the viewer.</summary>
         public Transform MakeReveal(SpeciesId s, float kg)
         {
-            if (revealRoot != null) Destroy(revealRoot.gameObject); revealRoot = new GameObject("Reveal").transform; held = FishView.Create(app.Assets, s, kg, revealRoot); float L = held.transform.localScale.x; if (L > 1.05f) held.transform.localScale *= 1.05f / L; L = held.transform.localScale.x; held.transform.localRotation = Quaternion.LookRotation(Vector3.left, Vector3.up) * Quaternion.Euler(-4, 0, 0); held.Limp = .5f;
+            if (revealRoot != null) Destroy(revealRoot.gameObject); revealRoot = new GameObject("Reveal").transform; held = FishView.Create(app.Assets, s, kg, revealRoot); float L = held.transform.localScale.x; if (L > 1.05f) held.transform.localScale *= 1.05f / L; L = held.transform.localScale.x; held.transform.localRotation = Quaternion.LookRotation(Vector3.left, Vector3.up) * Quaternion.Euler(-4, 0, 0); held.Limp = .5f; held.Sense = new FishSense { Mode = FishMode.Hooked, Held = true, Stamina = .35f, Light = 1 };
             var l = app.Assets.Spawn("HandCradleL", revealRoot).transform; l.localPosition = new Vector3(-.06f * L, -.118f * L - .030f, -.090f); l.localRotation = Quaternion.LookRotation(new Vector3(.75f, .10f, .65f), new Vector3(0, -1, .15f)); l.localPosition = new Vector3(-.07f * L, -.112f * L, -.005f) - l.localRotation * new Vector3(0, -.026f, .065f); var r = app.Assets.Spawn("HandTailR", revealRoot).transform; r.localPosition = new Vector3(.372f * L + .045f, .050f * L + .045f, -.050f); r.localRotation = Quaternion.LookRotation(new Vector3(-.55f, -.65f, .5f), new Vector3(.62f, -.02f, .78f)); r.localPosition = new Vector3(.385f * L, .003f, -.012f) - r.localRotation * new Vector3(0, -.036f, .080f); return revealRoot;
         }
         public FishView Held => held;
-    }
-
-    /// <summary>The tackle cabin: shows the chosen rig on the table and frames it.</summary>
-    public sealed class CabinRig : MonoBehaviour
-    {
-        public static CabinRig Active { get; private set; } public Transform View, RodSpot, ReelSpot, LureSpot; public Light Lamp; App app; Transform shown; RodView rod; void OnEnable() => Active = this; void OnDisable() { if (Active == this) Active = null; }
-        public void Enter(App a) { app = a; Place(); }
-        void Place() { if (app == null) return; app.Cam.transform.SetPositionAndRotation(View.position, View.rotation); app.Cam.fieldOfView = 47; }
-        void LateUpdate() { if (app != null && app.InBench) Place(); }
-        public void Show(Loadout g)
-        {
-            if (shown != null) Destroy(shown.gameObject); shown = new GameObject("Rig").transform; shown.SetParent(transform, false); rod = new GameObject("Rod").AddComponent<RodView>(); rod.transform.SetParent(shown, false); rod.Build(app != null ? app.Assets : FindAnyObjectByType<App>().Assets, g); rod.Pose(RodSpot.position, RodSpot.forward, RodSpot.up, Vector3.zero, 0, 0); rod.HideLure = true; rod.ShowLine(false); rod.LureT.gameObject.SetActive(false); var lure = app.Assets.Spawn(RodView.LurePrefab(g.Lure), shown).transform; lure.SetPositionAndRotation(LureSpot.position, LureSpot.rotation);
-        }
     }
 }

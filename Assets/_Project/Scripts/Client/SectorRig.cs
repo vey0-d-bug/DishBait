@@ -47,12 +47,13 @@ namespace Leviathan.Client
             if (cookie == null) { cookie = new RenderTexture(1024, 1024, 0, RenderTextureFormat.ARGBHalf) { wrapMode = TextureWrapMode.Repeat, useMipMap = false }; cookie.Create(); cookieMat = new Material(Shader.Find("Leviathan/CausticCookie")); } cookieMat.SetFloat("_T", Time.time); Graphics.Blit(null, cookie, cookieMat); cookie.IncrementUpdateCount(); if (!shafts) { shafts = true; Water.caustics = false; sunData.SetCookie(cookie, Vector2.one * 5f); sunData.volumetricDimmer = Sector == SectorId.JerseyReef ? 3.5f : 8f; }
         }
         RenderTexture cookie; Material cookieMat; float baseComp = float.NaN, baseMin;
-        Light veil;
+        Light veil; bool veilTold;
         /// <summary>Daylight scattered by the water itself. The sun alone leaves everything in deep water a silhouette; this soft light from above and behind the eye grows with depth.</summary>
         void Skylight(bool sub, Vector3 cam)
         {
-            if (veil == null) { veil = new GameObject("Scattered daylight").AddComponent<Light>(); veil.transform.SetParent(transform, false); veil.type = LightType.Directional; var h = veil.gameObject.AddComponent<HDAdditionalLightData>(); h.interactsWithSky = false; h.volumetricDimmer = 0; veil.lightUnit = UnityEngine.Rendering.LightUnit.Lux; veil.shadows = LightShadows.None; veil.color = new Color(.80f, 1f, .94f); }
-            float deep = sub && Water != null ? Mathf.Clamp01((Water.transform.position.y - cam.y) / 14f) : 0; veil.enabled = deep > .02f; if (!veil.enabled || Camera.main == null) return; veil.intensity = Sun.intensity * .30f * deep; Vector3 f = Camera.main.transform.forward; veil.transform.rotation = Quaternion.LookRotation(new Vector3(f.x, Mathf.Min(f.y, 0) - .75f, f.z));
+            if (veil == null) { veil = new GameObject("Scattered daylight").AddComponent<Light>(); veil.transform.SetParent(transform, false); veil.type = LightType.Point; veil.range = 160; var h = veil.gameObject.AddComponent<HDAdditionalLightData>(); h.volumetricDimmer = 0; h.applyRangeAttenuation = false; veil.lightUnit = UnityEngine.Rendering.LightUnit.Candela; veil.shadows = LightShadows.None; veil.color = new Color(.80f, 1f, .94f); }
+            // HDRP dims directional light with depth, so this is a far point light: 40 m away it falls almost evenly on everything in view.
+            float deep = sub && Water != null ? Mathf.Clamp01((Water.transform.position.y - cam.y) / 14f) : 0; veil.enabled = deep > .02f; if (!veil.enabled || Camera.main == null) return; const float far = 40; veil.intensity = Sun.intensity * .16f * deep * far * far; Vector3 f = Camera.main.transform.forward; f.y = 0; veil.transform.position = cam + (-f.normalized * .8f + Vector3.up * .75f).normalized * far; if (!veilTold) { veilTold = true; Debug.Log($"[LVN] reef light: depth share {deep:0.00}, sun {Sun.intensity:0} {Sun.lightUnit}, veil {veil.intensity:0} {veil.lightUnit}, dimmer {veil.GetComponent<HDAdditionalLightData>().lightDimmer}"); }
         }
         public void Lightning(Vector3 at, float power) { flashT = 0; flashPower = power; Flash.transform.rotation = Quaternion.LookRotation(-(at + Vector3.up * 600).normalized); }
         public void HoldFlash(float t) { flashT = t; flashPower = 1; }
@@ -98,7 +99,7 @@ namespace Leviathan.Client
     /// <summary>Rain, spray, bubbles, silt and lightning bolts.</summary>
     public sealed class WeatherFx : MonoBehaviour
     {
-        ParticleSystem rain, silt, bubbles, spray, drips; LineRenderer[] bolts; float boltT = 99; GameAssets g;
+        ParticleSystem rain, silt, bubbles, spray, drips; LineRenderer[] bolts; float boltT = 99, boltFar = 1500; GameAssets g;
         ParticleSystem Make(string n, Material m, int max, System.Action<ParticleSystem> set) { var go = new GameObject(n); go.transform.SetParent(transform, false); var p = go.AddComponent<ParticleSystem>(); p.Stop(); var r = go.GetComponent<ParticleSystemRenderer>(); r.sharedMaterial = m; r.shadowCastingMode = ShadowCastingMode.Off; var mn = p.main; mn.maxParticles = max; mn.simulationSpace = ParticleSystemSimulationSpace.World; mn.playOnAwake = false; set(p); p.Play(); return p; }
         public void Init(GameAssets a)
         {
@@ -114,7 +115,7 @@ namespace Leviathan.Client
         public void Tick(in WorldState w, Vector3 cam, Vector3 fwd, bool under, float dt)
         {
             var v = w.Weather; var e = rain.emission; e.rateOverTime = under ? 0 : 42000 * v.Rain * v.Rain; Vector3 fall = Vector3.down * 9.5f + v.WindVector * .34f; rain.transform.position = cam + new Vector3(fwd.x, 0, fwd.z) * 9 - fall * .45f + Vector3.up * 1.5f; var vo = rain.velocityOverLifetime; vo.enabled = true; vo.space = ParticleSystemSimulationSpace.World; vo.x = fall.x; vo.y = fall.y; vo.z = fall.z;
-            var se = silt.emission; se.rateOverTime = under ? 190 : 0; silt.transform.position = cam + fwd * 3.2f; if (RippleField.Instance != null) RippleField.Instance.Rain = v.Rain; boltT += dt; float k = boltT < .55f ? Mathf.Max(Mathf.Exp(-boltT * 9), .6f * Mathf.Exp(-Mathf.Pow((boltT - .15f) / .05f, 2))) : 0; for (int i = 0; i < bolts.Length; i++) { bolts[i].enabled = k > .03f && bolts[i].positionCount > 1; bolts[i].widthMultiplier = (i == 0 ? 8f : 3.6f) * Mathf.Sqrt(k); }
+            var se = silt.emission; se.rateOverTime = under ? 190 : 0; silt.transform.position = cam + fwd * 3.2f; if (RippleField.Instance != null) RippleField.Instance.Rain = v.Rain; boltT += dt; float k = boltT < .55f ? Mathf.Max(Mathf.Exp(-boltT * 9), .6f * Mathf.Exp(-Mathf.Pow((boltT - .15f) / .05f, 2))) : 0; for (int i = 0; i < bolts.Length; i++) { bolts[i].enabled = k > .03f && bolts[i].positionCount > 1; bolts[i].widthMultiplier = (i == 0 ? .0036f : .0016f) * boltFar * Mathf.Sqrt(k); }
         }
         public void Bubble(Vector3 p, int n, float spread = .012f) { for (int i = 0; i < n; i++) bubbles.Emit(new ParticleSystem.EmitParams { position = p + Random.insideUnitSphere * spread, applyShapeToPosition = false }, 1); }
         public void Drip(Vector3 p) => drips.Emit(new ParticleSystem.EmitParams { position = p, applyShapeToPosition = false }, 1);
@@ -124,7 +125,7 @@ namespace Leviathan.Client
         /// <summary>Forked bolt from the cloud base down, the same for every client because the server sends the seed.</summary>
         public void Bolt(Vector3 at, uint seed)
         {
-            var r = new Rng(seed); boltT = 0; var main = Path(r, at + new Vector3(r.Range(-160, 160), 900, r.Range(-90, 90)), new Vector3(at.x, 0, at.z), 46, 46); Set(bolts[0], main); for (int i = 1; i < bolts.Length; i++) { int s = r.Int(6, 34); Vector3 a = main[s], b = a + new Vector3(r.Range(-260, 260), -r.Range(120, 330), r.Range(-120, 120)); Set(bolts[i], Path(r, a, b, 16, 26)); }
+            var r = new Rng(seed); boltT = 0; if (Camera.main != null) boltFar = Mathf.Clamp(Vector3.Distance(at, Camera.main.transform.position), 200, 4000); var main = Path(r, at + new Vector3(r.Range(-160, 160), 900, r.Range(-90, 90)), new Vector3(at.x, 0, at.z), 46, 46); Set(bolts[0], main); for (int i = 1; i < bolts.Length; i++) { int s = r.Int(6, 34); Vector3 a = main[s], b = a + new Vector3(r.Range(-260, 260), -r.Range(120, 330), r.Range(-120, 120)); Set(bolts[i], Path(r, a, b, 16, 26)); }
             static void Set(LineRenderer l, Vector3[] p) { l.positionCount = p.Length; l.SetPositions(p); l.widthCurve = AnimationCurve.Linear(0, 1, 1, .25f); }
             static Vector3[] Path(Rng r, Vector3 a, Vector3 b, int n, float jag) { var p = new Vector3[n]; Vector3 o = Vector3.zero; for (int i = 0; i < n; i++) { float t = i / (n - 1f); o += new Vector3(r.Range(-1, 1), r.Range(-.25f, .25f), r.Range(-1, 1)) * jag * .55f; o *= .86f; p[i] = Vector3.Lerp(a, b, t) + o * Mathf.Sin(t * Mathf.PI); } return p; }
         }

@@ -8,11 +8,14 @@ namespace Leviathan.Client
     /// <summary>Mixes the synthesized loops from world state. Under water every air sound fades and passes a low-pass filter.</summary>
     public sealed class AudioDirector : MonoBehaviour
     {
+        /// <summary>The game starts silent every time, until its mix is right. The Esc menu turns the sound on for this session, and so does -sound.</summary>
+        public static bool Muted { get; private set; } = true;
+        public static void SetMuted(bool m) { Muted = m; AudioListener.volume = m ? 0 : Volume("vol.master"); }
         public static float Volume(string k) => PlayerPrefs.GetFloat(k, k == "vol.master" ? .55f : .8f);
-        public static void SetVolume(string k, float v) { PlayerPrefs.SetFloat(k, v); if (k == "vol.master") AudioListener.volume = v; else if (k == "vol.nature") nature = v; else fx = v; }
+        public static void SetVolume(string k, float v) { PlayerPrefs.SetFloat(k, v); if (k == "vol.master") AudioListener.volume = Muted ? 0 : v; else if (k == "vol.nature") nature = v; else fx = v; }
         static float nature = .8f, fx = .8f;
         readonly Dictionary<string, AudioSource> loops = new(); GameAssets g; AudioSource one, clicks, turn; AudioLowPassFilter lp; float under; readonly List<(float t, string n, float v)> later = new();
-        public void Init(GameAssets a) { g = a; AudioListener.volume = Volume("vol.master"); nature = Volume("vol.nature"); fx = Volume("vol.fx"); one = gameObject.AddComponent<AudioSource>(); lp = gameObject.AddComponent<AudioLowPassFilter>(); lp.cutoffFrequency = 22000; foreach (var n in new[] { "PineWind", "StormWind", "ShoreLap", "RiverRun", "SeaSwell", "RainFiberglass", "RainWater", "BoatIdle", "LodgeRoom", "DragClicks", "ReelTurn" }) { var s = gameObject.AddComponent<AudioSource>(); s.clip = g.Clip(n); s.loop = true; s.volume = 0; s.Play(); loops[n] = s; } var h = new GameObject("Hydrophone").AddComponent<AudioSource>(); h.transform.SetParent(transform, false); h.clip = g.Clip("Hydrophone"); h.loop = true; h.volume = 0; h.Play(); loops["Hydrophone"] = h; clicks = loops["DragClicks"]; turn = loops["ReelTurn"]; }
+        public void Init(GameAssets a) { g = a; AudioListener.volume = Muted ? 0 : Volume("vol.master"); nature = Volume("vol.nature"); fx = Volume("vol.fx"); one = gameObject.AddComponent<AudioSource>(); lp = gameObject.AddComponent<AudioLowPassFilter>(); lp.cutoffFrequency = 22000; foreach (var n in new[] { "PineWind", "StormWind", "ShoreLap", "RiverRun", "SeaSwell", "RainFiberglass", "RainWater", "BoatIdle", "LodgeRoom", "DragClicks", "ReelTurn" }) { var s = gameObject.AddComponent<AudioSource>(); s.clip = g.Clip(n); s.loop = true; s.volume = 0; s.Play(); loops[n] = s; } var h = new GameObject("Hydrophone").AddComponent<AudioSource>(); h.transform.SetParent(transform, false); h.clip = g.Clip("Hydrophone"); h.loop = true; h.volume = 0; h.Play(); loops["Hydrophone"] = h; clicks = loops["DragClicks"]; turn = loops["ReelTurn"]; }
         public void Ui(string n, float v = .5f) => one.PlayOneShot(g.Clip(n), v * fx);
         public void At(string n, Vector3 p, float v = 1) => AudioSource.PlayClipAtPoint(g.Clip(n), p, v * fx * (1 - .7f * under));
         /// <summary>Thunder arrives after the flash, at the speed of sound.</summary>
