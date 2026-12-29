@@ -45,3 +45,6 @@ __pycache__/
 /MyScan/
 /Assets/_Private/
 /Assets/_Private.meta
+
+# Written by Steamworks.NET
+/steam_appid.txt
