@@ -25,7 +25,7 @@ namespace Leviathan.Tests.FishSim
     /// A small sea to test fish in: a sand bottom, a tide that is slower near the bottom, green coastal water, solid wrecks that block sight, and scent as real drifting puffs.
     /// It plays the parts of workstreams 01, 02 and 05 until those exist.
     /// </summary>
-    sealed class FishLab : IFishContext, IWaterField, IOpticalField, IOdorField, ISurfaceField, ITackleReadout
+    sealed class FishLab : IFishContext, IWaterField, IOpticalField, IOdorField, ISurfaceField, ISolidField, ITackleReadout
     {
         public float DepthM = 24, Tide = 0.35f, Murk = 1f, Temp = 17, Oxygen = 7, Lux = 60000, Eddies = 0.03f; public uint World = 1, Player; public WeatherSample Sky = new WeatherSample { SunDirection = math.normalize(new float3(0.3f, -1, 0.2f)), Cloud = 0.2f, Wind = new float3(3, 0, 0) };
         public readonly List<(float3 Centre, float3 Half)> Wrecks = new List<(float3, float3)>(); public readonly List<Bait> Baits = new List<Bait>(); public readonly List<AnglerPresence> People = new List<AnglerPresence>(); public readonly List<BoatState> Boats = new List<BoatState>();
@@ -42,6 +42,20 @@ namespace Leviathan.Tests.FishSim
         bool InWreck(float x, float z) { foreach (var w in Wrecks) if (math.abs(x - w.Centre.x) < w.Half.x && math.abs(z - w.Centre.z) < w.Half.z) return true; return false; }
         public WaterColumnSample Sample(float3 p) { float up = math.max(0.02f, p.y + DepthM); return new WaterColumnSample { Depth = DepthM, Flow = new float3(Tide * math.min(1f, math.pow(up / 3f, 0.25f)), 0, 0), Turbulence = Eddies, TempC = Temp, DissolvedOxygenMgL = Oxygen, SalinityPpt = 31, TurbidityNtu = 2 * Murk, Substrate = InWreck(p.x, p.z) ? SubstrateId.ArtificialReef : SubstrateId.Sand }; }
         public void Sample(ReadOnlySpan<float3> pos, Span<WaterColumnSample> into) { for (int i = 0; i < pos.Length; i++) into[i] = Sample(pos[i]); }
+        /// <summary>The farthest that any fish has felt for a wall, in its own lengths from its middle. Only counted while Watch is on.</summary>
+        public float FarthestFelt; public bool Watch;
+        SolidSample ISolidField.Sample(float3 p)
+        {
+            if (Watch) { float near = float.MaxValue; Span<FishAgentState> all = stackalloc FishAgentState[64]; for (int i = 0, n = Fish.CopyAgents(all); i < n; i++) near = math.min(near, math.distance(all[i].Position, p) / all[i].LengthM); FarthestFelt = math.max(FarthestFelt, near); }
+            var best = new SolidSample { Distance = 10, Normal = new float3(0, 1, 0) };
+            foreach (var w in Wrecks)
+            {
+                float3 o = p - w.Centre, q = math.abs(o) - w.Half, side = new float3(o.x < 0 ? -1 : 1, o.y < 0 ? -1 : 1, o.z < 0 ? -1 : 1), far = math.max(q, new float3(0, 0, 0)); float outside = math.length(far), inside = math.max(q.x, math.max(q.y, q.z)), d = outside + math.min(0f, inside); if (d >= best.Distance) continue;
+                best = new SolidSample { Distance = d, Substrate = SubstrateId.ArtificialReef, Normal = outside > 1e-6f ? far / outside * side : inside == q.x ? new float3(side.x, 0, 0) : inside == q.y ? new float3(0, side.y, 0) : new float3(0, 0, side.z) };
+            }
+            return best;
+        }
+        void ISolidField.Sample(ReadOnlySpan<float3> pos, Span<SolidSample> into) { for (int i = 0; i < pos.Length; i++) into[i] = ((ISolidField)this).Sample(pos[i]); }
         public bool Blocked(float3 a, float3 b)
         {
             foreach (var w in Wrecks) { float3 d = b - a; float t0 = 0, t1 = 1; bool hit = true; for (int k = 0; k < 3 && hit; k++) { float o = k == 0 ? a.x - w.Centre.x : k == 1 ? a.y - w.Centre.y : a.z - w.Centre.z, v = k == 0 ? d.x : k == 1 ? d.y : d.z, h = k == 0 ? w.Half.x : k == 1 ? w.Half.y : w.Half.z; if (math.abs(v) < 1e-9f) { hit = math.abs(o) < h; continue; } float u = (-h - o) / v, s = (h - o) / v; if (u > s) { float q = u; u = s; s = q; } t0 = math.max(t0, u); t1 = math.min(t1, s); hit = t0 < t1; } if (hit) return true; }
@@ -67,7 +81,7 @@ namespace Leviathan.Tests.FishSim
             puffs.RemoveAll(q => q.P.x > 80 || q.Amount < 1e-4f); if (puffs.Count > 1000) puffs.RemoveRange(0, puffs.Count - 1000);
         }
 
-        public WeatherSample Weather => Sky; public IWaterField Water => this; public ISurfaceField Surface => this; public IOpticalField Optics => this; public IOdorField Odor => this; public ITackleReadout Tackle => this; public WorldSession Session => new WorldSession { WorldNumber = World, LocalPlayer = Player };
+        public WeatherSample Weather => Sky; public IWaterField Water => this; public ISurfaceField Surface => this; public IOpticalField Optics => this; public IOdorField Odor => this; public ISolidField Solids => this; public ITackleReadout Tackle => this; public WorldSession Session => new WorldSession { WorldNumber = World, LocalPlayer = Player };
         IEventStream<AcousticImpulseEvent> IFishContext.Sounds => SoundLog; IEventSink<OdorPuffEmit> IFishContext.Odors => OdorLog; IEventSink<FishDiagnosticTrace> IFishContext.Trace => Said;
         public int CopyAnglers(Span<AnglerPresence> into) { for (int i = 0; i < People.Count; i++) into[i] = People[i]; return People.Count; }
         public int CopyBoats(Span<BoatState> into) { for (int i = 0; i < Boats.Count; i++) into[i] = Boats[i]; return Boats.Count; }

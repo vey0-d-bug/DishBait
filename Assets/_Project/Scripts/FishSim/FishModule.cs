@@ -54,7 +54,7 @@ namespace Leviathan.FishSim
             for (int i = 0; i < count; i++)
             {
                 uint s = Mix(seed + (uint)i * 7919u); float3 best = default; float score = float.MinValue;
-                for (int k = 0; k < 12; k++) { float r = radius * math.sqrt(Hash(s, 20 + k * 2)), a = Hash(s, 21 + k * 2) * 2f * math.PI; var p = new float3(centre.x + r * math.cos(a), 0, centre.y + r * math.sin(a)); p.y = -world.Water.Sample(p).Depth + 0.05f; float v = Suits(kind, p) + 0.3f * Hash(s, 60 + k); if (v > score) { score = v; best = p; } }
+                for (int k = 0; k < 12; k++) { float r = radius * math.sqrt(Hash(s, 20 + k * 2)), a = Hash(s, 21 + k * 2) * 2f * math.PI; var p = new float3(centre.x + r * math.cos(a), 0, centre.y + r * math.sin(a)); p.y = -world.Water.Sample(p).Depth + 0.05f; float v = Suits(kind, p) + 0.3f * Hash(s, 60 + k); if (world.Solids.Sample(p).Distance < 0.5f) v = -5f; if (v > score) { score = v; best = p; } }
                 if (score < -1f) continue; float g = math.sqrt(-2f * math.log(math.max(1e-6f, Hash(s, 80)))) * math.cos(2f * math.PI * Hash(s, 81)); Add(kind, math.clamp(typicalKg * math.exp(0.5f * g), minKg, maxKg), best, s);
             }
         }
@@ -164,8 +164,8 @@ namespace Leviathan.FishSim
             foreach (var a in fish)
             {
                 if (!Mine(a) || a.HasBones) continue; ref var f = ref a.F;
-                if (!a.Near && f.Activity != FishActivity.Flee && (brainTick + (int)f.Id) % 4 != 0) { if (a.Want.Speed > 0) { f.Pos += f.Vel * dt; f.Pos.y = -world.Water.Sample(f.Pos).Depth + 0.05f; } continue; } // out of everyone's reach
-                var here = a.Here = world.Water.Sample(f.Pos); float3 before = f.Pos + f.Forward * (0.47f * f.Length); FreeBody.Step(a.Kind, ref f, a.Want, world.Water, here, dt);
+                if (!a.Near && f.Activity != FishActivity.Flee && (brainTick + (int)f.Id) % 4 != 0) { if (a.Want.Speed > 0) { f.Pos = FreeBody.Outside(world.Solids, f.Pos + f.Vel * dt, f.Forward, f.Length, FreeBody.Girth(a.Kind, f.Length), ref f.Vel); f.Pos.y = -world.Water.Sample(f.Pos).Depth + 0.05f; } continue; } // out of everyone's reach
+                var here = a.Here = world.Water.Sample(f.Pos); float3 before = f.Pos + f.Forward * (0.47f * f.Length); FreeBody.Step(a.Kind, ref f, a.Want, world.Water, world.Solids, here, dt);
                 if (!a.Want.Snap) continue; float3 after = f.Pos + f.Forward * (0.47f * f.Length); float reach = a.Kind.GrabRadius * f.Length;
                 for (int i = 0; i < lureCount; i++)
                 {   // Did the open mouth really meet the bait? Both moved during this tick.
@@ -190,7 +190,9 @@ namespace Leviathan.FishSim
             }
             bool on = OnHook(f.Contact); var wish = Fight.Step(s, ref f, pull, a.Last.MusclePower, a.Here.DissolvedOxygenMgL, math.max(0f, -f.Pos.y), dt);
             var input = new SpineInput { LineN = on ? math.normalizesafe(pull.LineDirection) * math.clamp(pull.LineTensionN, 0f, 1.5f * Mouth.Strength(s, f)) : default, Flow = a.Here.Flow, Toward = wish.Toward, Speed = wish.Speed, Strength = wish.Strength * f.Vigour, Shake = wish.Shake, SurfaceY = world.Surface.Sample(f.Pos.x, f.Pos.z, pull.Time).Height, BottomY = -a.Here.Depth };
+            Walls(a, ref input);
             var was = a.Last; a.Last = Spine.Step(ref a.Bones, a.Shape, input, dt); if (!math.isfinite(math.csum(a.Last.Centre) + math.csum(a.Last.Velocity)) || math.length(a.Last.Velocity) > 25f) { a.Bones = SpineState.At(was.Mouth, was.Forward, was.Up, default); a.Last = was; a.Last.Velocity = default; Resets++; }
+            Keep(a, input.Wall0, true); Keep(a, input.Wall1, false);
             f.Pos = a.Last.Centre; f.Vel = a.Last.Velocity; f.Forward = a.Last.Forward; f.Up = a.Last.Up; f.TailHz = (float)a.Bones.Beat; f.TailPhase = (float)(a.Bones.Phase % (2 * Math.PI)); f.Jaw = f.Contact == HookContact.Hooked ? 0.35f : 0.1f; f.Clock = pull.Time;
             var r = new FishToTackle { Time = pull.Time, FishId = f.Id, AnglerId = f.AnglerId, ThrustN = a.Last.WaterForce, HeadshakeImpulse = math.abs(a.Last.HeadSideSpeed - side) * (float)(a.Shape.Mass * 0.2), HookHoldIntegrity = f.Contact == HookContact.Hooked ? Mouth.Hold(f) : 0f, MouthPosition = a.Last.Mouth, MouthVelocity = a.Last.MouthVelocity, MassKg = f.Kg, Contact = f.Contact, Airborne = (byte)(a.Last.Wet < 0.05f ? 1 : 0) };
             if (!on)
@@ -200,6 +202,21 @@ namespace Leviathan.FishSim
             }
             return r;
         }
+
+        /// <summary>The nearest solid surface at its head, middle and tail, for the skeleton to bump against.</summary>
+        void Walls(Agent a, ref SpineInput input)
+        {
+            Span<float3> at = stackalloc float3[3]; Span<SolidSample> near = stackalloc SolidSample[3]; var l = a.Last; at[0] = l.Mouth; at[1] = l.Centre; at[2] = l.Centre * 2f - l.Mouth; world.Solids.Sample(at, near);
+            input.Room = 0.35f * FreeBody.Girth(a.Kind, a.F.Length); input.Wall0 = Plane(at[0], near[0]); input.Wall1 = Plane(at[1], near[1]); input.Wall2 = Plane(at[2], near[2]);
+            float into = math.dot(input.LineN, near[0].Normal); if (into < 0 && near[0].Distance < input.Room) input.LineN -= near[0].Normal * (into * math.saturate(1.5f - 1.5f * near[0].Distance / input.Room)); // a line that pulls the head against steel is held by the steel
+        }
+        /// <summary>However hard the line pulls, head and middle stay on the side of the wall where they were before this step.</summary>
+        static void Keep(Agent a, float4 wall, bool head)
+        {
+            const float Skin = 0.01f; var n = new float3(wall.x, wall.y, wall.z); float d = math.dot(n, head ? a.Last.Mouth : a.Last.Centre) + wall.w; if (d >= Skin) return;
+            float3 by = n * (Skin - d); Spine.Shift(ref a.Bones, n, Skin - d); a.Last.Mouth += by; a.Last.Centre += by; float into = math.dot(a.Last.MouthVelocity, n); if (into < 0) a.Last.MouthVelocity -= n * into; into = math.dot(a.Last.Velocity, n); if (into < 0) a.Last.Velocity -= n * into;
+        }
+        static float4 Plane(float3 at, in SolidSample s) => s.Distance > 1f ? new float4(0, 0, 0, 1) : new float4(s.Normal.x, s.Normal.y, s.Normal.z, s.Distance - math.dot(s.Normal, at));
 
         // ---- slow life ---------------------------------------------------------------------------------------------------
 

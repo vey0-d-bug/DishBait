@@ -8,11 +8,17 @@ namespace Leviathan.FishSim
     public static class FreeBody
     {
         public static bool Solid(SubstrateId s) => s == SubstrateId.ArtificialReef || s == SubstrateId.Timber || s == SubstrateId.Bedrock;
-        static bool Free(IWaterField water, float3 p, float depthNeeded) { var w = water.Sample(p); return w.Depth > depthNeeded && !Solid(w.Substrate); }
+        /// <summary>Half the breadth of the body: how near its middle can get to a wall.</summary>
+        public static float Girth(FishSpecies s, float length) => math.max(s.DepthShare, s.WidthShare) * 0.5f * length;
 
-        static bool Open(IWaterField water, float3 p, float2 d, float ahead, float need) => Free(water, p + new float3(d.x, 0, d.y) * ahead, need) && Free(water, p + new float3(d.x, 0, d.y) * (ahead * 0.5f), need);
+        /// <summary>Is there room to swim this way? It feels the water that a wall throws back, with the side line, and that reaches about one body length past the nose.</summary>
+        static bool Open(IWaterField water, ISolidField solids, float3 p, float2 d, float length, float room, float need)
+        {
+            var to = new float3(d.x, 0, d.y) * (1.5f * length); if (water.Sample(p + to).Depth <= need) return false;
+            for (int k = 1; k <= 3; k++) if (solids.Sample(p + to * (k / 3f)).Distance < room) return false; return true;
+        }
 
-        public static void Step(FishSpecies s, ref FishCore f, in Intent want, IWaterField water, in WaterColumnSample here, float dt)
+        public static void Step(FishSpecies s, ref FishCore f, in Intent want, IWaterField water, ISolidField solids, in WaterColumnSample here, float dt)
         {
             float bed = -here.Depth, L = f.Length, speed = want.Speed; bool still = speed < 0.01f; float3 go = want.Toward;
             // Under the sand and out again. Only loose bottoms let it dig in.
@@ -25,12 +31,12 @@ namespace Leviathan.FishSim
                 float2 h = new float2(go.x, go.z); float m = math.length(h);
                 if (m > 0.05f)
                 {
-                    h /= m; float ahead = 0.5f + L + math.length(f.Vel) * 0.35f, need = 0.3f + L * 0.3f; float2 pick = h; bool found = false;
-                    if (Open(water, f.Pos, h, ahead, need)) { f.Detour -= dt; found = f.Detour <= 0; }
+                    h /= m; float need = 0.3f + L * 0.3f, room = Girth(s, L) * 1.15f; float2 pick = h; bool found = false;
+                    if (Open(water, solids, f.Pos, h, L, room, need)) { f.Detour -= dt; found = f.Detour <= 0; }
                     else { if (f.Detour <= 0) f.DetourSide = f.Hand; f.Detour = 1.2f; }
                     for (int side = 0; side < 2 && !found; side++)
                     {   // Having picked a side, it keeps to it until the way is clear, or it would dither in front of a wall.
-                        for (int k = 1; k <= 9 && !found; k++) { float a = math.radians(k * 18f) * f.DetourSide; float2 d = new float2(h.x * math.cos(a) - h.y * math.sin(a), h.x * math.sin(a) + h.y * math.cos(a)); if (Open(water, f.Pos, d, ahead, need)) { pick = d; found = true; } }
+                        for (int k = 1; k <= 9 && !found; k++) { float a = math.radians(k * 18f) * f.DetourSide; float2 d = new float2(h.x * math.cos(a) - h.y * math.sin(a), h.x * math.sin(a) + h.y * math.cos(a)); if (Open(water, solids, f.Pos, d, L, room, need)) { pick = d; found = true; } }
                         if (!found) f.DetourSide = -f.DetourSide;
                     }
                     if (!found) speed = 0; go.x = pick.x * m; go.z = pick.y * m;
@@ -53,17 +59,25 @@ namespace Leviathan.FishSim
             if (angle > 1e-3f) { float3 side = face - f.Forward * math.dot(face, f.Forward); if (math.lengthsq(side) < 1e-6f) side = math.cross(new float3(0, 1, 0), f.Forward) * f.Hand; float a = math.min(turn, angle); f.Forward = math.normalize(f.Forward * math.cos(a) + math.normalize(side) * math.sin(a)); }
             float3 up = new float3(0, 1, 0); f.Up = math.normalizesafe(up - f.Forward * math.dot(up, f.Forward), up);
 
-            float3 next = f.Pos + f.Vel * dt; bool inside = Solid(here.Substrate);
-            if (!inside && !Free(water, next, 0.2f))
-            {   // Against steel it slides along rather than sticking.
-                if (Free(water, f.Pos + new float3(f.Vel.x * dt, 0, 0), 0.2f)) f.Vel.z = 0; else if (Free(water, f.Pos + new float3(0, 0, f.Vel.z * dt), 0.2f)) f.Vel.x = 0; else f.Vel.x = f.Vel.z = 0;
-                next = f.Pos + f.Vel * dt;
-            }
+            float3 next = f.Pos + f.Vel * dt; bool moves = math.lengthsq(f.Vel) > 1e-6f; if (moves && water.Sample(next).Depth < 0.2f) { f.Vel.x = f.Vel.z = 0; next = f.Pos + f.Vel * dt; }
+            if (moves) next = Outside(solids, next, f.Forward, L, Girth(s, L), ref f.Vel);
             var there = water.Sample(next); float floor = -there.Depth + lie; if (next.y < floor) { next.y = floor; f.Vel.y = math.max(0, f.Vel.y); }
             float top = -0.1f - L * 0.2f; if (next.y > top) { next.y = math.max(floor, top); f.Vel.y = math.min(0, f.Vel.y); }
+            if (moves && solids.Sample(next).Distance < 0f && solids.Sample(f.Pos).Distance >= 0f) { next = f.Pos; f.Vel = default; } // wedged between steel and sand
             f.Pos = next;
             float effort = resting ? 0f : math.length(swim); f.TailHz = effort < 0.02f ? 0f : 0.6f + 1.1f * effort / math.max(0.1f, L); f.TailPhase = math.fmod(f.TailPhase + dt * f.TailHz * 2f * math.PI, 2f * math.PI);
             f.Jaw = math.lerp(f.Jaw, want.Snap ? 1f : 0f, 1f - math.exp(-dt * (want.Snap ? 40f : 8f)));
+        }
+
+        /// <summary>Pushes the middle and the nose out of anything solid and takes away the speed into it, so a fish slides along a wall.</summary>
+        public static float3 Outside(ISolidField solids, float3 at, float3 forward, float length, float girth, ref float3 vel)
+        {
+            for (int k = 0; k < 2; k++)
+            {
+                float3 off = k == 0 ? default : forward * (0.47f * length); float room = k == 0 ? girth : 0.03f; var w = solids.Sample(at + off); if (w.Distance >= room) continue;
+                at += w.Normal * (room - w.Distance); float into = math.dot(vel, w.Normal); if (into < 0) vel -= w.Normal * into;
+            }
+            return at;
         }
     }
 }

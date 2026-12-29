@@ -70,6 +70,7 @@ namespace Leviathan.FishSim
         public float3 LineN, Flow, Toward; public float Speed;   // wanted speed, body lengths per second
         public float Strength, Shake;                            // muscle left; extra swing for a head shake
         public float SurfaceY, BottomY;
+        public float4 Wall0, Wall1, Wall2; public float Room;    // solid surfaces at head, middle and tail: normal and offset, so that dot(normal, point) + offset is the distance to it
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -89,6 +90,12 @@ namespace Leviathan.FishSim
         public static SpineOutput Step(ref SpineState s, in SpineShape b, in SpineInput i, float dt)
         {
             SpineOutput o; fixed (SpineState* ps = &s) fixed (SpineShape* pb = &b) fixed (SpineInput* pi = &i) Run(ps, pb, pi, &o, dt); return o;
+        }
+
+        /// <summary>Shifts the whole skeleton along n and takes away the speed against it. For the rare step in which a hard yank beats the springy contact with a wall.</summary>
+        public static void Shift(ref SpineState s, float3 n, float metres)
+        {
+            double* R = stackalloc double[9]; fixed (SpineState* p = &s) { Turn(p, R); p->Pos += (double3)n * metres; double x = R[0] * n.x + R[3] * n.y + R[6] * n.z, y = R[1] * n.x + R[4] * n.y + R[7] * n.z, z = R[2] * n.x + R[5] * n.y + R[8] * n.z, into = p->V[3] * x + p->V[4] * y + p->V[5] * z; if (into < 0) { p->V[3] -= into * x; p->V[4] -= into * y; p->V[5] -= into * z; } }
         }
 
         [BurstCompile]
@@ -162,6 +169,15 @@ namespace Leviathan.FishSim
                     {   // Lying on or dragging over the bottom: a springy push up, and friction.
                         double vy0 = r[3] * x + r[4] * (y + c * sx) + r[5] * (z - bb * sx), push = Math.Max(0, m / K * (6e3 * Math.Min(deep, .05) - 90 * vy0)), vx0 = r[0] * x + r[1] * (y + c * sx) + r[2] * (z - bb * sx), vz0 = r[6] * x + r[7] * (y + c * sx) + r[8] * (z - bb * sx), slide = Math.Sqrt(vx0 * vx0 + vz0 * vz0) + .02, rub = -.5 * push / slide;
                         double X = rub * vx0, Z = rub * vz0, lx = r[0] * X + r[3] * push + r[6] * Z, ly = r[1] * X + r[4] * push + r[7] * Z, lz = r[2] * X + r[5] * push + r[8] * Z; fx += lx; fy += ly; fz += lz; ty -= sx * lz; tz += sx * ly;
+                    }
+                    if (input->Room > 0)
+                    {   // Steel, felt the same way.
+                        float4 wall = i < 3 ? input->Wall0 : i < 8 ? input->Wall1 : input->Wall2; double px = at[0] + r[0] * sx, pz = at[2] + r[6] * sx, sunk = input->Room - (wall.x * px + wall.y * py + wall.z * pz + wall.w);
+                        if (sunk > 0)
+                        {
+                            double wny = r[1] * wall.x + r[4] * wall.y + r[7] * wall.z, wnz = r[2] * wall.x + r[5] * wall.y + r[8] * wall.z, wnx = r[0] * wall.x + r[3] * wall.y + r[6] * wall.z, vy1 = y + c * sx, vz1 = z - bb * sx, vn = x * wnx + vy1 * wny + vz1 * wnz, push = Math.Max(0, m / K * (6e3 * Math.Min(sunk, .1) - 90 * vn));
+                            double sxv = x - vn * wnx, syv = vy1 - vn * wny, szv = vz1 - vn * wnz, rub = .5 * push / (Math.Sqrt(sxv * sxv + syv * syv + szv * szv) + .02), lx = push * wnx - rub * sxv, ly = push * wny - rub * syv, lz = push * wnz - rub * szv; fx += lx; fy += ly; fz += lz; ty -= sx * lz; tz += sx * ly;
+                        }
                     }
                     if (w <= 0) continue;
                     double uu0 = x - fr, vy = y + c * sx - fu, vz = z - bb * sx - fs, mz = b->SMz[j] * w, my = b->SMy[j] * w;

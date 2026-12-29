@@ -15,6 +15,8 @@ A fish decides from what reaches its eyes, ears, side and nose. There is no bite
 | Free body | `FreeBody.cs` | Swimming, lying, digging in, steering round wrecks, 60 steps a second. |
 | Connections | `FishModule.cs` | Implements the contracts. `Feel()` is the only place where the world meets a fish. |
 
+Solid things come from `ISolidField`. A fish feels them no farther than about one body length past its nose, slides along them, and can swim in through an opening. A hooked fish can't be pulled through a plate, however thin.
+
 Each change of mind posts one `FishDiagnosticTrace` with the signal, the threshold and the reason.
 
 ## Joining it to the game
@@ -84,14 +86,14 @@ The 304 fish were timed both around one player and split around eight players 70
 2. Burst really compiles `Spine.Run`, and results match without it. For online play both PCs should run the same build.
 3. `MemoryMarshal.CreateSpan` and `AsBytes` exist in the project's .NET profile.
 4. The tests pass in the EditMode runner. `HonestyTests` reads the source folder by path.
-5. Contracts version 3 and its shader files in `Shaders/Contracts` (no .meta files here, so that branches don't clash).
-6. Time in the real reef with the real water, light and scent.
+5. Contracts version 4 and its shader files in `Shaders/Contracts` (no .meta files here, so that branches don't clash).
+6. Time in the real reef with the real water, light, scent and wreck shapes.
 7. Motion vectors of a bending fish: `PrevVertexOffset` is still "none" (0xFFFFFFFF).
 8. The new eyes from `FishEyes.cs`, fed by `TryGetDetail`.
 
 ## Known limits
 
 - One species. The other fish keep their old behaviour.
-- A fish finds its way round a wreck by feeling the bottom type ahead. When the contracts offer solid shapes (planned for version 4), use them in `FreeBody.Open`.
+- The skeleton of a hooked fish touches steel at its head, middle and tail only, so a tail fin can still poke into a sharp corner. The line itself isn't stopped by steel here; that belongs to workstream 02.
 - Fish don't notice each other, apart from not sharing one hook.
 - In the hooked body, water forces at large angles, or above 4 m/s, fall back to plain drag [E].
