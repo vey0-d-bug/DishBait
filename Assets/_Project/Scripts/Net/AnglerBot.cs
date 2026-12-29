@@ -68,7 +68,7 @@ namespace Leviathan.Net
 
         public void Step(WorldServer w, ServerPlayer p, float dt)
         {
-            var s = p.Session; var input = new AnglerInput { Aim = Quaternion.Euler(-8, p.Yaw, 0) * Vector3.forward, RodLift = 0.4f }; timer -= dt; react -= dt;
+            var s = p.Session; var input = new AnglerInput { Aim = Quaternion.Euler(-8, p.Yaw, 0) * Vector3.forward, RodLift = 0.4f, SlowReel = true }; timer -= dt; react -= dt;
             switch (plan)
             {
                 case Plan.GoFish: if (Walk(w, p, dt)) { plan = Plan.Fish; timer = rng.Range(0.5f, 4f); aimYaw = spotYaw; } break;

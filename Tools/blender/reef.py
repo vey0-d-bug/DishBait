@@ -77,4 +77,11 @@ def coast():
         s = r.uniform(.8, 1.7); lay = r.randint(3); v, t, u, n = box(2, 2, 2, bevel=.35, seg=2); q = v * (1 + .10 * fbm(v[:, 0] * 1.5 + i, v[:, 1] * 1.5, v[:, 2] * 1.5, 3, 5))[:, None] * [s * .62, s * .45, s * .5]; M = R('y', r.rand() * 360) @ R('x', r.uniform(-18, 18)) @ R('z', r.uniform(-18, 18)); m.add('Granite', q @ M[:3, :3].T + [r.uniform(-1, 1) * (3.4 - lay), -1.2 + lay * 1.25, r.uniform(-15, 15)], t)
     m.save('reef/Jetty')
 
-def build(): car('SubwayCar0', 1); car('SubwayCar1', 2, .6); car('SubwayCar2', 3, 1.); loco(); coast()
+def grapnel():
+    """Galvanized wreck grapnel: 62 cm shank, five bent tines, a ring and half a metre of chain. Stands upright on its crown."""
+    m = Mesh(); addtube(m, 'Steel', [(0, .02, 0), (0, .30, 0), (0, .58, 0)], [.017, .015, .013], 20, uvscale=.3); addlathe(m, 'Steel', [(0, .115), (.024, .11), (.034, .09), (.034, .03), (.024, .008), (0, 0)], None, 28)
+    for k in range(5):
+        a = k * 2 * math.pi / 5; t = np.linspace(0, 1, 22); r = .02 + .21 * np.sin(t * 1.75) / math.sin(1.571); y = .05 + .012 * t - .05 * np.sin(t * math.pi * .7) + .21 * t ** 2.6; P = np.stack([r * math.cos(a), y, r * math.sin(a)], 1); addtube(m, 'Steel', P, np.where(t < .82, .0095, .0095 * (1 - (t - .82) / .18) + .0014), 14, uvscale=.3)
+    a = np.linspace(0, 2 * np.pi, 33); addtube(m, 'Steel', np.stack([.028 * np.cos(a), .60 + .028 * np.sin(a), 0 * a], 1), .006, 12, caps=False); m.save('structures/Grapnel')
+
+def build(): grapnel(); car('SubwayCar0', 1); car('SubwayCar1', 2, .6); car('SubwayCar2', 3, 1.); loco(); coast()

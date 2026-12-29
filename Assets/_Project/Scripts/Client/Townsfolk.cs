@@ -13,7 +13,7 @@ namespace Leviathan.Client
         void Start() { var app = App.Instance; if (app == null) return; int i = 0; foreach (var s in Spots) { var a = AvatarView.Create(app.Assets, transform, i * 5 + 1, false); a.HasRod = false; list.Add((a, new Vector3(s.x, WorldLayout.DeckTop, s.z), s.yaw, s.pose, i * 1.7f)); i++; } }
         void Update()
         {
-            var app = App.Instance; if (app == null || app.Rig == null) return; foreach (var (a, home, yaw, pose, phase) in list) { var st = new PlayerState { State = AnglerState.Idle, Gear = Loadout.Starter }; Vector3 p = home; Quaternion q = Quaternion.Euler(0, yaw, 0); float speed = 0; if (pose == "walk") { float t = Mathf.PingPong(Time.time * 1.1f + phase, 14); bool back = Mathf.Repeat((Time.time * 1.1f + phase) / 14, 2) > 1; p += q * Vector3.forward * t; if (back) q *= Quaternion.Euler(0, 180, 0); speed = 1.1f; a.Pose = null; } else a.Pose = pose; a.Tick(st, p, q, speed, p, Vector3.zero, app.Cam.transform.position, app.Rig, false, Time.deltaTime, null); }
+            var app = App.Instance; if (app == null || app.Rig == null) return; foreach (var (a, home, yaw, pose, phase) in list) { var st = new PlayerState { State = AnglerState.Idle, Gear = Loadout.Starter }; Vector3 p = home; Quaternion q = Quaternion.Euler(0, yaw, 0); float speed = 0; if (pose == "walk") { float t = Mathf.PingPong(Time.time * 1.1f + phase, 14); bool back = Mathf.Repeat((Time.time * 1.1f + phase) / 14, 2) > 1; p += q * Vector3.forward * t; if (back) q *= Quaternion.Euler(0, 180, 0); speed = 1.1f; a.Pose = null; } else a.Pose = pose; a.Tick(st, p, q, speed, p, Vector3.zero, app.Cam.transform.position, app.Rig, false, Quaternion.identity, Time.deltaTime, null); }
         }
     }
 }

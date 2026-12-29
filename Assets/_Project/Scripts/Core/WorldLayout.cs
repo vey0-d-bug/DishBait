@@ -48,7 +48,7 @@ namespace Leviathan.Core
         /// <summary>Wrecks of the reef: x, z, yaw, tilt, kind (0 = locomotive, 1 to 3 = subway cars). Tools/blender/terrain.py scours the sand around the same places.</summary>
         public static readonly (float x, float z, float yaw, float roll, int kind)[] Reef = { (3, 13, 24, 7, 0), (-13, 6, 78, -5, 1), (15, 24, 112, 12, 2), (-6, 29, 8, 3, 3), (24, 4, 64, -14, 1), (-24, 26, 140, 6, 2), (9, 42, 85, -4, 1), (-17, -14, 30, 9, 3), (34, 30, 20, -7, 2), (13, -16, 155, 4, 1) };
         /// <summary>Standing places on a boat deck, in boat space.</summary>
-        public static readonly Vector3[] BoatDeckSpots = { new(0.35f, 0.62f, -1.75f), new(-0.75f, 0.62f, -2.5f), new(0.95f, 0.62f, -3.1f), new(0f, 0.62f, 0.15f) };
+        public static readonly Vector3[] BoatDeckSpots = { new(0.35f, 0.62f, -1.75f), new(-0.75f, 0.62f, -2.5f), new(0.95f, 0.62f, -3.1f), new(0f, 0.62f, 1.1f) };
         public const float BoatMass = 3600, BoatLength = 9.6f, BoatBeam = 3.0f, BoatThrust = 26000;
     }
 }

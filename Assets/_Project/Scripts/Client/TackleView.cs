@@ -108,10 +108,22 @@ namespace Leviathan.Client
 
     public sealed class BoatView : MonoBehaviour
     {
+        public AnchorState Anchor { get; private set; } Transform grapnel; MeshRenderer ropeR; LiveTube rope; readonly Vector3[] ropeAt = new Vector3[40];
+        /// <summary>Drift or way over the ground, m/s.</summary>
+        public Vector3 Over { get; private set; }
+        /// <summary>Draws the anchor and its rope from the bow: tight while it hauls, slack and lying on the bottom near the anchor while it holds.</summary>
+        public void ShowAnchor(GameAssets g, AnchorState state, Vector3 at, System.Func<float, float, float> bed)
+        {
+            Anchor = state; if (state == AnchorState.Up) { if (grapnel != null) { grapnel.gameObject.SetActive(false); ropeR.gameObject.SetActive(false); } return; }
+            if (grapnel == null) { grapnel = g.Spawn("Grapnel", transform.parent).transform; var o = new GameObject("Anchor rope"); o.transform.SetParent(transform.parent, false); rope = new LiveTube(ropeAt.Length, 8, .12f); o.AddComponent<MeshFilter>().sharedMesh = rope.Mesh; ropeR = o.AddComponent<MeshRenderer>(); ropeR.sharedMaterial = g.Mat("Rope"); }
+            grapnel.gameObject.SetActive(true); ropeR.gameObject.SetActive(true); Vector3 bow = transform.TransformPoint(BoatAnchor.Cleat), d = bow - at; Vector3 flat = new Vector3(d.x, 0, d.z); bool lies = state == AnchorState.Holding; Quaternion up = Quaternion.LookRotation(flat.sqrMagnitude > .01f ? flat : Vector3.forward), q = lies ? up * Quaternion.Euler(62, 0, 0) : Quaternion.FromToRotation(Vector3.up, d.normalized);
+            grapnel.SetPositionAndRotation(at, Quaternion.Slerp(grapnel.rotation, q, 1 - Mathf.Exp(-Time.deltaTime * 5))); Vector3 ring = grapnel.TransformPoint(0, .62f, 0); float slack = lies ? 1 : 0; for (int i = 0; i < ropeAt.Length; i++) { float t = i / (ropeAt.Length - 1f); Vector3 p = Vector3.Lerp(ring, bow, t); p.y -= slack * 4 * t * (1 - t) * (1 - t) * Mathf.Min(3f, .10f * d.magnitude); if (bed != null) p.y = Mathf.Max(p.y, bed(p.x, p.z) + .02f); ropeAt[i] = p; } rope.Set(ropeR.transform.worldToLocalMatrix, ropeAt, _ => .007f);
+        }
+        void OnDestroy() { if (grapnel != null) { Destroy(grapnel.gameObject); Destroy(ropeR.gameObject); } }
         public ushort Id; readonly BoatRide ride = new(); Vector3 last; float y; bool init; public float Speed; public Vector3 Heading => transform.forward; float sprayT; List<GameObject> runoff;
         public void Tick(Vector3 pos, Quaternion rot, float speed, SectorRig rig, WeatherFx fx, float dt)
         {
-            Speed = speed; float yaw = rot.eulerAngles.y; Quaternion q = Quaternion.Euler(0, yaw, 0); Vector3 f = q * Vector3.forward, r = q * Vector3.right; Vector3 travel = init && dt > 1e-4f ? Vector3.ClampMagnitude((pos - last) / dt, 14) : Vector3.zero; travel.y = 0; last = pos; init = true;
+            Speed = speed; float yaw = rot.eulerAngles.y; Quaternion q = Quaternion.Euler(0, yaw, 0); Vector3 f = q * Vector3.forward, r = q * Vector3.right; Vector3 travel = init && dt > 1e-4f ? Vector3.ClampMagnitude((pos - last) / dt, 14) : Vector3.zero; travel.y = 0; Over = Vector3.Lerp(Over, travel, 1 - Mathf.Exp(-dt * 1.5f)); last = pos; init = true;
             ride.Step(dt, pos, yaw, travel, rig.Height); y = ride.Pos.y; transform.SetPositionAndRotation(ride.Pos, ride.Rot); const float hl = 3.6f; float bow = rig.Height(pos.x + f.x * hl, pos.z + f.z * hl);
             if (runoff == null) { runoff = new List<GameObject>(); foreach (var t in GetComponentsInChildren<Transform>(true)) if (t.name == "Runoff") runoff.Add(t.gameObject); } bool wetDeck = RippleField.Instance != null && RippleField.Instance.Rain > .3f; foreach (var o in runoff) if (o.activeSelf != wetDeck) o.SetActive(wetDeck);
             var rf = RippleField.Instance; if (rf != null && speed > .4f) { Vector3 b = transform.TransformPoint(new Vector3(0, 0, 4.4f)), s = transform.TransformPoint(new Vector3(0, 0, -5)); rf.Splash(b, .5f, .012f * Mathf.Min(speed, 6), .05f * speed); rf.Splash(s, .8f, -.01f * Mathf.Min(speed, 6), .09f * speed); }

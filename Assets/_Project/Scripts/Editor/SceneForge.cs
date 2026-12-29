@@ -117,7 +117,24 @@ namespace Leviathan.EditorTools
                 case SectorId.JerseyReef: JerseyProps(G); Mists(rig, (new Vector3(-820, 14, 150), new Vector3(500, 34, 1500), 900)); break;
                 default: RiverProps(G); Mists(rig, (new Vector3(0, 3, 45), new Vector3(60, 7, 90), 60)); break;
             }
-            return Finish(scene);
+            Solid(bed); return Finish(scene);
+        }
+
+        static readonly string[] Soft = { "Reeds", "Lily", "Grass", "Weed", "Pebble", "Fern", "EdisonBulb", "Mat", "RopeCoil", "Chinook", "Trout", "Buoy" }, Lumps = { "Boulder", "Crate", "Cooler", "Bucket" };
+        /// <summary>Everything a person could walk into gets a solid shape: hulls for stones and boxes, the real mesh for buildings, docks, wood and moored boats, and a post for each trunk.</summary>
+        static void Solid(Bathymetry bed)
+        {
+            int hulls = 0, meshes = 0, trunks = 0; var all = new List<Transform>(); foreach (Transform g in root.transform) { if (g.name == "Props") foreach (Transform t in g) all.Add(t); if (g.name == "Scatter") foreach (Transform k in g) if (k.name is "rock" or "tree") foreach (Transform t in k) all.Add(t); }
+            foreach (var t in all)
+            {
+                string n = t.name; if (Soft.Any(n.StartsWith) || t.GetComponentInChildren<MeshFilter>(true) == null) continue;
+                if (n.StartsWith("Spruce") || n.StartsWith("Pine")) { var c = t.gameObject.AddComponent<CapsuleCollider>(); c.radius = n.StartsWith("Pine") ? .20f : .24f; c.height = 5; c.center = Vector3.up * 2; trunks++; continue; }
+                if (n.StartsWith("Boulder") && (bed.HeightAt(t.position.x, t.position.z) < -3.5f || t.localScale.x < .3f)) continue; var parts = t.GetComponentsInChildren<MeshFilter>(true); bool lump = Lumps.Any(n.StartsWith); var lg = t.GetComponent<LODGroup>(); var use = lg == null ? parts : parts.Where(p => p.name.EndsWith(lump ? "LOD" + (lg.lodCount - 1) : "LOD" + Mathf.Min(1, lg.lodCount - 1))).ToArray(); if (use.Length == 0) use = parts.Take(1).ToArray();
+                foreach (var p in use) { if (p.sharedMesh == null) continue; var c = p.gameObject.AddComponent<MeshCollider>(); c.sharedMesh = p.sharedMesh; c.convex = lump; if (lump) hulls++; else meshes++; }
+            }
+            // Trunks farther out belong to merged forest meshes. They are only posts.
+            string f = Files[SectorInfo.Scenes[(int)root.GetComponent<SectorRig>().Sector]]; var far = Group("Trunks"); foreach (var line in File.ReadLines($"GeneratedRaw/scatter/{f}.txt")) { if (!line.StartsWith("tree ")) continue; var p = line.Split(' '); float x = float.Parse(p[1], Inv), z = float.Parse(p[3], Inv), d = Mathf.Sqrt(x * x + z * z); if (d is < 105 or > 230) continue; var c = far.gameObject.AddComponent<CapsuleCollider>(); c.radius = .24f * float.Parse(p[5], Inv); c.height = 5; c.center = new Vector3(x, float.Parse(p[2], Inv) + 2, z); trunks++; }
+            Debug.Log($"[LVN] {f}: solid: {hulls} stones and boxes, {meshes} meshes, {trunks} trunks");
         }
 
         static void AlpineProps(Func<float, float, float> G)

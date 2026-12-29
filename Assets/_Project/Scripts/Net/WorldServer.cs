@@ -8,7 +8,7 @@ namespace Leviathan.Net
 {
     public sealed class ServerBoat
     {
-        public ushort Id; public BoatBody Body; public uint Pilot; public Vector3 Waypoint; public float WaypointTimer; /** Changing spots: the crew keeps its lines in. */ public bool Relocating;
+        public ushort Id; public BoatBody Body; public uint Pilot; public Vector3 Waypoint; public float WaypointTimer; /** Changing spots: the crew keeps its lines in. */ public bool Relocating; public readonly BoatAnchor Anchor = new();
         public Vector3 DeckToWorld(Vector3 local) => Body.Pos + Body.Rot * local;
     }
 
@@ -98,12 +98,11 @@ namespace Leviathan.Net
         {
             p.Yaw = yaw; if (p.BoatId >= 0)
             {
-                Vector3 l = pos; Vector3 st = Vector3.ClampMagnitude(l - p.DeckPos, 5.5f * dt + 0.05f); p.Moving = st.sqrMagnitude > 1e-5f; Vector3 d = p.DeckPos + st;
-                p.DeckPos = new Vector3(Mathf.Clamp(d.x, -1.15f, 1.15f), WorldLayout.BoatDeckSpots[0].y, Mathf.Clamp(d.z, -3.7f, 2.6f)); return;
+                Vector3 l = pos; Vector3 st = Vector3.ClampMagnitude(l - p.DeckPos, 5.5f * dt + 0.05f); p.Moving = st.sqrMagnitude > 1e-5f; p.DeckPos = DeckShape.Slide(p.DeckPos, st); return;
             }
             Vector3 step = pos - p.Pos; float up = Mathf.Clamp(step.y, -8f * dt - 0.05f, 4f * dt + 0.05f); step.y = 0; step = Vector3.ClampMagnitude(step, 6.5f * dt + 0.05f);
             Vector3 q = p.Pos + step; q.y = p.Pos.y + up; float ground = Sectors[(int)p.Sector].Bed.HeightAt(q.x, q.z);
-            if (q.y < ground - 0.35f) q.y = ground; if (q.y < -1.1f) return; // no walking into deep water
+            if (q.y < ground - 0.35f) q.y = ground; if (q.y < -2f) return; // swimmers float higher than this
             p.Moving = step.sqrMagnitude > 1e-5f; p.Pos = q;
         }
 
@@ -158,12 +157,15 @@ namespace Leviathan.Net
             if (Clock.Seconds - lastGrowth > WorldClock.SecondsPerDay / 24) { float days = lastGrowth == 0 ? 0 : (float)((Clock.Seconds - lastGrowth) / WorldClock.SecondsPerDay); lastGrowth = Clock.Seconds; foreach (var s in Sectors) s.Eco.GrowDays(days); }
         }
 
+        /// <summary>The person at the helm drops the anchor, or hauls it back up.</summary>
+        public bool ToggleAnchor(ServerPlayer p) { if (p.BoatId < 0) return false; var s = Sectors[(int)p.Sector]; var b = s.Boats[p.BoatId]; return b.Pilot == p.Id && b.Anchor.Toggle(b.Body, s.Bed.HeightAt); }
+
         /// <summary>True while the boat under this angler is changing spots.</summary>
         public bool Relocating(ServerPlayer p) => p.BoatId > 0 && Sectors[(int)p.Sector].Boats[p.BoatId].Relocating;
         void StepBoat(SectorSim s, ServerBoat b, float dt)
         {
             float throttle = 0, steer = 0; Players.TryGetValue(b.Pilot, out var pilot);
-            if (pilot != null && !pilot.IsBot) { throttle = pilot.Throttle; steer = pilot.Steer; }
+            if (pilot != null && !pilot.IsBot) { throttle = pilot.Throttle; steer = pilot.Steer; if (b.Anchor.State != AnchorState.Up) throttle = steer = 0; }
             else if (b.Id != 0)
             {
                 // Lie to and drift while lines are out. After some minutes the crew reels in, and the boat runs to another spot in one steady line.
@@ -181,9 +183,10 @@ namespace Leviathan.Net
                 }
                 else steer = Mathf.Clamp(-turning * 1.5f, -.2f, .2f);
             }
-            b.Body.Throttle = throttle; b.Body.Steer = steer; b.Body.Step(dt, s.Surface);
-            // The player boat drifts with a sea anchor, so an unattended one does not wander into the cliffs.
-            if (Mathf.Abs(throttle) < 0.01f) { Vector3 v = b.Body.Vel, set = s.Id == SectorId.JerseyReef ? Clock.Tide(s.Id) * 0.45f + s.Weather.Now.WindVector * 0.018f : Vector3.zero; float k = Mathf.Exp(-dt * 0.8f); b.Body.Vel = new Vector3(Mathf.Lerp(set.x, v.x, k), v.y, Mathf.Lerp(set.z, v.z, k)); } // off Jersey the whole fleet drifts with tide and wind
+            b.Body.Throttle = throttle; b.Body.Steer = steer; b.Body.Step(dt, s.Surface); b.Anchor.Step(dt, b.Body, s.Bed.HeightAt);
+            // In the fjord a sea anchor keeps an unattended boat off the cliffs. Off Jersey the whole fleet drifts with the tide and, more so, the wind.
+            if (Mathf.Abs(throttle) < 0.01f) { Vector3 v = b.Body.Vel, set = s.Id == SectorId.JerseyReef ? BoatDrift.Velocity(Clock.Tide(s.Id), s.Weather.Now.WindVector) : Vector3.zero; float k = Mathf.Exp(-dt * 0.8f); b.Body.Vel = new Vector3(Mathf.Lerp(set.x, v.x, k), v.y, Mathf.Lerp(set.z, v.z, k)); bool crewed = pilot != null && !pilot.IsBot; if ((crewed || b.Id == 0) && b.Anchor.State != AnchorState.Holding && set != Vector3.zero) BoatDrift.Swing(b.Body, s.Weather.Now.WindVector, dt); }
+            if (b.Id != 0 && (pilot == null || pilot.IsBot)) foreach (var o in s.Boats) { if (o == b) continue; Vector3 off = b.Body.Pos - o.Body.Pos; off.y = 0; float gap = off.magnitude; if (gap < 13f && gap > .01f) b.Body.Vel += off / gap * ((13f - gap) * .35f * dt); } // AI skippers keep clear
             if (s.Bed.DepthAt(b.Body.Pos.x, b.Body.Pos.z) < 3f) { Vector3 n = s.Bed.NormalAt(b.Body.Pos.x, b.Body.Pos.z); n.y = 0; b.Body.Vel += n.normalized * dt * 6f; }
         }
     }

@@ -77,10 +77,10 @@ namespace Leviathan.Net
         }
 
         byte strikes; short drag;
-        public void SendInput(bool cast, bool strikeNow, int dragNotches, Vector3 aim, float lift, bool move, Vector3 pos, float yaw, float throttle, float steer)
+        public void SendInput(bool cast, bool strikeNow, int dragNotches, Vector3 aim, float lift, bool move, Vector3 pos, float yaw, float throttle, float steer, bool slowReel = false)
         {
             if (!Ready) return; if (strikeNow) strikes++; drag += (short)dragNotches; seq++;
-            void Body(BinaryWriter w) { w.Write(seq); w.Write((byte)((cast ? 1 : 0) | (move ? 2 : 0))); w.Write(strikes); w.Write(drag); w.Put(aim); w.Put(pos); w.Write(yaw); w.Write(lift); w.Write(throttle); w.Write(steer); }
+            void Body(BinaryWriter w) { w.Write(seq); w.Write((byte)((cast ? 1 : 0) | (move ? 2 : 0) | (slowReel ? 4 : 0))); w.Write(strikes); w.Write(drag); w.Put(aim); w.Put(pos); w.Write(yaw); w.Write(lift); w.Write(throttle); w.Write(steer); }
             if (UsingUdp) SendUdp(Msg.Input, Body); else tcp.Send(Msg.Input, Body);
         }
         public void SetGear(Loadout g) => tcp?.Send(Msg.SetGear, w => w.Put(g));
@@ -88,6 +88,8 @@ namespace Leviathan.Net
         public void Resolve(bool keep) => tcp?.Send(Msg.Resolve, w => w.Write(keep));
         public void Travel(SectorId s) => tcp?.Send(Msg.Travel, w => w.Write((byte)s));
         public void Director(int weather, float hour) => tcp?.Send(Msg.Director, w => { w.Write((sbyte)weather); w.Write(hour); });
+        public void ResetLine() => tcp?.Send(Msg.ResetLine, null);
+        public void ToggleAnchor() => tcp?.Send(Msg.Anchor, null);
         public void Assist() => tcp?.Send(Msg.Assist, null);
 
         void Handle(Msg m, BinaryReader r)
@@ -125,7 +127,7 @@ namespace Leviathan.Net
                         }
                         Prune(Players, t); break;
                     }
-                case Msg.Boats: { double t = r.ReadDouble(); int n = r.ReadByte(); for (int i = 0; i < n; i++) { var b = new BoatState { Id = r.ReadUInt16(), Pos = r.V3(), Rot = r.Q(), Speed = r.Half() }; Get(Boats, b.Id).Push(t, b); } break; }
+                case Msg.Boats: { double t = r.ReadDouble(); int n = r.ReadByte(); for (int i = 0; i < n; i++) { var b = new BoatState { Id = r.ReadUInt16(), Pos = r.V3(), Rot = r.Q(), Speed = r.Half(), Anchor = (AnchorState)r.ReadByte(), AnchorAt = r.V3() }; Get(Boats, b.Id).Push(t, b); } break; }
                 case Msg.Fish: { double t = r.ReadDouble(); int n = r.ReadByte(); for (int i = 0; i < n; i++) { var f = new FishState { Id = r.ReadUInt32(), Species = (SpeciesId)r.ReadByte(), Kg = r.Half(), Pos = r.V3(), Yaw = r.Angle(), Pitch = r.Angle(), TailPhase = r.Half(), Mode = (FishMode)r.ReadByte(), Stamina = r.ReadByte() / 255f, Hue = r.ReadSByte() / 127f }; Get(Fish, f.Id).Push(t, f); } Prune(Fish, t); break; }
             }
         }

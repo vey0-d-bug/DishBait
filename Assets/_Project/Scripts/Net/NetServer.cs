@@ -88,6 +88,8 @@ namespace Leviathan.Net
                         if (w >= 0 && w <= (int)WeatherPreset.Cat4Storm) World.SetWeather(p.Sector, (WeatherPreset)w); if (h >= 0 && h < 24) World.Clock.SetHour(h); break;
                     }
                 case Msg.Assist: World.AssistBoss(p); break;
+                case Msg.ResetLine: p.Session.ResetLine(); break;
+                case Msg.Anchor: World.ToggleAnchor(p); break;
                 case Msg.Input: OnInput(c, r); break; // used when UDP is blocked
             }
         }
@@ -125,7 +127,7 @@ namespace Leviathan.Net
             uint seq = r.ReadUInt32(); if (seq <= c.LastSeq) return; var p = c.Player;
             byte flags = r.ReadByte(), strikes = r.ReadByte(); short drag = r.ReadInt16(); Vector3 aim = r.V3(), pos = r.V3(); float yaw = r.ReadSingle(), lift = r.ReadSingle(), thr = r.ReadSingle(), steer = r.ReadSingle();
             if (!Wire.Finite(aim) || !Wire.Finite(pos) || !float.IsFinite(yaw + lift + thr + steer)) return;
-            bool first = c.LastSeq == 0; c.LastSeq = seq; p.Input.Cast = (flags & 1) != 0; p.Input.Strike = false; p.Input.Aim = aim; p.Input.RodLift = Mathf.Clamp01(lift); p.Throttle = Mathf.Clamp(thr, -0.4f, 1); p.Steer = Mathf.Clamp(steer, -1, 1);
+            bool first = c.LastSeq == 0; c.LastSeq = seq; p.Input.Cast = (flags & 1) != 0; p.Input.SlowReel = (flags & 4) != 0; p.Input.Strike = false; p.Input.Aim = aim; p.Input.RodLift = Mathf.Clamp01(lift); p.Throttle = Mathf.Clamp(thr, -0.4f, 1); p.Steer = Mathf.Clamp(steer, -1, 1);
             if (!first) { if (strikes != c.LastStrike) p.StrikeLatch = true; p.DragLatch += Mathf.Clamp((short)(drag - c.LastDrag), -10, 10); }
             c.LastStrike = strikes; c.LastDrag = drag;
             if ((flags & 2) != 0) World.MoveRequest(p, pos, yaw, Mathf.Min(0.25f, (float)(time - c.LastMove))); else { p.Yaw = yaw; p.Moving = false; } c.LastMove = time;
@@ -170,7 +172,7 @@ namespace Leviathan.Net
                     for (int i = a; i < a + n; i++) { var p = near[i]; var f = p.Session; w.Write(p.Id); w.Put(p.Pos); w.PutAngle(p.Yaw); w.Write((byte)((p.Moving ? 1 : 0) | (int)f.State << 1)); w.Write((sbyte)p.BoatId); w.PutHalf(p.DeckPos.x); w.PutHalf(p.DeckPos.y); w.PutHalf(p.DeckPos.z); w.Write((byte)(f.Charge * 255)); w.Write((byte)(f.Tension * 255)); w.Put(f.LurePos); w.PutHalf(f.RodDir.x); w.PutHalf(f.RodDir.y); w.PutHalf(f.RodDir.z); w.PutHalf(f.TipLoad.x); w.PutHalf(f.TipLoad.y); w.PutHalf(f.TipLoad.z); w.Put(f.Gear); w.Write(p.Palette); w.Write(f.Hooked?.Id ?? 0); }
                 });
             }
-            if (s.Boats.Count > 0) Emit(c, Msg.Boats, w => { w.Write(t); w.Write((byte)s.Boats.Count); foreach (var b in s.Boats) { w.Write(b.Id); w.Put(b.Body.Pos); w.PutQ(b.Body.Rot); w.PutHalf(b.Body.Vel.magnitude); } });
+            if (s.Boats.Count > 0) Emit(c, Msg.Boats, w => { w.Write(t); w.Write((byte)s.Boats.Count); foreach (var b in s.Boats) { w.Write(b.Id); w.Put(b.Body.Pos); w.PutQ(b.Body.Rot); w.PutHalf(b.Body.Vel.magnitude); w.Write((byte)b.Anchor.State); w.Put(b.Anchor.Point); } });
             Vector3 centre = me.Session.State >= AnglerState.LureInWater ? me.Session.LurePos : me.Pos; nearFish.Clear();
             foreach (var f in s.Eco.Fish) if ((f.Pos - centre).sqrMagnitude < 70 * 70 || (f.Pos - me.Pos).sqrMagnitude < 70 * 70 || f.Mode == FishMode.Hooked) nearFish.Add(f); nearFish.Sort((a, b) => (a.Pos - centre).sqrMagnitude.CompareTo((b.Pos - centre).sqrMagnitude));
             { int n = Mathf.Min(34, nearFish.Count); Emit(c, Msg.Fish, w => { w.Write(t); w.Write((byte)n); for (int i = 0; i < n; i++) { var f = nearFish[i]; w.Write(f.Id); w.Write((byte)f.Def.Id); w.PutHalf(f.Kg); w.Put(f.Pos); w.PutAngle(f.Yaw + f.HeadShake); w.PutAngle(f.Pitch); w.PutHalf(f.TailPhase % 6.2831853f); /* one turn only: a half float is too coarse for a phase that keeps growing */ w.Write((byte)f.Mode); w.Write((byte)(f.Stamina * 255)); w.Write((sbyte)(f.Genome.Hue * 127)); } }); }

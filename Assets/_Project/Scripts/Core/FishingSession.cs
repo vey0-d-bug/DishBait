@@ -4,12 +4,14 @@ using UnityEngine;
 namespace Leviathan.Core
 {
     public enum AnglerState : byte { Idle, ChargingCast, Flight, LureInWater, BiteAlert, HookSet, Fighting, TrophyReveal }
-    public enum SessionEvent : byte { CastStarted, CastReleased, Splash, Nibble, Bite, Strike, HookedUp, MissedStrike, LineSnapped, HookThrown, Landed, Retrieved, Kept, Released, Snagged, Hung, Freed, RigLost }
+    public enum SessionEvent : byte { CastStarted, CastReleased, Splash, Nibble, Bite, Strike, HookedUp, MissedStrike, LineSnapped, HookThrown, Landed, Retrieved, Kept, Released, Snagged, Hung, Freed, RigLost, LineReset }
 
     [Serializable]
     public struct AnglerInput
     {
         public bool Cast;       // LMB held: charge, then reel
+        /// <summary>Winds at the pace that works a lure. Without it a held reel button soon winds fast.</summary>
+        public bool SlowReel;
         public bool Strike;     // RMB pressed this step, held while fighting = pump the rod
         public float DragDelta; // -1..1 notches
         public Vector3 Aim;     // look direction
@@ -68,7 +70,7 @@ namespace Leviathan.Core
         public const float SnapTension = 0.95f;
         public const float StrikeWindow = 1.15f;
 
-        Ecosystem eco; readonly Rng rng; bool castWas, strikeWas, dropHeld, touched; Vector3 stuckAt; float stuckHold, rubTimer, overload, burst, burstTimer, drive, shake, shakeSize, biteQuality, jumpTimer; Vector3 runDir, wantDir = Vector3.forward; enum Move : byte { Run, Dig, Shake, Rest } Move move;
+        Ecosystem eco; readonly Rng rng; bool castWas, strikeWas, dropHeld, touched; Vector3 stuckAt; float stuckHold, rubTimer, overload, burst, burstTimer, drive, shake, shakeSize, biteQuality, jumpTimer, reelHeld; Vector3 runDir, wantDir = Vector3.forward; enum Move : byte { Run, Dig, Shake, Rest } Move move;
 
         public FishingSession(uint id, string name, Ecosystem e, Loadout gear, ulong seed) { Id = id; AnglerName = name; eco = e; rng = new Rng(seed ^ id * 7919UL); Equip(gear); }
 
@@ -76,6 +78,17 @@ namespace Leviathan.Core
         public void MoveTo(Ecosystem e) { Abort(); eco = e; }
         public Ecosystem Eco => eco;
 
+        /// <summary>The player gives up this cast: the line is back on the reel at once. A hooked fish goes free.</summary>
+        public bool ResetLine() { if (State is AnglerState.Idle or AnglerState.TrophyReveal) return false; Abort(); LurePos = RodTip + Vector3.down * 0.45f; Raise(SessionEvent.LineReset); return true; }
+
+        /// <summary>Line speed onto the reel in m/s. A short pull works the lure, a held one speeds up to clear the water quickly.</summary>
+        float WindSpeed(in AnglerInput input)
+        {
+            float work = Stats.RetrieveSpeed * 0.62f; if (input.SlowReel) return work; if (!Gear.ReelDef.Drops && Followed) { reelHeld = 0.4f; return work; } // no fish keeps up with a racing lure, so the hand eases off when one comes after it
+            return Mathf.Lerp(work, Gear.ReelDef.Drops ? Mathf.Max(4f, Stats.RetrieveSpeed * 3.2f) : Mathf.Max(2.8f, Stats.RetrieveSpeed * 2f), Mathf.SmoothStep(0, 1, (reelHeld - 0.4f) / 1f));
+        }
+        /// <summary>A fish is coming after this lure.</summary>
+        public bool Followed { get { foreach (var f in eco.Fish) if (f.TargetSession == Id && f.Mode is FishMode.Investigate or FishMode.Stalk or FishMode.Strike && f.TargetSession == Id && (f.Pos - LurePos).sqrMagnitude < 144f) return true; return false; } }
         public void Abort()
         {
             if (Hooked != null) { var f = Hooked; Unhook(); if (f.HookedBy.Count == 0) eco.OnThrewHook(f, this); }
@@ -168,16 +181,16 @@ namespace Leviathan.Core
             // The slanted part of the line under water is what the current pushes on.
             float flow = Current.magnitude, depth = Mathf.Max(0, level - p.y), wetLine = dist * Mathf.Clamp01(depth / Mathf.Max(0.1f, RodTip.y - p.y)), push = BottomRig.LineDragN(wetLine, flow, Gear.LineDef);
             if (!input.Cast) dropHeld = false; // the press that let the rig down does not reel it back up
-            bool reeling = input.Cast && !dropHeld; if (reeling) touched = false; Vector3 v; float aside = new Vector2(to.x, to.z).magnitude; // from a deck the tip stays metres above the lure, so nearness is judged sideways
+            bool reeling = input.Cast && !dropHeld; reelHeld = reeling ? reelHeld + dt : 0; if (reeling) touched = false; Vector3 v; float aside = new Vector2(to.x, to.z).magnitude; // from a deck the tip stays metres above the lure, so nearness is judged sideways
             if (reeling)
             {
-                float speed = Stats.RetrieveSpeed * 0.62f;
+                float speed = WindSpeed(input);
                 LineOut = Mathf.Max(0.5f, LineOut - speed * dt);
                 Vector3 flat = new Vector3(pull.x, 0, pull.z).normalized;
                 // A crankbait dives when pulled. A sinking lure climbs toward the rod.
                 float run = -lure.RunDepth * BottomRig.DiveFactor(Gear.LineDef) * Mathf.Clamp01((aside - 1f) / 5f) + level; float vy = lure.Type is LureType.Crankbait or LureType.Fly ? Mathf.Clamp((run - p.y) * 0.9f, -0.8f, 0.6f) : speed * 0.35f * Mathf.Clamp01(pull.y * 2f);
-                v = flat * speed + Vector3.up * vy;
-                TensionN = Mathf.Lerp(TensionN, 1.2f + lure.MassG * 0.012f + 1.5f * lure.Vibration + 0.6f * push, 1f - Mathf.Exp(-dt * 6f));
+                v = flat * speed + Vector3.up * vy; if (lure.Type is not (LureType.Crankbait or LureType.Fly) && (Gear.ReelDef.Drops || pull.y > 0.6f)) v = pull * speed; // straight up under the rod, a lure comes in as fast as the line does
+                TensionN = Mathf.Lerp(TensionN, 1.2f + lure.MassG * 0.012f + 1.5f * lure.Vibration + 0.6f * push + 0.9f * Mathf.Max(0, speed - 1.2f), 1f - Mathf.Exp(-dt * 6f));
             }
             else
             {
@@ -275,7 +288,7 @@ namespace Leviathan.Core
             float limit = DragN * (1f + 0.1f * (1f - Gear.ReelDef.Smoothness) * Mathf.Sin(StateTime * 40f)); DragSlip = 0;
             if (t > limit) { float slip = (t - limit) / stiff; LineOut += slip; DragSlip = slip / dt; t = limit; }
             if (LineOut > Gear.ReelDef.SpoolCapacity) { LineOut = Gear.ReelDef.SpoolCapacity; t = Mathf.Max(t, stiff * (dist - LineOut)); }
-            if (input.Cast && DragSlip < 0.05f) LineOut = Mathf.Max(0.6f, LineOut - Stats.RetrieveSpeed * Mathf.Clamp01(1.08f - t / Mathf.Max(1f, limit)) * dt);
+            if (input.Cast && DragSlip < 0.05f) LineOut = Mathf.Max(0.6f, LineOut - Stats.RetrieveSpeed * (input.SlowReel ? 1f : 1.45f) * Mathf.Clamp01(1.08f - t / Mathf.Max(1f, limit)) * dt);
             TensionN = Mathf.Lerp(TensionN, t, 1f - Mathf.Exp(-dt * 30f));
 
             // Only the first angler on a shared fish drives its muscles, everybody adds their pull.
@@ -286,9 +299,9 @@ namespace Leviathan.Core
                 {
                     // Runs, bottom digs and slow head shakes, with rests between them. The more tired the fish, the longer it rests.
                     float fresh = f.Stamina * (1f - 0.7f * f.Lactate); bool rested = move == Move.Rest; Vector3 away = Away(), side = Vector3.Cross(Vector3.up, away) * rng.Range(-1.1f, 1.1f);
-                    move = !rested && rng.Chance(Mathf.Lerp(0.75f, 0.35f, fresh)) ? Move.Rest : rng.Chance(f.Def.Bottom ? 0.35f : 0.25f) ? Move.Shake : f.Def.Bottom && rng.Chance(0.85f) ? Move.Dig : Move.Run;
-                    (burst, burstTimer) = move switch { Move.Rest => (rng.Range(0.04f, 0.10f), rng.Range(0.8f, 2.6f) * Mathf.Lerp(1.6f, 0.8f, fresh)), Move.Shake => (rng.Range(0.35f, 0.55f), rng.Range(1.3f, 2.8f)), Move.Dig => (rng.Range(0.8f, 1f), rng.Range(1.8f, 4.2f)), _ => (rng.Range(0.7f, 1f), rng.Range(1f, 3.6f) * (0.5f + f.Def.Endurance)) };
-                    wantDir = (move == Move.Dig ? away * 0.2f + side * 0.25f + Vector3.down * 1.3f : move == Move.Shake ? away * 0.4f + side * 0.2f + Vector3.down * (f.Def.Bottom ? 0.7f : 0.2f) : away * rng.Range(0.2f, 1f) + side + Vector3.down * rng.Range(0f, f.Def.DepthMin > 6 ? 0.8f : 0.3f)).normalized;
+                    bool lifted = f.Def.Bottom && f.Pos.y > eco.Bed.HeightAt(f.Pos.x, f.Pos.z) + 5f; /* a flatfish winched off the sand wants back down */ move = !rested && rng.Chance(Mathf.Lerp(0.75f, 0.35f, fresh) * (lifted ? 0.6f : 1f)) ? Move.Rest : rng.Chance(f.Def.Bottom ? 0.35f : 0.25f) ? Move.Shake : f.Def.Bottom && rng.Chance(0.85f) ? Move.Dig : Move.Run;
+                    (burst, burstTimer) = move switch { Move.Rest => (rng.Range(0.04f, 0.10f), rng.Range(0.8f, 2.6f) * Mathf.Lerp(1.6f, 0.8f, fresh)), Move.Shake => (rng.Range(0.35f, 0.55f), rng.Range(1.3f, 2.8f)), Move.Dig => (rng.Range(0.8f, 1f), rng.Range(1.8f, 4.2f) * (lifted ? 1.4f : 1f)), _ => (rng.Range(0.7f, 1f), rng.Range(1f, 3.6f) * (0.5f + f.Def.Endurance)) };
+                    wantDir = (move == Move.Dig ? away * 0.2f + side * 0.25f + Vector3.down * (lifted ? 2f : 1.3f) : move == Move.Shake ? away * 0.4f + side * 0.2f + Vector3.down * (f.Def.Bottom ? 0.7f : 0.2f) : away * rng.Range(0.2f, 1f) + side + Vector3.down * rng.Range(0f, f.Def.DepthMin > 6 ? 0.8f : 0.3f)).normalized;
                 }
                 // Muscles build up and let go, they do not switch.
                 f.Effort = Mathf.Lerp(f.Effort, burst * Mathf.Lerp(0.35f, 1f, f.Stamina), 1f - Mathf.Exp(-dt * (burst > f.Effort ? 5f : 3f))); drive = Mathf.Lerp(drive, burst, 1f - Mathf.Exp(-dt * 5f)); runDir = Vector3.Slerp(runDir, wantDir, 1f - Mathf.Exp(-dt * 3f)).normalized;

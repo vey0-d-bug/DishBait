@@ -33,13 +33,16 @@ The game starts muted. Turn the sound on in the `Esc` menu, or start it with `-s
 | Key | Action |
 |---|---|
 | Mouse | Look and aim |
-| Hold and release left button | Cast. With the lure in the water, hold to reel |
+| Hold and release left button | Cast. With the lure in the water, hold to reel. A held button soon reels fast, and eases off when a fish follows |
 | Left button with a conventional reel | Drops the rig straight down. Hold to reel it back up |
 | Right button | Strike. During a fight, hold to pump the rod. When hung up, tap to shake the rig loose |
 | Mouse wheel, or `R` and `Shift`+`R` | Drag up and down |
-| `W` `A` `S` `D` | Walk, also on deck |
+| `W` `A` `S` `D` | Walk, also on deck. In the water: swim, and push against a dock to climb out |
+| `Shift` / `Space` | Run / jump |
 | Arrow keys | Drive the boat |
-| `C` | Lure camera |
+| `X` | Drop the anchor, or haul it back up |
+| `Q` | Reset the line. With a fish on, hold it to let the fish go |
+| `C` | Lure camera: mouse looks round the lure, wheel zooms, and the reel turns slowly |
 | `V` | Third person |
 | `Tab` | Tackle bench: rod, reel, line, lure, weight, leader |
 | `M` | World atlas: travel, weather, market, leaderboard |
@@ -117,6 +120,7 @@ The newer rod, reel, lure, rig, trout and flounder come from a separate set of B
 | `Tools/edittests.sh EditMode` | Simulation, tackle, sea, boats, economy, server rules |
 | `Tools/edittests.sh PlayMode` | Two clients and a server staying in step |
 | `Tools/menutest.sh` | Every menu, with real key presses and clicks |
+| `Tools/bodytest.sh` | Walks, jumps, swims, anchors and fishes with real key presses |
 | `Tools/motiontest.sh` | Drops a rig and fights a fluke, and measures the drawn motion on every frame |
 | `Tools/shots.sh all 2560 1440 <folder>` | Renders the audit views and measures frame rates |
 
