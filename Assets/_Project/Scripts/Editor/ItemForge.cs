@@ -28,10 +28,10 @@ namespace Leviathan.EditorTools
         static Material Mat(string item, string name)
         {
             if (mats.TryGetValue(name, out var had)) return had; string p = $"{Dir}/M_New{name}.mat"; var m = AssetDatabase.LoadAssetAtPath<Material>(p); if (m == null) { m = new Material(Shader.Find("HDRP/Lit")); AssetDatabase.CreateAsset(m, p); }
-            Texture2D T(string k) => AssetDatabase.LoadAssetAtPath<Texture2D>($"{Dir}/{item}/{name}_{k}.png"); bool clear = name.EndsWith("Cornea") || name is "LureLip" or "RigLine", fish = item is "RainbowTrout" or "SummerFlounder";
+            Texture2D T(string k) => AssetDatabase.LoadAssetAtPath<Texture2D>($"{Dir}/{item}/{name}_{k}.png"); bool lid = name.EndsWith("Eyelid"), clear = lid || name.EndsWith("Cornea") || name is "LureLip" or "RigLine", fish = item is "RainbowTrout" or "SummerFlounder";
             if (T("BaseColor") == null) throw new Exception($"no texture for {name} in {item}"); m.SetTexture("_BaseColorMap", T("BaseColor")); m.SetTexture("_NormalMap", T("Normal")); m.SetTexture("_MaskMap", T("Mask")); m.SetFloat("_NormalScale", 1); m.SetFloat("_Metallic", 1); m.SetFloat("_MetallicRemapMax", 1); m.SetFloat("_SmoothnessRemapMin", 0); m.SetFloat("_SmoothnessRemapMax", 1); m.SetColor("_BaseColor", Color.white);
-            if (clear) { HDMaterial.SetSurfaceType(m, true); m.SetColor("_BaseColor", new Color(1, 1, 1, name.EndsWith("Cornea") ? .03f : .38f)); m.SetFloat("_EnableBlendModePreserveSpecularLighting", 1); }
-            if (fish && !clear) m.SetFloat("_CoatMask", name.EndsWith("Body") ? .75f : name.EndsWith("Eye") ? 1f : .5f); if (name.EndsWith("Fins") || name == "RigBait") m.SetFloat("_DoubleSidedEnable", 1);
+            if (clear) { HDMaterial.SetSurfaceType(m, true); m.SetColor("_BaseColor", new Color(1, 1, 1, lid ? 1 : name.EndsWith("Cornea") ? .03f : .38f)); m.SetFloat("_EnableBlendModePreserveSpecularLighting", 1); }
+            if (fish && !clear) m.SetFloat("_CoatMask", name.EndsWith("Body") ? .75f : name.EndsWith("Eye") || name.EndsWith("Eye2") ? 1f : .5f); if (name.EndsWith("Fins") || name == "RigBait") m.SetFloat("_DoubleSidedEnable", 1);
             m.enableInstancing = true; HDMaterial.ValidateMaterial(m); EditorUtility.SetDirty(m); return mats[name] = m;
         }
         /// <summary>A recolored copy. Made once and then updated in place: deleting and remaking it would leave every earlier user without a material.</summary>
@@ -42,11 +42,13 @@ namespace Leviathan.EditorTools
 
         public static void Build()
         {
-            if (!Directory.Exists(Raw)) { Debug.Log("[LVN] items: none, the built-in models are used"); return; } mats.Clear(); int copied = 0; foreach (var f in Directory.GetFiles(Raw, "*.*", SearchOption.AllDirectories).Where(f => f.EndsWith(".fbx") || f.EndsWith(".png"))) { string to = Dir + f.Replace('\\', '/')[Raw.Length..]; Directory.CreateDirectory(Path.GetDirectoryName(to)); if (File.Exists(to) && File.GetLastWriteTimeUtc(to) >= File.GetLastWriteTimeUtc(f)) continue; File.Copy(f, to, true); copied++; } AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
+            if (!Directory.Exists(Raw)) { Debug.Log("[LVN] items: none, the built-in models are used"); return; } mats.Clear(); int copied = 0; void Copy() { foreach (var f in Directory.GetFiles(Raw, "*.*", SearchOption.AllDirectories).Where(f => f.EndsWith(".fbx") || f.EndsWith(".png"))) { string to = Dir + f.Replace('\\', '/')[Raw.Length..]; Directory.CreateDirectory(Path.GetDirectoryName(to)); if (File.Exists(to) && File.GetLastWriteTimeUtc(to) >= File.GetLastWriteTimeUtc(f)) continue; File.Copy(f, to, true); copied++; } AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport); }
+            EyeForge.Maps("RainbowTrout", "Trout"); EyeForge.Maps("SummerFlounder", "Flounder"); Copy(); foreach (var (item, fish) in new[] { ("RainbowTrout", "Trout"), ("SummerFlounder", "Flounder") }) if (EyeForge.Has(item)) EyeForge.LidMaps(item, fish, Eyes2(item)); Copy();
+            GameObject Eyes2(string item) { string p = $"{Dir}/{item}/{item}_eyes2.fbx"; if (AssetImporter.GetAtPath(p) is ModelImporter mi && !mi.isReadable) { mi.isReadable = true; mi.importBlendShapes = true; mi.SaveAndReimport(); } return AssetDatabase.LoadAssetAtPath<GameObject>(p) ?? throw new Exception("no FBX with the new eyes for " + item); }
             GameObject Fbx(string item) => AssetDatabase.LoadAssetAtPath<GameObject>($"{Dir}/{item}/{item}.fbx") ?? throw new Exception("no FBX for " + item);
             void Paint(string item, Renderer r) => r.sharedMaterials = r.sharedMaterials.Select(m => Mat(item, m.name)).ToArray();
             void Levels(GameObject root, Func<Renderer, int> level, float[] cut) { var by = root.GetComponentsInChildren<Renderer>().GroupBy(level).OrderBy(x => x.Key).ToArray(); var lg = root.AddComponent<LODGroup>(); lg.SetLODs(by.Select((x, i) => new LOD(i == by.Length - 1 ? cut[^1] : cut[i], x.ToArray())).ToArray()); lg.RecalculateBounds(); }
-            static int Lod(Renderer r) => r.name[^1] - '0'; int made = 0;
+            static int Lod(Renderer r) => r.name.Contains("_LOD") ? r.name[^1] - '0' : 0; /* eyeballs and lids belong to the closest level */ int made = 0;
             foreach (var (item, prefab, parts, keep) in Make)
             {
                 if (!Directory.Exists($"{Raw}/{item}")) continue;
@@ -60,7 +62,8 @@ namespace Leviathan.EditorTools
             }
             foreach (var (item, name) in new[] { ("RainbowTrout", "Trout"), ("SummerFlounder", "Flounder") })
             {
-                var root = new GameObject("New" + name); var body = (GameObject)PrefabUtility.InstantiatePrefab(Fbx(item)); PrefabUtility.UnpackPrefabInstance(body, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction); if (body.TryGetComponent<Animator>(out var an)) UnityEngine.Object.DestroyImmediate(an); foreach (var own in body.GetComponentsInChildren<LODGroup>()) UnityEngine.Object.DestroyImmediate(own); /* Unity adds one by itself for names ending in _LOD0 */ body.transform.SetParent(root.transform, false);
+                var root = new GameObject("New" + name); GameObject Bare(GameObject from) { var g = (GameObject)PrefabUtility.InstantiatePrefab(from); PrefabUtility.UnpackPrefabInstance(g, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction); if (g.TryGetComponent<Animator>(out var an)) UnityEngine.Object.DestroyImmediate(an); foreach (var own in g.GetComponentsInChildren<LODGroup>()) UnityEngine.Object.DestroyImmediate(own); /* Unity adds one by itself for names ending in _LOD0 */ return g; }
+                var body = Bare(EyeForge.Has(item) ? Eyes2(item) : Fbx(item)); body.transform.SetParent(root.transform, false); if (EyeForge.Has(item)) { var bones = body.GetComponentsInChildren<SkinnedMeshRenderer>().First(s => s.name.EndsWith("_LOD0")).bones; var old = Bare(Fbx(item)); foreach (var sm in old.GetComponentsInChildren<SkinnedMeshRenderer>()) if (!sm.name.EndsWith("_LOD0")) EyeForge.Adopt(sm, body, bones, Dir); UnityEngine.Object.DestroyImmediate(old); }
                 foreach (var sm in root.GetComponentsInChildren<SkinnedMeshRenderer>()) { Paint(item, sm); sm.quality = SkinQuality.Bone4; var b = sm.localBounds; b.Expand(b.size.magnitude * .3f); sm.localBounds = b; } var names = root.GetComponentsInChildren<SkinnedMeshRenderer>()[0].bones.Select(b => b.name).ToHashSet(); foreach (var n in new[] { "Root", "Spine0", "Spine7", "Jaw", "GillL", "GillR", "EyeL", "EyeR" }) if (!names.Contains(n)) throw new Exception($"{item} has no bone {n}");
                 Levels(root, Lod, new[] { .22f, .05f, .003f }); PrefabUtility.SaveAsPrefabAsset(root, $"{Dir}/New{name}.prefab"); UnityEngine.Object.DestroyImmediate(root); made++;
             }
