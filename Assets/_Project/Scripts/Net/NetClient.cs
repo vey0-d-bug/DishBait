@@ -49,9 +49,17 @@ namespace Leviathan.Net
                 if (n < 1 || !from.Equals(server)) continue; UsingUdp = true; BytesIn += n;
                 try { using var r = new BinaryReader(new MemoryStream(buf, 1, n - 1, false), Encoding.UTF8); Handle((Msg)buf[0], r); } catch (EndOfStreamException) { }
             }
+            BlendSelf();
         }
 
         void SendUdp(Msg m, Action<BinaryWriter> body) { using var s = new MemoryStream(); using var w = new BinaryWriter(s); w.Write((byte)m); w.Write(udpKey); body?.Invoke(w); w.Flush(); try { udp.SendTo(s.GetBuffer(), 0, (int)s.Length, SocketFlags.None, server); } catch (SocketException) { } }
+
+        readonly Track<SelfState> selfTrack = new();
+        /// <summary>The player's own lure, line and tension move between two updates like everything else in the water, instead of jumping with each one.</summary>
+        void BlendSelf()
+        {
+            if (selfTrack.Tb < 0) return; SelfState a = selfTrack.A, b = selfTrack.B; if (a.LureWet == b.LureWet && a.State == b.State && (a.Lure - b.Lure).sqrMagnitude < 9f) { float k = selfTrack.Blend(RenderTime); b.Lure = Vector3.LerpUnclamped(a.Lure, b.Lure, k); b.Tip = Vector3.LerpUnclamped(a.Tip, b.Tip, k); b.LineOut = Mathf.LerpUnclamped(a.LineOut, b.LineOut, k); b.LineDepth = Mathf.LerpUnclamped(a.LineDepth, b.LineDepth, k); b.TensionN = Mathf.Max(0, Mathf.LerpUnclamped(a.TensionN, b.TensionN, k)); } Self = b;
+        }
 
         byte strikes; short drag;
         public void SendInput(bool cast, bool strikeNow, int dragNotches, Vector3 aim, float lift, bool move, Vector3 pos, float yaw, float throttle, float steer)
@@ -91,7 +99,7 @@ namespace Leviathan.Net
                         gotWorld = true; if (changed) { Players.Clear(); Boats.Clear(); Fish.Clear(); SectorChanged?.Invoke(w.Sector); } Ready = Id != 0; break;
                     }
                 case Msg.Self:
-                    { r.ReadDouble(); Self = new SelfState { State = (AnglerState)r.ReadByte(), Charge = r.ReadSingle(), TensionN = r.ReadSingle(), BreakN = r.ReadSingle(), DragN = r.ReadSingle(), LineOut = r.ReadSingle(), LineDepth = r.ReadSingle(), Wear = r.ReadSingle(), DragSlip = r.ReadSingle(), LureSpeed = r.ReadSingle(), StateTime = r.ReadSingle(), Lure = r.V3(), Tip = r.V3(), Fish = r.ReadUInt32(), LureWet = r.ReadBoolean(), OnBottom = r.ReadBoolean(), Current = r.ReadSingle() }; break; }
+                    { double st = r.ReadDouble(); var self = new SelfState { State = (AnglerState)r.ReadByte(), Charge = r.ReadSingle(), TensionN = r.ReadSingle(), BreakN = r.ReadSingle(), DragN = r.ReadSingle(), LineOut = r.ReadSingle(), LineDepth = r.ReadSingle(), Wear = r.ReadSingle(), DragSlip = r.ReadSingle(), LureSpeed = r.ReadSingle(), StateTime = r.ReadSingle(), Lure = r.V3(), Tip = r.V3(), Fish = r.ReadUInt32(), LureWet = r.ReadBoolean(), OnBottom = r.ReadBoolean(), Current = r.ReadSingle() }; selfTrack.Push(st, self); BlendSelf(); break; }
                 case Msg.Players:
                     {
                         double t = r.ReadDouble(); int n = r.ReadByte();

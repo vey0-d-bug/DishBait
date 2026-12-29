@@ -68,7 +68,7 @@ namespace Leviathan.Core
         public const float SnapTension = 0.95f;
         public const float StrikeWindow = 1.15f;
 
-        Ecosystem eco; readonly Rng rng; bool castWas, strikeWas; Vector3 stuckAt; float stuckHold, rubTimer, overload, burst, burstTimer, biteQuality, jumpTimer; Vector3 runDir;
+        Ecosystem eco; readonly Rng rng; bool castWas, strikeWas; Vector3 stuckAt; float stuckHold, rubTimer, overload, burst, burstTimer, drive, shake, shakeSize, biteQuality, jumpTimer; Vector3 runDir, wantDir = Vector3.forward; enum Move : byte { Run, Dig, Shake, Rest } Move move;
 
         public FishingSession(uint id, string name, Ecosystem e, Loadout gear, ulong seed) { Id = id; AnglerName = name; eco = e; rng = new Rng(seed ^ id * 7919UL); Equip(gear); }
 
@@ -84,7 +84,7 @@ namespace Leviathan.Core
 
         void Set(AnglerState s) { State = s; StateTime = 0; }
         void Raise(SessionEvent e) => Raised?.Invoke(this, e);
-        void Unhook() { if (Hooked == null) return; Hooked.HookedBy.Remove(this); Hooked = null; }
+        void Unhook() { if (Hooked == null) return; Hooked.HeadShake = 0; Hooked.Effort = 0; shakeSize = 0; move = Move.Run; Hooked.HookedBy.Remove(this); Hooked = null; }
         float Level(float x, float z) => Surface != null ? Surface(x, z) : 0f;
 
         public void Step(float dt, in AnglerInput input)
@@ -126,7 +126,7 @@ namespace Leviathan.Core
                     break;
                 case AnglerState.HookSet:
                     LurePos = Hooked.Pos + Ecosystem.Forward(Hooked) * Hooked.Length * 0.45f;
-                    if (StateTime > 0.35f) { Set(AnglerState.Fighting); LineOut = Vector3.Distance(RodTip, LurePos); burst = 1; burstTimer = 2.5f; runDir = Away(); Raise(SessionEvent.HookedUp); }
+                    if (StateTime > 0.35f) { Set(AnglerState.Fighting); LineOut = Vector3.Distance(RodTip, LurePos); burst = 1; burstTimer = 2.5f; runDir = wantDir = Away(); drive = 0.6f; move = Move.Run; Raise(SessionEvent.HookedUp); }
                     break;
                 case AnglerState.Fighting:
                     const float h = 1f / 180f; int n = Mathf.Clamp(Mathf.CeilToInt(dt / h), 1, 40);
@@ -249,7 +249,7 @@ namespace Leviathan.Core
         public void ForceHook(Fish f, float lineOut)
         {
             Hooked = f; f.Mode = FishMode.Hooked; if (!f.HookedBy.Contains(this)) f.HookedBy.Add(this);
-            LurePos = f.Pos; LineOut = lineOut; LureWet = true; burst = 1; burstTimer = 2; runDir = Away(); SlackTime = 0; overload = 0; Set(AnglerState.Fighting); Raise(SessionEvent.HookedUp);
+            LurePos = f.Pos; LineOut = lineOut; LureWet = true; burst = 1; burstTimer = 2; runDir = wantDir = Away(); drive = 0.6f; move = Move.Run; SlackTime = 0; overload = 0; Set(AnglerState.Fighting); Raise(SessionEvent.HookedUp);
         }
 
         void Fight(float dt, in AnglerInput input)
@@ -261,6 +261,8 @@ namespace Leviathan.Core
             float lineK = Stats.BreakN / (Gear.LineDef.StretchPercent * 0.01f * Mathf.Max(3f, LineOut)), rodK = Mathf.Max(12f, Stats.Stiffness * 3f);
             float stiff = lineK * rodK / (lineK + rodK), stretch = dist - LineOut;
             float t = Mathf.Max(0, stiff * stretch);
+            // Rod, line and water soak up the bounce. Without this the fish rings on the line like a weight on a spring.
+            if (t > 0) t = Mathf.Max(0, t - Vector3.Dot(f.Vel, pull) * 1.1f * Mathf.Sqrt(stiff * f.Kg * 1.25f));
             // The clutch slips above the drag setting, with some friction left at speed.
             float limit = DragN * (1f + 0.1f * (1f - Gear.ReelDef.Smoothness) * Mathf.Sin(StateTime * 40f)); DragSlip = 0;
             if (t > limit) { float slip = (t - limit) / stiff; LineOut += slip; DragSlip = slip / dt; t = limit; }
@@ -274,12 +276,16 @@ namespace Leviathan.Core
                 burstTimer -= dt;
                 if (burstTimer <= 0)
                 {
-                    bool run = rng.Chance(0.25f + 0.6f * f.Stamina * (1f - f.Lactate));
-                    burst = run ? rng.Range(0.7f, 1f) : rng.Range(0.12f, 0.35f); burstTimer = run ? rng.Range(1f, 3.6f) * (0.5f + f.Def.Endurance) : rng.Range(0.8f, 2.4f);
-                    Vector3 away = Away(), side = Vector3.Cross(Vector3.up, away) * rng.Range(-1.1f, 1.1f);
-                    runDir = (away * rng.Range(0.2f, 1f) + side + Vector3.down * rng.Range(0f, f.Def.DepthMin > 6 ? 0.8f : 0.3f)).normalized;
+                    // Runs, bottom digs and slow head shakes, with rests between them. The more tired the fish, the longer it rests.
+                    float fresh = f.Stamina * (1f - 0.7f * f.Lactate); bool rested = move == Move.Rest; Vector3 away = Away(), side = Vector3.Cross(Vector3.up, away) * rng.Range(-1.1f, 1.1f);
+                    move = !rested && rng.Chance(Mathf.Lerp(0.75f, 0.35f, fresh)) ? Move.Rest : rng.Chance(f.Def.Bottom ? 0.35f : 0.25f) ? Move.Shake : f.Def.Bottom && rng.Chance(0.85f) ? Move.Dig : Move.Run;
+                    (burst, burstTimer) = move switch { Move.Rest => (rng.Range(0.04f, 0.10f), rng.Range(0.8f, 2.6f) * Mathf.Lerp(1.6f, 0.8f, fresh)), Move.Shake => (rng.Range(0.35f, 0.55f), rng.Range(1.3f, 2.8f)), Move.Dig => (rng.Range(0.8f, 1f), rng.Range(1.8f, 4.2f)), _ => (rng.Range(0.7f, 1f), rng.Range(1f, 3.6f) * (0.5f + f.Def.Endurance)) };
+                    wantDir = (move == Move.Dig ? away * 0.2f + side * 0.25f + Vector3.down * 1.3f : move == Move.Shake ? away * 0.4f + side * 0.2f + Vector3.down * (f.Def.Bottom ? 0.7f : 0.2f) : away * rng.Range(0.2f, 1f) + side + Vector3.down * rng.Range(0f, f.Def.DepthMin > 6 ? 0.8f : 0.3f)).normalized;
                 }
-                float power = f.ThrustN * burst * Mathf.Lerp(0.12f, 1f, f.Stamina) * (1f - 0.6f * f.Lactate), total = 0;
+                // Muscles build up and let go, they do not switch.
+                f.Effort = Mathf.Lerp(f.Effort, burst * Mathf.Lerp(0.35f, 1f, f.Stamina), 1f - Mathf.Exp(-dt * (burst > f.Effort ? 5f : 3f))); drive = Mathf.Lerp(drive, burst, 1f - Mathf.Exp(-dt * 5f)); runDir = Vector3.Slerp(runDir, wantDir, 1f - Mathf.Exp(-dt * 3f)).normalized;
+                shake += dt * 6.283f * 1.5f * Mathf.Pow(0.6f / Mathf.Max(0.2f, f.Length), 0.3f); shakeSize = Mathf.Lerp(shakeSize, move == Move.Shake ? 1f : 0f, 1f - Mathf.Exp(-dt * 4f)); f.HeadShake = 26f * shakeSize * Mathf.Sin(shake);
+                float power = f.ThrustN * drive * (1f + 0.45f * shakeSize * Mathf.Abs(Mathf.Cos(shake))) * Mathf.Lerp(0.12f, 1f, f.Stamina) * (1f - 0.6f * f.Lactate), total = 0;
                 Vector3 force = runDir * power + Current * (BottomRig.LineDragN(dist * 0.5f, Current.magnitude, Gear.LineDef) / Mathf.Max(0.05f, Current.magnitude));
                 foreach (var s in f.HookedBy) { Vector3 d = s.RodTip - f.Pos; float m = s == this ? t : s.TensionN; total += m; if (d.sqrMagnitude > 1e-4f) force += d.normalized * m; }
                 float area = 0.06f * Mathf.Pow(f.Kg, 2f / 3f) * 0.12f, sp = f.Vel.magnitude;
@@ -289,7 +295,7 @@ namespace Leviathan.Core
                 if (f.Pos.y > -0.7f && jumpTimer <= 0 && burst > 0.6f && f.Stamina > 0.25f && rng.Chance(f.Def.JumpChance * dt * 2f)) { vel.y += rng.Range(2.2f, 3.8f); jumpTimer = 5; if (rng.Chance(0.08f + (t < BreakN * 0.05f ? 0.35f : 0))) { Lose(SessionEvent.HookThrown); return; } }
                 if (f.Pos.y > 0.05f) vel.y -= 9.81f * dt;
                 f.Vel = Vector3.ClampMagnitude(vel, 9f); eco.Move(f, dt);
-                float work = burst * (0.35f + 0.65f * Mathf.Clamp01(total / Mathf.Max(1, f.ThrustN)));
+                float work = (0.12f + drive) * (0.35f + 0.65f * Mathf.Clamp01(total / Mathf.Max(1, f.ThrustN)));
                 float rate = 0.05f * work / (0.35f + f.Def.Endurance) * Mathf.Clamp(Mathf.Pow(4f / f.Kg, 0.22f), 0.3f, 1.6f) * (f.Def.IsBoss ? 0.55f * f.HookedBy.Count : 1f);
                 f.Stamina = Mathf.Clamp01(f.Stamina - rate * dt); f.Lactate = Mathf.Clamp01(f.Lactate + (rate * 0.8f - 0.004f * (1 - burst)) * dt);
             }

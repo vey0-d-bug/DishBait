@@ -192,6 +192,21 @@ namespace Leviathan.Tests
         {
             foreach (var g in new[] { new Loadout(1, 0, 1, 0), new Loadout(2, 1, 1, 8, 5, 1), new Loadout(1, 0, 0, 3) }) { var s = TestWorld.Session(TestWorld.Eco(pop: 0.01f), g); s.Eco.Fish.Clear(); AnglerInput In(bool c) => new() { Cast = c, Aim = Vector3.forward, Butt = Vector3.up * 3.4f, RodLift = .5f }; for (int i = 0; i < 50; i++) s.Step(1 / 60f, In(true)); for (int i = 0; i < 500; i++) s.Step(1 / 60f, In(false)); Assert.AreEqual(AnglerState.LureInWater, s.State); int k = 0; while (s.State == AnglerState.LureInWater && k++ < 60 * 120) s.Step(1 / 60f, In(true)); Assert.AreEqual(AnglerState.Idle, s.State, $"lure {g.Lure} was still out after two minutes"); }
         }
+        /// <summary>A hooked fluke bores down, shakes its head slowly and rests. It must not buzz: no fast flips of heading, speed or tail.</summary>
+        [Test] public void HookedFlounderFightsWithoutBuzzing()
+        {
+            float flips = 0, tail = 0, jolt = 0, shakes = 0, pull = 0,  rest = 0, secs = 0, down = 0; int runs = 6;
+            for (int k = 0; k < runs; k++)
+            {
+                var e = TestWorld.Eco(SectorId.JerseyReef, 32, 0.01f, seed: (ulong)k + 3); e.Fish.Clear(); var s = new FishingSession(1, "T", e, new Loadout(2, 1, 1, 8, 5, 1), (ulong)k * 17 + 2) { Current = Vector3.right * .4f }; AnglerInput In(bool c) => new() { Cast = c, Aim = Vector3.forward, Butt = Vector3.up * 2.2f, RodLift = .5f }; for (int i = 0; i < 18; i++) s.Step(1 / 60f, new AnglerInput { Aim = Vector3.forward, Butt = Vector3.up * 2.2f, DragDelta = -1 }); // a light drag, as for fluke
+                var f = e.Spawn(Species.Get(SpeciesId.SummerFlounder), new FishGenome { Growth = 1, Boldness = 1, Metabolism = 1, Vigour = 1 }, 2.4f); f.Pos = new Vector3(3, -28, 4); s.ForceHook(f, 29.5f); float yaw = f.Yaw, rate = 0, ph = f.TailPhase; Vector3 vel = f.Vel;
+                for (int i = 0; i < 30 * 25 && s.State == AnglerState.Fighting; i++)
+                {
+                    bool wind = f.Effort < .45f && s.DragSlip < .05f; s.Step(1 / 60f, In(wind)); s.Step(1 / 60f, In(wind)); float r = Mathf.DeltaAngle(yaw, f.Yaw) * 30; if (Mathf.Abs(r) > 25 && Mathf.Abs(rate) > 25 && r * rate < 0) flips++; rate = r; yaw = f.Yaw; float dp = f.TailPhase - ph; if (dp > 0) tail = Mathf.Max(tail, dp * 30 / 6.283f); ph = f.TailPhase; jolt = Mathf.Max(jolt, (f.Vel - vel).magnitude * 30); vel = f.Vel; if (f.Effort < .2f) rest += 1 / 30f; shakes = Mathf.Max(shakes, Mathf.Abs(f.HeadShake)); pull = Mathf.Max(pull, s.TensionN); if (f.Vel.y < -.1f) down += 1 / 30f; secs += 1 / 30f;
+                }
+            }
+            Debug.Log($"[LVN] hooked fluke, {secs:0} s: heading flips {flips / secs:0.0} per s, fastest tail beat {tail:0.0} per s, hardest jolt {jolt / 9.81f:0.0} g, resting {100 * rest / secs:0}%, boring down {100 * down / secs:0}%, widest head shake {shakes:0} deg, hardest pull {pull / 9.81f:0.0} kg"); Assert.Less(flips / secs, 1.2f); Assert.Less(tail, 4.5f); Assert.Less(jolt, 20); Assert.Greater(rest / secs, .12f); Assert.Greater(down / secs, .08f);
+        }
         [Test] public void GearIsLockedWhileFishing() { var s = TestWorld.Session(TestWorld.Eco(pop: 0.02f)); s.Step(0.1f, TestWorld.In(true)); Assert.IsFalse(s.Equip(Loadout.Offshore)); Assert.AreEqual(Loadout.Starter, s.Gear); }
         [Test] public void SellingLowersThePriceAndItRecovers() { var m = new FishMarket(1); float p = m.PricePerKg(SpeciesId.GiantFjordCod); for (int i = 0; i < 6; i++) m.Sell(SpeciesId.GiantFjordCod, 15); float low = m.PricePerKg(SpeciesId.GiantFjordCod); Assert.Less(low, p * 0.85f); for (int i = 0; i < 900; i++) m.Step(1); Assert.Greater(m.PricePerKg(SpeciesId.GiantFjordCod), low * 1.1f); }
         [Test] public void KeepPaysAndReleaseEarnsReputation()

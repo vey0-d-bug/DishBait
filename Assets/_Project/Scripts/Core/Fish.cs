@@ -32,6 +32,8 @@ namespace Leviathan.Core
         public float Stamina = 1, Lactate;          // 0..1
         public float DepthShift;                    // metres deeper than usual, learned from fear
         public float ModeTimer, TailPhase, Yaw, Pitch;
+        /// <summary>On the hook: how hard it works, 0..1, and the swing of a head shake in degrees.</summary>
+        public float Effort, HeadShake;
         public Vector3 Goal; public uint TargetSession;
         public readonly List<LureMemory> Memory = new();
         public readonly List<byte> LuresInJaw = new();
@@ -282,10 +284,11 @@ namespace Leviathan.Core
             float sp = f.Vel.magnitude;
             if (sp > 0.03f)
             {
-                var look = Quaternion.LookRotation(f.Vel / sp).eulerAngles; float k = 1f - Mathf.Exp(-5f * dt);
+                var look = Quaternion.LookRotation(f.Vel / sp).eulerAngles; float k = 1f - Mathf.Exp((f.Mode == FishMode.Hooked ? -2.6f : -5f) * dt);
                 f.Yaw = Mathf.LerpAngle(f.Yaw, look.y, k); f.Pitch = Mathf.LerpAngle(f.Pitch, Mathf.Clamp(Mathf.DeltaAngle(0, look.x), -50, 50), k);
             }
-            f.TailPhase += dt * (3f + 7f * sp / Mathf.Max(0.2f, f.Length));
+            // Swimming free, the tail beats with the speed. On the hook the line does the pulling, so it beats with the fish's own effort: about 3 a second at most for a 60 cm fish, less for a big one.
+            f.TailPhase += dt * (f.Mode == FishMode.Hooked ? 6.283f * Mathf.Lerp(0.35f, 3.1f, f.Effort) * Mathf.Pow(0.6f / Mathf.Max(0.2f, f.Length), 0.4f) : 3f + 7f * sp / Mathf.Max(0.2f, f.Length));
             if (f.TailPhase > 628.3f) f.TailPhase -= 628.3f;
         }
 
