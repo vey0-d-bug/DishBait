@@ -10,7 +10,22 @@ using UnityEngine;
 namespace Leviathan.Net
 {
     /// <summary>Two buffered states of a remote object, so that it can be drawn slightly in the past without jumps.</summary>
-    public sealed class Track<T> { public T A, B; public double Ta = -1, Tb = -1; public void Push(double t, T s) { if (t <= Tb) return; A = Tb < 0 ? s : B; Ta = Tb < 0 ? t - 0.033 : Tb; B = s; Tb = t; } public float Blend(double t) => Tb <= Ta ? 1f : Mathf.Clamp((float)((t - Ta) / (Tb - Ta)), 0f, 1.25f); }
+    /// <summary>
+    /// The last few updates of one thing. The picture runs a little behind the server (InterpolationDelay), so Seek picks the two updates around
+    /// that moment. Keeping only the newest two is not enough: they lie after the moment being drawn, and everything moves in steps.
+    /// </summary>
+    public sealed class Track<T>
+    {
+        public T A, B; public double Ta = -1, Tb = -1; readonly List<(double t, T s)> past = new();
+        public void Push(double t, T s) { if (past.Count > 0 && t <= past[^1].t) return; past.Add((t, s)); if (past.Count > 24) past.RemoveAt(0); if (past.Count == 1) { A = B = s; Ta = t - 0.033; Tb = t; } }
+        public void Seek(double t)
+        {
+            if (past.Count < 2) return; int i = 1; while (i < past.Count - 1 && past[i].t < t) i++;
+            (Ta, A) = past[i - 1]; (Tb, B) = past[i]; if (i > 1) past.RemoveRange(0, i - 1);
+        }
+        /// <summary>0 at A, 1 at B, and a little beyond when the next update is late.</summary>
+        public float Blend(double t) => Tb <= Ta ? 1f : Mathf.Clamp((float)((t - Ta) / (Tb - Ta)), 0f, 1.25f);
+    }
 
     public sealed class NetClient : IDisposable
     {
@@ -49,7 +64,7 @@ namespace Leviathan.Net
                 if (n < 1 || !from.Equals(server)) continue; UsingUdp = true; BytesIn += n;
                 try { using var r = new BinaryReader(new MemoryStream(buf, 1, n - 1, false), Encoding.UTF8); Handle((Msg)buf[0], r); } catch (EndOfStreamException) { }
             }
-            BlendSelf();
+            double now = RenderTime; foreach (var t in Players.Values) t.Seek(now); foreach (var t in Boats.Values) t.Seek(now); foreach (var t in Fish.Values) t.Seek(now); selfTrack.Seek(now); BlendSelf();
         }
 
         void SendUdp(Msg m, Action<BinaryWriter> body) { using var s = new MemoryStream(); using var w = new BinaryWriter(s); w.Write((byte)m); w.Write(udpKey); body?.Invoke(w); w.Flush(); try { udp.SendTo(s.GetBuffer(), 0, (int)s.Length, SocketFlags.None, server); } catch (SocketException) { } }
@@ -99,7 +114,7 @@ namespace Leviathan.Net
                         gotWorld = true; if (changed) { Players.Clear(); Boats.Clear(); Fish.Clear(); SectorChanged?.Invoke(w.Sector); } Ready = Id != 0; break;
                     }
                 case Msg.Self:
-                    { double st = r.ReadDouble(); var self = new SelfState { State = (AnglerState)r.ReadByte(), Charge = r.ReadSingle(), TensionN = r.ReadSingle(), BreakN = r.ReadSingle(), DragN = r.ReadSingle(), LineOut = r.ReadSingle(), LineDepth = r.ReadSingle(), Wear = r.ReadSingle(), DragSlip = r.ReadSingle(), LureSpeed = r.ReadSingle(), StateTime = r.ReadSingle(), Lure = r.V3(), Tip = r.V3(), Fish = r.ReadUInt32(), LureWet = r.ReadBoolean(), OnBottom = r.ReadBoolean(), Current = r.ReadSingle() }; selfTrack.Push(st, self); BlendSelf(); break; }
+                    { double st = r.ReadDouble(); var self = new SelfState { State = (AnglerState)r.ReadByte(), Charge = r.ReadSingle(), TensionN = r.ReadSingle(), BreakN = r.ReadSingle(), DragN = r.ReadSingle(), LineOut = r.ReadSingle(), LineDepth = r.ReadSingle(), Wear = r.ReadSingle(), DragSlip = r.ReadSingle(), LureSpeed = r.ReadSingle(), StateTime = r.ReadSingle(), Lure = r.V3(), Tip = r.V3(), Fish = r.ReadUInt32(), LureWet = r.ReadBoolean(), OnBottom = r.ReadBoolean(), Current = r.ReadSingle() }; selfTrack.Push(st, self); break; }
                 case Msg.Players:
                     {
                         double t = r.ReadDouble(); int n = r.ReadByte();

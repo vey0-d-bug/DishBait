@@ -29,7 +29,7 @@ namespace Leviathan.Core
             new() { Name = "Alpine Carbon 2.4 m Medium", Length = 2.4f, ModulusGPa = 265, ButtRadius = 0.0063f, TipRadius = 0.0010f, WallRatio = 0.24f, CastWeightMin = 7, CastWeightMax = 35, Sensitivity = 0.8f, Price = 420, Accent = new Color(0.08f, 0.16f, 0.32f) },
             new() { Name = "Salmon Runner 2.7 m Heavy", Length = 2.7f, ModulusGPa = 290, ButtRadius = 0.0078f, TipRadius = 0.0014f, WallRatio = 0.26f, CastWeightMin = 15, CastWeightMax = 80, Sensitivity = 0.65f, Price = 980, Accent = new Color(0.4f, 0.05f, 0.05f) },
             new() { Name = "Fjord Titan 2.2 m Boat", Length = 2.2f, ModulusGPa = 240, ButtRadius = 0.0115f, TipRadius = 0.0028f, WallRatio = 0.32f, CastWeightMin = 60, CastWeightMax = 500, Sensitivity = 0.45f, Handle = 0.77f, Price = 1900, Accent = new Color(0.45f, 0.06f, 0.08f) },
-            new() { Name = "Barnegat Drifter 7 ft", Length = 2.13f, ModulusGPa = 250, ButtRadius = 0.0066f, TipRadius = 0.00115f, WallRatio = 0.28f, CastWeightMin = 55, CastWeightMax = 350, Sensitivity = 0.85f, Handle = 0.62f, Price = 0, Accent = new Color(0.10f, 0.20f, 0.32f) },
+            new() { Name = "Barnegat Drifter 7 ft", Length = 2.13f, ModulusGPa = 250, ButtRadius = 0.0085f, TipRadius = 0.0024f, WallRatio = 0.28f, CastWeightMin = 55, CastWeightMax = 350, Sensitivity = 0.85f, Handle = 0.80f, Price = 0, Accent = new Color(0.10f, 0.20f, 0.32f) },
         };
         public static readonly ReelDef[] Reels =
         {

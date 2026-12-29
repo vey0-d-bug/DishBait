@@ -19,10 +19,10 @@
 |---|---|
 | Compile errors | 0 |
 | Player build | Succeeded, 6,684 MB |
-| Scene and prefab check | 13,297 objects in 7 scenes: no missing scripts, prefabs, meshes or materials, and no broken shaders |
-| EditMode tests | 62 of 62 passed |
+| Scene and prefab check | 13,466 objects in 7 scenes: no missing scripts, prefabs, meshes or materials, and no broken shaders |
+| EditMode tests | 64 of 64 passed. One of them needed its wait corrected and was run again by itself |
 | PlayMode tests, two clients and a server | 4 of 4 passed |
-| Menu test, real keys and clicks | 50 of 50 passed, on the build before this one |
+| Menu test, real keys and clicks | 50 of 50 passed |
 
 ## Measured in the simulation
 
@@ -33,25 +33,37 @@
 | Jersey Shore reef | Wrecks in 77 to 78 ft, deepest point 120 ft |
 | Drift rig, 6 oz | On the bottom in 81 ft after 11 s, and it stayed there while the boat drifted 27 m |
 
+## Motion as drawn on screen
+
+How much the speed of a thing jumps from one picture to the next, at about 98 frames per second. Zero is perfectly smooth.
+
+| What | Before | After |
+|---|---|---|
+| Rig sinking to 73 ft | 4.84 m/s | 0.00 m/s |
+| Place of a hooked flounder | 1.96 m/s | 0.01 m/s |
+| Heading of a hooked flounder | 92 degrees/s | 1.9 degrees/s |
+
+The game drew things 85 ms in the past but kept only the last two updates, which covered about 33 ms, so everything in the water and on it moved in steps.
+
 ## Frame rates at 2560 x 1440
 
 Ray tracing was on, and each view was measured after it settled. Repeat runs differ by a few frames per second.
 
-| View | DLSS off | DLSS on |
-|---|---|---|
-| Alpine lake | 46 | 58 |
-| First-person casting | 47 | 61 |
-| Underwater bite | 53 | 63 |
-| Marina | 38 | 44 |
-| Storm at sea | 54 | 72 |
-| Trophy catch on the river | 28 | 36 |
-| Lake with gauges | 57 | 72 |
-| Jersey Shore, on deck | 57 | 64 |
-| Subway car reef | 54 | 66 |
+| View | DLSS off, now | DLSS off, night build | DLSS on, night build |
+|---|---|---|---|
+| Alpine lake | 60 | 46 | 58 |
+| First-person casting | 59 | 47 | 61 |
+| Underwater bite | 70 | 53 | 63 |
+| Marina | 49 | 38 | 44 |
+| Tackle bench | 76 | 64 | not measured |
+| Storm at sea | 70 | 54 | 72 |
+| Trophy catch on the river | 27 | 28 | 36 |
+| Lake with gauges | 72 | 57 | 72 |
+| Jersey Shore, on deck | 69 | 57 | 64 |
+| Subway car reef | 73 | 54 | 66 |
+| Jersey drift rod in hand | 74 | not measured | not measured |
 
-The workbench is left out. In that run it opened on the wrong scene, a fault that is now fixed. It measured 64 fps with DLSS off afterwards.
-
-These runs came before two later changes. Refreshing the sun's shadow maps in turns took the reef from 60 to 71 fps and the trophy view from 32 to 34, both with DLSS off. A sharper trophy view then gave some of that speed back.
+The gain comes from refreshing the sun's shadow maps in turns. DLSS has not been measured again since.
 
 ## What takes the time
 
@@ -67,8 +79,7 @@ GPU time per frame on the river, the slowest place, before those changes:
 
 ## Known problems
 
-- The river and the marina run below 60 fps at 1440p, even with DLSS.
-- The wrecks on the reef are dark. A brighter version is built but not yet checked on screen.
+- The river trophy view runs at 27 fps and the marina at 49 fps at 1440p without DLSS.
 - A little sea foam can show on the deck in the fjord storm.
 - The sound mix is not finished, so the game starts muted.
 - The boats' motion passes its tests, but nobody has confirmed yet that it feels right.
