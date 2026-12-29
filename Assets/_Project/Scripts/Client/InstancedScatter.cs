@@ -19,7 +19,7 @@ namespace Leviathan.Client
 
         void LateUpdate()
         {
-            if (!Views.TryCover(out var view)) return; Views.Sides(view, planes); Vector3 e = view.Position, e2 = default; bool two = Views.HasExtra; if (two) { Views.Sides(Views.Extra, more); e2 = Views.Extra.Position; }
+            if (!Views.TryCover(out var view)) return; Views.Sides(view, planes); Vector3 e = view.Position, e2 = default; bool two = Views.TryInset(out var small); if (two) { Views.Sides(small, more); e2 = small.Position; }
             foreach (var c in cells)
             {
                 float d = Mathf.Sqrt(c.B.SqrDistance(e)); bool extra = false; if (two) { float d2 = Mathf.Sqrt(c.B.SqrDistance(e2)); extra = d2 < Mathf.Min(MaxDistance, 40) && GeometryUtility.TestPlanesAABB(more, c.B); if (extra) d = Mathf.Min(d, d2); } if (d > MaxDistance) continue; bool seen = extra || GeometryUtility.TestPlanesAABB(planes, c.B); bool cast = Shadows && d < (CellSize > 50 ? 160 : 26); if (!seen && !(cast && d < 40)) continue; var mesh = Lods[Lods.Length > 1 && d > LodDistance ? 1 : 0];

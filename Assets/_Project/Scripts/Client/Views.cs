@@ -13,8 +13,20 @@ namespace Leviathan.Client
     {
         /// <summary>Takes the place of the game's camera when set: a headset, for example.</summary>
         public static IViewSource Source;
-        /// <summary>A second, smaller picture of another place, such as the lure in its corner. What it sees must not be hidden either.</summary>
-        public static RenderView Extra; public static bool HasExtra;
+        /// <summary>The number of the small picture of the lure. Fixed, and clear of the monitor's and a headset's.</summary>
+        public const uint InsetId = 16;
+        static RenderView inset; static int insetFrame = -9, insetStart, cutFrame = -9;
+        /// <summary>The lure's own camera, told once a frame while its picture is wanted. It drops out of the list by itself when nobody calls this.</summary>
+        public static void SetInset(Camera c) { if (Time.frameCount - insetFrame > 1) insetStart = Time.frameCount; insetFrame = Time.frameCount; inset = Of(c); inset.ViewId = InsetId; inset.Kind = ViewKind.Inset; inset.Cut = (byte)(Time.frameCount == insetStart ? 1 : 0); }
+        /// <summary>What the small picture sees must not be hidden either.</summary>
+        public static bool TryInset(out RenderView v) { v = inset; return Time.frameCount - insetFrame <= 1; }
+        /// <summary>The main view jumps this frame, as when the Lure Cam goes full screen, so its history is worth nothing.</summary>
+        public static void Cut() => cutFrame = Time.frameCount;
+        /// <summary>Every picture of this frame: the monitor or two eyes first, then the inset.</summary>
+        public static int CopyAll(Span<RenderView> into)
+        {
+            int n = Source != null ? Source.CopyViews(into) : 0; if (n == 0 && into.Length > 0 && App.Instance != null && App.Instance.Cam != null) { into[0] = Of(App.Instance.Cam); into[0].Cut = (byte)(Time.frameCount == cutFrame ? 1 : 0); n = 1; } if (n < into.Length && TryInset(out var small)) into[n++] = small; return n;
+        }
         const float Far = 14000; static readonly RenderView[] now = new RenderView[4];
 
         /// <summary>

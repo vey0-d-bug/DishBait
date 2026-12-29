@@ -53,7 +53,7 @@ namespace Leviathan.Client
 
         void Commands(float dt, in PlayerControls c, in Net.SelfState self, in Net.PlayerState me)
         {
-            drag += c.Drag; strike |= c.Strike; if (c.LureCam) { LureCam = !LureCam && self.LureWet; if (LureCam) Lure.Begin(Yaw + 90); } if (c.Corner) { LurePicture.Wanted = !LurePicture.Wanted; app.Hud.Note(LurePicture.Wanted ? "Small lure picture on" : "Small lure picture off", 1.6f); } if (c.ThirdPerson) ThirdPerson = !ThirdPerson; if (c.Gauges) app.HudOn = !app.HudOn; if (c.Assist) app.Net.Assist();
+            drag += c.Drag; strike |= c.Strike; if (c.LureCam) { LureCam = !LureCam && self.LureWet; if (LureCam) Lure.Begin(Yaw + 90); Views.Cut(); } if (c.Corner) { LurePicture.Wanted = !LurePicture.Wanted; app.Hud.Note(LurePicture.Wanted ? "Small lure picture on" : "Small lure picture off", 1.6f); } if (c.ThirdPerson) ThirdPerson = !ThirdPerson; if (c.Gauges) app.HudOn = !app.HudOn; if (c.Assist) app.Net.Assist();
             // With a fish on, the key has to be held, so a slip of the finger does not lose it.
             bool fish = self.State is AnglerState.Fighting or AnglerState.HookSet; if (!c.ResetLine) { resetHeld = 0; resetDone = false; } else if (!resetDone) { resetHeld += dt; if (self.State is AnglerState.Idle or AnglerState.TrophyReveal) resetDone = true; else if (!fish || resetHeld > .8f) { app.Net.ResetLine(); resetDone = true; } else app.Hud.Note("Keep holding to let this fish go", .3f); }
             if (c.Tie && boat != null) app.Net.ToggleTie();
@@ -86,7 +86,7 @@ namespace Leviathan.Client
 
         void Cameras(float dt, in Net.SelfState self, Func<float, float, float> bedF)
         {
-            if (app.Shots != null && app.Shots.OwnsCamera) { app.Shots.PlaceCamera(app.Cam); return; } var cam = app.Cam.transform; if (LureCam && !self.LureWet) LureCam = false; var sector = app.Net.World.Sector; var bed = app.Bed(sector);
+            if (app.Shots != null && app.Shots.OwnsCamera) { app.Shots.PlaceCamera(app.Cam); return; } var cam = app.Cam.transform; if (LureCam && !self.LureWet) { LureCam = false; Views.Cut(); } var sector = app.Net.World.Sector; var bed = app.Bed(sector);
             if (LureCam) { Lure.Tick(dt, self.Lure, bedF, app.Rig != null ? app.Rig.Height(self.Lure.x, self.Lure.z) : 0, sector == SectorId.JerseyReef ? p => Wrecks.Distance(sector, bed, p) < .2f : null); cam.SetPositionAndRotation(Lure.Eye, Lure.Look); app.Cam.fieldOfView = 66; return; }
             float strain = self.BreakN > 0 && self.State == AnglerState.Fighting ? self.TensionN / self.BreakN : 0; BodyView.Eyes(Body, Pos, Quaternion.Euler(Pitch, Yaw, 0), boat != null ? boat.transform.rotation * Quaternion.Euler(0, -boat.transform.eulerAngles.y, 0) : Quaternion.identity, strain, ViewEffects, out var eye, out var view);
             if (ThirdPerson) { Vector3 at = Pos + Vector3.up * 1.45f + view * new Vector3(.65f, .35f, -3.1f); if (bedF != null) at.y = Mathf.Max(at.y, bedF(at.x, at.z) + .3f); cam.SetPositionAndRotation(at, view); app.Cam.fieldOfView = 60; } else { cam.SetPositionAndRotation(eye, view); app.Cam.fieldOfView = 62; }

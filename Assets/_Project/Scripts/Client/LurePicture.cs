@@ -10,7 +10,7 @@ namespace Leviathan.Client
 {
     /// <summary>
     /// The lure under water, small in a corner, while the player keeps the rod and the normal view. It has a camera of its own that draws after the main
-    /// one, so it can bring underwater light and fog with it without touching the big picture. Costs frame time: -pipevery 1 draws it every frame,
+    /// one and is the last entry in the list of views (ViewKind.Inset), so it can bring underwater light and fog with it without touching the big picture. Costs frame time: -pipevery 1 draws it every frame,
     /// 2 every other one; -pipfull gives it the ray tracing of the main view.
     /// </summary>
     public sealed class LurePicture : MonoBehaviour
@@ -31,10 +31,11 @@ namespace Leviathan.Client
             {   // At a quarter of the width these cannot be told apart from the full effects.
                 d.customRenderingSettings = true; foreach (var f in new[] { FrameSettingsField.RayTracing, FrameSettingsField.SSGI, FrameSettingsField.SSR, FrameSettingsField.VolumetricClouds, FrameSettingsField.MotionBlur, FrameSettingsField.DepthOfField, FrameSettingsField.ShadowMaps }) { d.renderingPathCustomFrameSettingsOverrideMask.mask[(uint)f] = true; d.renderingPathCustomFrameSettings.SetEnabled(f, false); }
             }
-            var v = new GameObject("Lure picture volume") { layer = Layer }.AddComponent<Volume>(); v.transform.SetParent(transform, false); v.isGlobal = true; v.priority = 50; var p = v.sharedProfile = ScriptableObject.CreateInstance<VolumeProfile>(); var fog = p.Add<Fog>(); Set(fog.depthExtent, 16); Set(fog.anisotropy, .35f); var ex = p.Add<Exposure>(); compensation = ex.compensation; compensation.overrideState = true; Set(ex.limitMin, 0); Size(height); StartCoroutine(Draw());
+            var v = new GameObject("Lure picture volume") { layer = Layer }.AddComponent<Volume>(); v.transform.SetParent(transform, false); v.isGlobal = true; v.priority = 50; var p = v.sharedProfile = ScriptableObject.CreateInstance<VolumeProfile>(); var fog = p.Add<Fog>(); Set(fog.depthExtent, 16); Set(fog.anisotropy, .35f); var ex = p.Add<Exposure>(); compensation = ex.compensation; compensation.overrideState = true; Set(ex.limitMin, 0); /* how far one sees stays the water's own business: no override for that here */ Size(height); StartCoroutine(Draw());
         }
         FloatParameter compensation; static void Set(FloatParameter q, float x) { q.overrideState = true; q.value = x; }
-        public void Size(int height) { if (cam == null) return; int h = Mathf.Max(90, height / 4); if (rt != null && rt.height == h) return; if (rt != null) rt.Release(); rt = new RenderTexture(h * 16 / 9, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { name = "Lure picture" }; rt.Create(); cam.targetTexture = rt; drawn = false; }
+        /// <summary>360 lines, or fewer when a quarter of the picture has fewer.</summary>
+        public void Size(int height) { if (cam == null) return; int h = Mathf.Clamp(height / 4, 90, 360); if (rt != null && rt.height == h) return; if (rt != null) rt.Release(); rt = new RenderTexture(h * 16 / 9, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { name = "Lure picture" }; rt.Create(); cam.targetTexture = rt; drawn = false; }
 
         /// <summary>Called once a frame after the player has moved.</summary>
         public void Tick(float dt)
@@ -45,9 +46,8 @@ namespace Leviathan.Client
             Vector3 lure = s.Lure; float near = 7; Vector3 fish = default; bool any = false; foreach (var t in net.Fish.Values) { if (s.State == AnglerState.Fighting && t.B.Id != s.Fish) continue; float d = Vector3.Distance(t.B.Pos, lure); if (d < near) { near = d; fish = t.B.Pos; any = true; } }
             if (any && near > .3f) { Vector3 to = fish - lure; float side = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg + 90, a = Mathf.DeltaAngle(view.Yaw, side), b = Mathf.DeltaAngle(view.Yaw, side + 180), go = Mathf.Abs(a) < Mathf.Abs(b) ? a : b; view.Yaw += go * (1 - Mathf.Exp(-dt * 1.4f)); }
             view.Distance = Mathf.Lerp(view.Distance, s.State == AnglerState.Fighting ? 2.4f : any ? Mathf.Clamp(1.1f + near * .45f, 1.1f, 3.4f) : 1.4f, 1 - Mathf.Exp(-dt * 2)); view.Pitch = s.OnBottom ? 14 : 8;
-            var sector = net.World.Sector; var bed = app.Bed(sector); view.Tick(dt, lure, bed != null ? bed.HeightAt : null, app.Rig.Height(lure.x, lure.z), sector == SectorId.JerseyReef ? p => Wrecks.Distance(sector, bed, p) < .2f : null); cam.transform.SetPositionAndRotation(view.Eye, view.Look); Views.Extra = Views.Of(cam); Views.HasExtra = true;
+            var sector = net.World.Sector; var bed = app.Bed(sector); view.Tick(dt, lure, bed != null ? bed.HeightAt : null, app.Rig.Height(lure.x, lure.z), sector == SectorId.JerseyReef ? p => Wrecks.Distance(sector, bed, p) < .2f : null); cam.transform.SetPositionAndRotation(view.Eye, view.Look); Views.SetInset(cam);
         }
-        void LateUpdate() { if (!shown) Views.HasExtra = false; }
 
         IEnumerator Draw()
         {
@@ -56,6 +56,6 @@ namespace Leviathan.Client
                 yield return end; if (!shown || tick++ % every != 0 || app.Rig == null) continue; compensation.value = app.Rig.DiveExposure; app.Rig.BeginExtraDive(view.Eye, view.Look * Vector3.forward); cam.Render(); app.Rig.EndExtraDive(); drawn = true;
             }
         }
-        void OnDestroy() { if (rt != null) rt.Release(); Views.HasExtra = false; }
+        void OnDestroy() { if (rt != null) rt.Release(); }
     }
 }

@@ -73,6 +73,16 @@ namespace Leviathan.Tests
             finally { Views.Source = null; }
         }
 
+        [Test] public void TheLurePictureIsTheLastViewWithItsOwnNumber()
+        {
+            var h = new Headset(); Views.Source = h; var go = new GameObject("lure view test"); var rt = new RenderTexture(640, 360, 0);
+            try
+            {
+                var c = go.AddComponent<Camera>(); c.targetTexture = rt; c.fieldOfView = 58; Views.SetInset(c); var all = new RenderView[4]; int n = Views.CopyAll(all); Assert.That(n, Is.EqualTo(3)); Assert.That(all[2].Kind, Is.EqualTo(ViewKind.Inset)); Assert.That(all[2].ViewId, Is.EqualTo(Views.InsetId)); Assert.That(all[2].Width, Is.EqualTo(640)); Assert.That(all[2].Height, Is.EqualTo(360)); Assert.That(all.Take(n).Select(v => v.ViewId).Distinct().Count(), Is.EqualTo(3)); Assert.That(all[0].Kind, Is.EqualTo(ViewKind.LeftEye));
+            }
+            finally { Views.Source = null; UnityEngine.Object.DestroyImmediate(go); rt.Release(); UnityEngine.Object.DestroyImmediate(rt); }
+        }
+
         [Test] public void TheLineLooksTheSameOnAMonitor()
         {
             foreach (var (fov, h) in new[] { (58f, 1440), (62f, 1440), (62f, 2160) }) { var v = new RenderView { Width = h * 16 / 9, Height = h }; ViewFormulas.SetSymmetric(ref v, fov * Mathf.Deg2Rad); Assert.That(.3f * ViewFormulas.PixelSize(v, 1), Is.LessThan(.00026f)); }
