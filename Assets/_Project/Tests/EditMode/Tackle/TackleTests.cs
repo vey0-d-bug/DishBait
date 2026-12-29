@@ -232,6 +232,18 @@ namespace Leviathan.Tackle.Tests
             TestContext.Out.WriteLine($"line on the wall in {touching} ticks, in the steel in {through}, deepest {-deepest * 1000:F1} mm, {bad} unsolved"); m.Dispose(); Assert.Greater(touching, 200); Assert.Less(through, touching / 50.0); Assert.AreEqual(0, bad);
         }
 
+        /// <summary>A line that is reset or lost with a fish on leaves the fish behind, even while the fish's side still offers it. The next cast starts clean, and a new fish can bite.</summary>
+        [Test]
+        public void AResetLineLeavesItsFishBehind([Values] bool lost)
+        {
+            var sea = new TestSea { DepthM = 20, Flow = new float3(0.2f, 0, 0) }; sea.Input.BrakeDial = 0.3f; var m = new TackleModule(sea); var rod = sea.Drop(m); var fish = new PullingFish { Position = rod.Bait, Kg = 3, Bed = -20, Thrust = new float3(20, 0, 0) }; sea.Fish = fish; sea.Run(m, 3); Assert.IsTrue(rod.HasFish); uint cast = rod.CastId; int steps = fish.Steps;
+            if (lost) { sea.Input.DragSetting = 1; fish.Thrust = new float3(400, -200, 0); sea.Run(m, 6); Assert.AreEqual(RigState.Lost, rod.State); sea.Input.DragSetting = 0.3f; steps = fish.Steps; sea.Run(m, 0.5); Assert.AreEqual(steps, fish.Steps); }
+            sea.Input.FreeSpool = 1; rod.ResetLine(); Assert.IsTrue(m.TryGetLure(1, out var closed)); Assert.AreEqual(0, closed.CastOpen); double peak = 0; int bad = 0;
+            sea.Run(m, 15, _ => { if (rod.Raw->Residual > 1e-6) bad++; for (int i = CoreData.Hook; i < rod.LineNodes; i++) peak = math.max(peak, rod.SegmentPull(i)); });
+            Assert.AreEqual(cast + 1, rod.CastId); Assert.IsFalse(rod.HasFish); Assert.AreEqual(steps, fish.Steps, "the old fish is left alone"); if (!lost) Assert.IsFalse(rod.RodBroken); Assert.AreEqual(0, bad); Assert.Less(peak, 60);
+            sea.Fish = null; sea.Run(m, 0.1); sea.Fish = new PullingFish { Position = rod.Bait, Kg = 1, Bed = -20 }; sea.Run(m, 0.5); Assert.IsTrue(rod.HasFish, "a new fish can bite"); TestContext.Out.WriteLine($"hardest pull on the next cast {peak:F0} N"); m.Dispose();
+        }
+
         /// <summary>Drift fishing on a rocking boat drags the sinker, lifts it and drops it again. Every step needs an answer, on every kind of bottom, and in few rounds.</summary>
         [Test]
         public void ARockingBoatNeverLeavesAStepUnsolved([Values(SubstrateId.Sand, SubstrateId.Gravel, SubstrateId.ArtificialReef)] SubstrateId bottom, [Values] bool light)

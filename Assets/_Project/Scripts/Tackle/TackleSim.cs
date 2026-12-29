@@ -140,10 +140,11 @@ namespace Leviathan.Tackle
         double PathNow() { double p = 0; double3 a = c->ReelPoint; for (int g = 0; g < c->GuideCount; g++) { p += math.distance(a, c->R[c->Guide[g]]); a = c->R[c->Guide[g]]; } return p; }
         void ClearContacts() { var up = new double3(0, 1, 0); for (int i = 0; i < CoreData.MaxNodes; i++) { c->BedN[i] = c->SolidN[i] = c->MidN[i] = up; c->BedD[i] = c->SolidD[i] = c->MidD[i] = Far; c->MidGrip[i] = 0; bedY[i] = Far; bedSlope[i] = 0; } bottom = BottomFeel.Of(SubstrateId.Sand); solid = BottomFeel.Of(SubstrateId.ArtificialReef); substrate = SubstrateId.None; }
 
+        bool parted; // the line was reset or lost, and whoever runs the fish hasn't taken it off yet
         /// <summary>The line reset button: the rig is back under the tip at once, with whatever was lost tied on again.</summary>
-        public void ResetLine() { bool was = State != RigState.AtRod; State = RigState.AtRod; ReTie(); if (was) Raise(TackleEvent.Reset); }
+        public void ResetLine() { parted = true; lure.CastOpen = 0; bool was = State != RigState.AtRod; State = RigState.AtRod; ReTie(); if (was) Raise(TackleEvent.Reset); }
         /// <summary>The world was swapped. Nothing of the old one may remain, not even the cast count.</summary>
-        public void ForgetWorld() { posed = false; State = RigState.AtRod; CastId = 0; fishNow = default; pull = default; ReTie(); lure = new LureTelemetryState { AnglerId = AnglerId, RigId = Setup.RigId }; }
+        public void ForgetWorld() { posed = false; parted = true; State = RigState.AtRod; CastId = 0; fishNow = default; pull = default; ReTie(); lure = new LureTelemetryState { AnglerId = AnglerId, RigId = Setup.RigId }; }
         /// <summary>The fish is in the boat. Ends the cast.</summary>
         public void Landed() => ResetLine();
         public bool CastOpen => State == RigState.Out;
@@ -207,6 +208,8 @@ namespace Leviathan.Tackle
             double h = dt; Pose(input, h); c->H = h; c->Axis = axis; c->R[0] = butt + axis * Setup.Rod.Handle; c->ReelPoint = butt + axis * Setup.Rod.ReelAt; int hook = CoreData.Hook, nr = c->RodCount;
 
             // The fish moves first, on the pull it felt in the last step. Its mouth is then the end of the line.
+            // A fish that was on when the line was reset or lost stays behind. The next cast would otherwise pin its hook to a mouth many metres away.
+            if (fish == null) parted = false; else if (State != RigState.Out) parted = true; if (parted) fish = null;
             bool mouth = false; if (fish != null && State == RigState.Out) { pull.Time = time; pull.AnglerId = AnglerId; fishNow = fish.StepMicro(pull, dt); mouth = fishNow.Contact == HookContact.Mouthed || fishNow.Contact == HookContact.Hooked; } else fishNow = default;
             if (mouth) { held[hook] = 0; c->PinK[hook] = PinStiff; c->PinAt[hook] = fishNow.MouthPosition; } else if (held[hook] <= 0) c->PinK[hook] = 0;
 

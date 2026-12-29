@@ -60,7 +60,7 @@ Today the host runs every fight. The move, in order:
 5. The end:
    - Spat out or broken off: the PC packs the fish and hands it back to the host with its tiredness and memory.
    - Landed: the PC reports it, the host checks and confirms, then `Landed()`.
-   - Reset, or the line is lost: `CastOpen` becomes 0. The fish side reads that as "off" and hands the fish back.
+   - Reset, or the line is lost: `CastOpen` becomes 0. The fish side reads that, or a new `CastId`, as "off" and hands the fish back. Until it does, `TackleSim` ignores the old fish, so the next cast can't be pinned to its mouth.
    - The angler disconnects: the host puts the fish back from the last position it was sent.
    - The world is swapped: `Session.WorldNumber` changes. The module clears everything, cast count included, and packets that carry the old number are dropped.
 6. The host trusts the angler's PC about its own fight. That suits friends. Open matchmaking would need checks.
@@ -69,7 +69,7 @@ Other players' rods are still drawn by the existing `TackleView`. `AnglerPose` i
 
 ## What was checked
 
-25 checks (37 cases), run on .NET outside Unity with the real `Unity.Mathematics` source. All pass.
+26 checks (39 cases), run on .NET outside Unity with the real `Unity.Mathematics` source. All pass.
 
 | Check | Result |
 |---|---|
