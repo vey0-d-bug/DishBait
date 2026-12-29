@@ -67,6 +67,25 @@ namespace Leviathan.Feel
         static float3 In(float3 at, quaternion q, float3 p) => SpaceFormulas.Turn(Back(q), new float3(p.x - at.x, p.y - at.y, p.z - at.z));
     }
 
+    /// <summary>The pictures of this frame, for the renderer. It adds the one thing a camera doesn't know: that the world was swapped or the view jumped, so older pictures are no use.</summary>
+    public sealed class ViewList : IViewSource
+    {
+        readonly List<RenderView> now = new(); readonly Dictionary<uint, float3> before = new(); uint world; bool started;
+        public void Set(ReadOnlySpan<RenderView> views, uint worldNumber)
+        {
+            bool swapped = !started || world != worldNumber; started = true; world = worldNumber; now.Clear(); foreach (var a in views) { var v = a; bool jump = !before.TryGetValue(v.ViewId, out var p); if (!jump) { float x = v.Position.x - p.x, y = v.Position.y - p.y, z = v.Position.z - p.z; jump = x * x + y * y + z * z > 25; } if (swapped || jump) v.Cut = 1; before[v.ViewId] = v.Position; now.Add(v); }
+        }
+        public int CopyViews(Span<RenderView> into) { int n = Math.Min(now.Count, into.Length); for (int i = 0; i < n; i++) into[i] = now[i]; return n; }
+    }
+
+    /// <summary>What the player has set on the sonar. GhostReject stays 0 and isn't offered until there are false echoes to reject.</summary>
+    public static class SonarKnobs
+    {
+        static readonly float[] Ranges = { 0, 10, 15, 20, 30, 40, 60, 100 }; public static SonarSettings Start => new() { Gain = .5f, ColorGain = .5f, TimeVaryingGain = .5f, NoiseRejection = .3f, RangeM = 0, FrequencyKHz = 200, Stabilised = 1, AutoTune = 1 };
+        /// <summary>One step deeper or shallower. The first step is automatic.</summary>
+        public static SonarSettings Range(SonarSettings s, int by) { int at = 0; for (int i = 0; i < Ranges.Length; i++) if (Math.Abs(Ranges[i] - s.RangeM) < Math.Abs(Ranges[at] - s.RangeM)) at = i; s.RangeM = Ranges[Math.Clamp(at + by, 0, Ranges.Length - 1)]; return s; }
+    }
+
     /// <summary>One adaptive trigger, in the controller's own ten zones. The four modes are the ones Microsoft's GameInput helper lists.</summary>
     public struct TriggerEffect : IEquatable<TriggerEffect>
     {

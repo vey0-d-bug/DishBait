@@ -121,7 +121,7 @@ namespace Leviathan.Tests
         [Test] public void EveryWordComesFromARecord()
         {
             var t = new TestTrip(); t.Drift(); var c = t.Module.Replay; var s = CastStory.Tell(c, true); Assert.That(s.Fish.Select(f => f.FishId), Is.EqualTo(new uint[] { 8, 42, 17, 31 })); Assert.That(s.Fish[0].Headline, Is.EqualTo("Hooked")); Assert.That(s.Fish[1].Headline, Is.EqualTo("Held the bait for 1.4 s, then spat it out. You could feel it at once")); Assert.That(s.Fish[2].Headline, Is.EqualTo("Turned away: it saw the line")); Assert.That(s.Fish[2].Try, Does.Contain("leader")); Assert.That(s.Fish[3].Headline, Is.EqualTo("Didn't notice the bait. Hearing came closest, 93% of what this fish needs"));
-            Assert.That(s.Summary, Does.Contain("3 fish noticed your bait, 2 took it, 1 came close")); Assert.That(s.Fish.Sum(f => f.Steps.Count), Is.EqualTo(c.Traces.Count)); Assert.That(s.Fish[2].Steps[0].Text, Does.Contain("The water left"));
+            Assert.That(s.Summary, Does.Contain("3 fish noticed your bait, 2 took it, 1 came close")); Assert.That(s.Fish.Sum(f => f.Steps.Count), Is.EqualTo(c.Traces.Count)); Assert.That(s.Fish[2].Steps[0].Text, Does.Contain("Contrast left"));
         }
         [Test] public void WithoutRecordsItSaysSoAndInventsNothing()
         {
@@ -154,5 +154,10 @@ namespace Leviathan.Tests
             var seats = new AnglerSeat[4]; Assert.That(r.CopySeats(seats), Is.EqualTo(1)); SpaceFormulas.Body(seats[0], boat, out var at, out var facing); Assert.That(at.x, Is.EqualTo(11).Within(1e-4)); Assert.That(at.z, Is.EqualTo(6).Within(1e-4)); Assert.That(r.TryGetPose(4, out var pose)); var butt = SpaceFormulas.Out(at, facing, pose.RodButt); Assert.That(butt.x, Is.EqualTo(11.4f).Within(1e-4)); Assert.That(butt.z, Is.EqualTo(6.2f).Within(1e-4)); Assert.That(r.TryGetPose(9, out _), Is.False);
             var seen = new AnglerPresence[4]; r.CopyPresence(seen); Assert.That(seen[0].Velocity.x, Is.EqualTo(1).Within(.01)); Assert.That(seen[0].ShadowPoint.x, Is.EqualTo(11.2 + 2.4 * .75).Within(.01)); Assert.That(seen[0].OnBoat, Is.EqualTo(1)); body.Head.x += 500; r.Set(new[] { body }, new[] { boat }, sun, 1.2, 2); r.CopyPresence(seen); Assert.That(seen[0].Velocity.x, Is.Zero);
         }
+        [Test] public void ANewWorldOrAJumpCutsThePictureHistory()
+        {
+            var v = new ViewList(); RenderView At(float x) => new() { ViewId = 1, Position = new float3(x, 2, 0), Width = 100, Height = 100 }; byte Cut(float x, uint world) { v.Set(new[] { At(x) }, world); var o = new RenderView[2]; Assert.That(v.CopyViews(o), Is.EqualTo(1)); return o[0].Cut; } Assert.That(Cut(0, 1), Is.EqualTo(1)); Assert.That(Cut(.1f, 1), Is.Zero); Assert.That(Cut(50, 1), Is.EqualTo(1)); Assert.That(Cut(50, 1), Is.Zero); Assert.That(Cut(50, 2), Is.EqualTo(1));
+        }
+        [Test] public void SonarKnobsStartOnAutomaticAndStepThroughRanges() { var k = SonarKnobs.Start; Assert.That(k.RangeM, Is.Zero); k = SonarKnobs.Range(k, 1); Assert.That(k.RangeM, Is.EqualTo(10)); for (int i = 0; i < 20; i++) k = SonarKnobs.Range(k, 1); Assert.That(k.RangeM, Is.EqualTo(100)); for (int i = 0; i < 20; i++) k = SonarKnobs.Range(k, -1); Assert.That(k.RangeM, Is.Zero); }
     }
 }

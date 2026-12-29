@@ -55,7 +55,7 @@ namespace Leviathan.Feel
             float xx = 0, xz = 0, zz = 0; void Spread(float3 p) { float x = p.x - mx, z = p.z - mz; xx += x * x; xz += x * z; zz += z * z; } foreach (var p in c.Path) Spread(p.Position); foreach (var r in c.Traces) Spread(r.Trace.FishPosition); float turn = .5f * (float)Math.Atan2(2 * xz, xx - zz), dx = (float)Math.Cos(turn), dz = (float)Math.Sin(turn);
             float2 Flat(float3 p) => new((p.x - mx) * dx + (p.z - mz) * dz, p.y); var whole = new Frame(); foreach (var p in c.Path) whole.Fit(Flat(p.Position)); foreach (var r in c.Traces) whole.Fit(Flat(r.Trace.FishPosition)); if (c.BottomDepth > 0) whole.Fit(new float2(whole.Lo.x, -c.BottomDepth));
             var near = new Frame(); bool fish = story.Fish.Count > 0; if (fish) foreach (var r in c.Traces) if (r.Trace.FishId == story.Fish[selected].FishId) { near.Fit(Flat(r.Trace.FishPosition)); near.Fit(Flat(c.LureAt(r.Trace.Time))); } if (fish) near.Place(at, size, 40, 3); else { near = whole; near.Place(at, size, 40, 3); }
-            Ground(s, near, c.BottomDepth); if (near.At(new float2(0, 0)).y is var top && top > at.y + 22 && top < at.y + size.y) s.Text("Surface", new float2(at.x + 10, top - 20), 100, 14, Dim); if (c.BottomDepth > 0 && near.At(new float2(0, -c.BottomDepth)).y is var low && low < at.y + size.y - 20) s.Text($"Bottom, {CastStory.Metres(c.BottomDepth, feet)}", new float2(at.x + 10, low + 6), 220, 14, Ink);
+            if (c.BottomDepth > 0) near.KeepBottomLow(c.BottomDepth, 44); Ground(s, near, c.BottomDepth); if (near.At(new float2(0, 0)).y is var top && top > at.y + 22 && top < at.y + size.y) s.Text("Surface", new float2(at.x + 10, top - 20), 100, 14, Dim); if (c.BottomDepth > 0 && near.At(new float2(0, -c.BottomDepth)).y is var low && low < at.y + size.y - 20) s.Text($"Bottom, {CastStory.Metres(c.BottomDepth, feet)}", new float2(at.x + 10, low + 6), 220, 14, Ink);
             float unit = Nice(size.x * .25f / near.Scale, feet), wide = unit * near.Scale; Seg(s, new float2(at.x + size.x - 14 - wide, at.y + size.y - 10), new float2(at.x + size.x - 14, at.y + size.y - 10), 2, Ink); s.Text(CastStory.Metres(unit, feet), new float2(at.x + size.x - 134, at.y + size.y - 30), 120, 14, Ink, false, 2);
             Way(s, c, near, Flat, 2);
 
@@ -70,7 +70,7 @@ namespace Leviathan.Feel
                 if (shows) s.Text((k + 1).ToString(), new float2(end.x - 30, Math.Max(at.y, end.y - 30)), 60, on ? 18 : 14, on ? Ink : Dim, on, 1);
             }
             Bait(s, near, Flat(c.LureAt(time)), 5); float2 bait = near.At(Flat(c.LureAt(time))); if (near.Holds(bait) && bait.y < at.y + size.y - 24) s.Text("Bait", new float2(bait.x - 60, bait.y + 8), 120, 14, Amber, true, 1);
-            if (!fish) return; float2 small = new(150, 110), corner = new(at.x + size.x - 158, at.y + 8); Box(s, corner, small, 0x081A23FF); var all = whole; all.Place(corner, small, 10, 3); Ground(s, all, c.BottomDepth); Way(s, c, all, Flat, 1.2f); Bait(s, all, Flat(c.LureAt(time)), 3); s.Text("Whole cast", new float2(corner.x + 6, corner.y + 90), 100, 13, Dim);
+            if (!fish) return; float2 small = new(150, 110), corner = new(at.x + size.x - 158, at.y + 8); Box(s, corner, small, 0x081A23FF); var all = whole; all.Place(corner, small, 10, 3); Ground(s, all, c.BottomDepth); Way(s, c, all, Flat, 1.2f); Bait(s, all, Flat(c.LureAt(time)), 3); s.Text("Whole cast", new float2(corner.x, corner.y + 112), 150, 13, Dim, false, 2);
         }
 
         /// <summary>A piece of the water and the place on the sheet that shows it.</summary>
@@ -79,6 +79,8 @@ namespace Leviathan.Feel
             bool some; public float2 Lo, Hi, Corner, Size; float2 mid; public float Scale;
             public void Fit(float2 p) { Lo = some ? new float2(Math.Min(Lo.x, p.x), Math.Min(Lo.y, p.y)) : p; Hi = some ? new float2(Math.Max(Hi.x, p.x), Math.Max(Hi.y, p.y)) : p; some = true; }
             public void Place(float2 corner, float2 size, float room, float least) { Corner = corner; Size = size; Scale = Math.Min((size.x - 2 * room) / Math.Max(least, Hi.x - Lo.x), (size.y - 2 * room) / Math.Max(least * .6f, Hi.y - Lo.y)); mid = new float2((Lo.x + Hi.x) / 2, (Lo.y + Hi.y) / 2); }
+            /// <summary>Below the bottom there is nothing to see, so it gets a strip and the water gets the rest.</summary>
+            public void KeepBottomLow(float depth, float strip) { float over = Corner.y + Size.y - strip - At(new float2(0, -depth)).y; if (over > 0) mid.y += over / Scale; }
             public readonly float2 At(float2 p) => new(Corner.x + Size.x / 2 + (p.x - mid.x) * Scale, Corner.y + Size.y / 2 - (p.y - mid.y) * Scale);
             public readonly bool Holds(float2 p) => p.x >= Corner.x && p.y >= Corner.y && p.x <= Corner.x + Size.x && p.y <= Corner.y + Size.y;
             /// <summary>Only the part of a line that lies inside.</summary>

@@ -27,7 +27,7 @@ namespace Leviathan.Feel
         public FeelModule Module { get; private set; } public PadDevice DualSense { get; } = new();
         /// <summary>The pad the player holds, or null with mouse and keyboard. Set by the one place that reads devices.</summary>
         public Gamepad Pad;
-        AudioSource source; float[] hands; long steps = -1; float moved = -9, volume; Gamepad shaken; volatile bool sounding; int outRate = 48000; double phase; readonly float[] pair = new float[2]; float l0, r0, l1, r1;
+        AudioSource source; float[] hands; long steps = -1; float moved = -9, volume, strength; Gamepad shaken; volatile bool sounding; int outRate = 48000; double phase; readonly float[] pair = new float[2]; float l0, r0, l1, r1;
 
         public static FeelDevices Create(FeelModule m)
         {
@@ -40,13 +40,13 @@ namespace Leviathan.Feel
 
         void Update()
         {
-            if (Module == null) return; volume = FeelSettings.Volume; if (Module.Steps != steps) { steps = Module.Steps; moved = Time.unscaledTime; } bool live = Time.unscaledTime - moved < .1f && Application.isFocused; float strength = live ? FeelSettings.Strength : 0;
+            if (Module == null) return; volume = FeelSettings.Volume; if (Module.Steps != steps) { steps = Module.Steps; moved = Time.unscaledTime; } bool live = Time.unscaledTime - moved < .1f && Application.isFocused; strength = live ? FeelSettings.Strength : 0;
             DualSense.Setup(true, FeelSettings.BluetoothExperiment); DualSense.Look(); bool sony = HoldsDualSense && DualSense.Connected; Module.ToHands = sony && DualSense.Fine && strength > 0 ? Play : null; var none = TriggerEffect.None; bool triggers = sony && live && FeelSettings.Triggers;
             if (DualSense.Connected) DualSense.Set(triggers ? Module.Triggers.Right : none, triggers ? Module.Triggers.Left : none, sony ? Module.Motors.Low * strength : 0, sony ? Module.Motors.High * strength : 0);
             // Unity's own rumble switches a DualSense's fine haptics off, and by Bluetooth it does nothing, so a DualSense never gets it.
             var other = Pad != null && !HoldsDualSense ? Pad : null; if (shaken != null && shaken != other) { shaken.ResetHaptics(); shaken = null; } if (other != null) { other.SetMotorSpeeds(Module.Motors.Low * strength, Module.Motors.High * strength); shaken = other; }
         }
-        void Play(float[] block) { float k = FeelSettings.Strength * 1.25f; for (int i = 0; i < block.Length; i++) hands[i] = HapticSynth.Limit(block[i] * k); DualSense.Play(hands); }
+        void Play(float[] block) { float k = strength * 1.25f; /* may run on the simulation's thread, so no preferences here */ for (int i = 0; i < block.Length; i++) hands[i] = HapticSynth.Limit(block[i] * k); DualSense.Play(hands); }
 
         void OnApplicationFocus(bool on) { if (!on) Quiet(); }
         void OnDisable() { Quiet(); sounding = false; } void OnEnable() => sounding = Module != null;
