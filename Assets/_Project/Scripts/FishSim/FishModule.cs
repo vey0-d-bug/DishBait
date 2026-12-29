@@ -76,7 +76,11 @@ namespace Leviathan.FishSim
             body = null; return false;
         }
         /// <summary>For the network: a fish has just taken this angler's bait and may have to move to that angler's PC.</summary>
-        public bool TryTakeMouthing(out uint fishId, out uint anglerId) { bool any = mouthed.Count > 0; var m = any ? mouthed.Dequeue() : default; fishId = m.Fish; anglerId = m.Angler; return any; }
+        public bool TryTakeMouthing(out uint fishId, out uint anglerId) 
+        {
+            while (mouthed.Count > 0) { var m = mouthed.Dequeue(); if (!byId.TryGetValue(m.Fish, out var a) || !a.HasBones || a.F.AnglerId != m.Angler) continue; fishId = m.Fish; anglerId = m.Angler; return true; } // not one that is off again already
+            fishId = anglerId = 0; return false;
+        }
 
         // ---- the loops ---------------------------------------------------------------------------------------------------
 
@@ -162,7 +166,7 @@ namespace Leviathan.FishSim
 
         void Move(double time, float dt)
         {
-            ReadWorld();
+            ReadWorld(); foreach (var a in fish) if (a.HasBones && Mine(a) && (!world.Tackle.TryGetLure(a.F.AnglerId, out var line) || line.CastOpen == 0 || line.CastId != a.F.CastId)) LetGo(a, time);
             foreach (var a in fish)
             {
                 if (!Mine(a) || a.HasBones) continue; ref var f = ref a.F;
@@ -171,12 +175,25 @@ namespace Leviathan.FishSim
                 if (!a.Want.Snap) continue; float3 after = f.Pos + f.Forward * (0.47f * f.Length); float reach = a.Kind.GrabRadius * f.Length;
                 for (int i = 0; i < lureCount; i++)
                 {   // Did the open mouth really meet the bait? Both moved during this tick.
-                    if (!rigKnown[i]) continue; float3 p = before - (lures[i].Position - lures[i].Velocity * dt), q = after - lures[i].Position, d = q - p; float t = math.saturate(-math.dot(p, d) / math.max(1e-9f, math.lengthsq(d))); if (math.length(p + d * t) > reach || Taken(lures[i].AnglerId)) continue;
+                    if (!rigKnown[i] || lures[i].CastOpen == 0) continue; float3 p = before - (lures[i].Position - lures[i].Velocity * dt), q = after - lures[i].Position, d = q - p; float t = math.saturate(-math.dot(p, d) / math.max(1e-9f, math.lengthsq(d))); if (math.length(p + d * t) > reach || Taken(lures[i].AnglerId)) continue;
                     f.AnglerId = lures[i].AnglerId; f.CastId = lures[i].CastId; Mouth.Begin(a.Kind, ref f, rigs[i], lures[i].FlashIntensity, lures[i].WobbleHz, time);
                     Tell(a, new Verdict { Reason = TraceReason.Took, Sense = f.BaitSense, Signal = f.Belief, Threshold = Mind.Take, Token = f.BaitToken }, time); f.Activity = FishActivity.Strike;
                     SpineShape.Build(a.Kind, f.Length, f.Kg, out a.Shape); a.Bones = SpineState.At(after, f.Forward, f.Up, f.Vel); a.HasBones = true; a.Micro = 0; a.Last = new SpineOutput { Mouth = after, MouthVelocity = f.Vel, Centre = f.Pos, Velocity = f.Vel, Forward = f.Forward, Up = f.Up, Wet = 1 }; mouthed.Enqueue((f.Id, f.AnglerId)); break;
                 }
             }
+        }
+        /// <summary>Its line was reset, broke off or ended, so nothing holds it any more. The tackle can't tell the fish, because it stops moving it in that same moment.</summary>
+        void LetGo(Agent a, double time)
+        {
+            ref var f = ref a.F; bool hooked = f.Contact == HookContact.Hooked; f.Contact = hooked ? HookContact.Thrown : HookContact.Spat; float fright = hooked ? 0.6f : 0.1f; f.Remember(fright, time); f.Fear = math.max(f.Fear, fright); f.FleeWhy = TraceReason.Hooked;
+            Loose(a);
+        }
+        /// <summary>Off the hook. It goes back to being a free fish where it is, frightened by as much as it went through.</summary>
+        static void Loose(Agent a)
+        {
+            ref var f = ref a.F; var s = a.Kind;
+            a.HasBones = false; bool ran = f.Contact == HookContact.Thrown || f.Depth > 0; f.FleeDir = math.normalizesafe(new float3(f.Forward.x, 0, f.Forward.z), new float3(0, 0, 1)); f.FleeTimer = ran ? 5f : 0f; f.Activity = ran ? FishActivity.Flee : FishActivity.Rest; f.BaitToken = 0; f.Belief = 0; f.WatchTimer = ran ? 0 : 6f; f.GoalTimer = 5; f.Forward = math.normalizesafe(f.Forward, new float3(0, 0, 1));
+            a.Want = new Intent { Activity = f.Activity, Toward = f.FleeDir, Speed = ran ? s.Burst * 0.6f : 0, HugBottom = true };
         }
         bool Taken(uint angler) { foreach (var a in fish) if (a.HasBones && a.F.AnglerId == angler && OnHook(a.F.Contact)) return true; return false; }
 
@@ -198,9 +215,8 @@ namespace Leviathan.FishSim
             f.Pos = a.Last.Centre; f.Vel = a.Last.Velocity; f.Forward = a.Last.Forward; f.Up = a.Last.Up; f.TailHz = (float)a.Bones.Beat; f.TailPhase = (float)(a.Bones.Phase % (2 * Math.PI)); f.Jaw = f.Contact == HookContact.Hooked ? 0.35f : 0.1f; f.Clock = pull.Time;
             var r = new FishToTackle { Time = pull.Time, FishId = f.Id, AnglerId = f.AnglerId, ThrustN = a.Last.WaterForce, HeadshakeImpulse = math.abs(a.Last.HeadSideSpeed - side) * (float)(a.Shape.Mass * 0.2), HookHoldIntegrity = f.Contact == HookContact.Hooked ? Mouth.Hold(f) : 0f, MouthPosition = a.Last.Mouth, MouthVelocity = a.Last.MouthVelocity, MassKg = f.Kg, Contact = f.Contact, Airborne = (byte)(a.Last.Wet < 0.05f ? 1 : 0) };
             if (!on)
-            {   // Off. It goes back to being a free fish where it is, frightened by as much as it went through.
-                a.HasBones = false; bool ran = f.Contact == HookContact.Thrown || f.Depth > 0; f.FleeDir = math.normalizesafe(new float3(f.Forward.x, 0, f.Forward.z), new float3(0, 0, 1)); f.FleeTimer = ran ? 5f : 0f; f.Activity = ran ? FishActivity.Flee : FishActivity.Rest; f.BaitToken = 0; f.Belief = 0; f.WatchTimer = ran ? 0 : 6f; f.GoalTimer = 5; f.Forward = math.normalizesafe(f.Forward, new float3(0, 0, 1));
-                a.Want = new Intent { Activity = f.Activity, Toward = f.FleeDir, Speed = ran ? s.Burst * 0.6f : 0, HugBottom = true };
+            {
+                Loose(a);
             }
             return r;
         }

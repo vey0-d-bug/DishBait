@@ -26,7 +26,7 @@ Each change of mind posts one `FishDiagnosticTrace` with the signal, the thresho
 3. Online: poll `TryTakeMouthing` on the host. When it reports a fish, `Pack` it for that player, send the bytes (1,040 today, reliable), and `Unpack` them there. Send it back the same way when the fight ends. Until the packet arrives nobody steps that fish, so send it at once.
 4. A changed `Session.WorldNumber` clears everything. Populate again after it.
 5. Drawing: `CopyAgents`, `TryGetDetail` (gaze, jaw, buried share) for the eyes, and `CopyJoints` to bend a hooked fish. Sonar: `WriteProxies`.
-6. A landed fish: `Release` or `Remove`.
+6. When a cast ends (`CastOpen` 0) or the next one begins (another `CastId`), the fish on that line comes off by itself on the next Meso step and swims away. That covers a reset and a broken line. It also holds for a landed fish, so take that one out of the water in the same tick as the tackle's `Landed()`: `Pack` it if it may be let go later, then `Remove` it. To let it go, `Unpack` and then `Release`, which keeps its memory of the bait. The PC that runs a fish must therefore see that angler's `LureTelemetryState`.
 
 ### Old code this replaces, for the flounder
 

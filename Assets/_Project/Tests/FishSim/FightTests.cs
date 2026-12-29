@@ -36,6 +36,19 @@ namespace Leviathan.Tests.FishSim
             HookContact After(float strike, float slack) { var (w, id, line, t) = Bitten(Bait.Squid()); line.StrikeAt = t + 0.6; line.StrikeN = strike; w.Run(1.2); Assert.AreEqual(HookContact.Hooked, line.Seen.Last(), "not hooked"); line.SlackLine = slack > 0; w.Run(slack > 0 ? slack : 6); TestContext.WriteLine($"strike {strike} N, slack for {slack} s: {line.Seen.Last()}, hold {line.Last.HookHoldIntegrity:F2}"); return line.Seen.Last(); }
             Assert.AreEqual(HookContact.Hooked, After(16, 0)); Assert.AreEqual(HookContact.Thrown, After(16, 8));
         }
+        // skips: the reel is in free spool, so the next cast starts at once and nobody ever sees the old one closed.
+        [TestCase(false, true)] [TestCase(true, true)] [TestCase(false, false)] [TestCase(true, false)]
+        public void AResetLineFreesTheFishAndTheNextCastStartsClean(bool skips, bool hooked)
+        {
+            var (w, id, line, t) = Bitten(Bait.Squid()); line.StrikeAt = hooked ? t + 0.6 : 1e9; w.Run(hooked ? 2 : 0.3); Assert.AreEqual(hooked ? HookContact.Hooked : HookContact.Mouthed, line.Seen.Last()); Assert.IsTrue(w.Fish.TryGetHookedFish(1, out _)); var b = w.Baits[0]; var at = w.Look(id).Position;
+            if (!skips) { b.CastOpen = false; b.InWater = false; w.Run(0.5); Assert.IsFalse(w.Fish.TryGetHookedFish(1, out _), "still on a line that is gone"); }
+            double cast = w.Now; b.Cast++; b.CastOpen = b.InWater = true; line.StrikeAt = 1e9; b.Path = x => new float3(at.x + 12, -20, 3); w.Run(1 / 30.0); // the new rig lands 12 m away
+            Assert.IsFalse(w.Fish.TryGetHookedFish(1, out _), "came along on the next cast"); Assert.IsFalse(w.Fish.TryTakeMouthing(out _, out _), "a fish that is off again must not be sent to another PC"); var c = Core(w, id); if (hooked) Assert.AreEqual(FishActivity.Flee, c.Activity); Assert.Greater(c.FearOf(0.12f, c.M0.Bright, 0, 1.5f, 1, w.Now), hooked ? 0.4f : 0.05f, "it remembers");
+            w.Run(3); float moved = math.distance(at, w.Look(id).Position); TestContext.WriteLine($"{(hooked ? "hooked" : "mouthed")}, {(skips ? "cast again at once" : "reset first")}: swam {moved:F1} m in 3 s"); if (hooked) Assert.Greater(moved, 0.5f, "it hangs frozen"); Assert.AreEqual(0, w.Fish.Resets);
+            // And that angler gets bites again, from another fish.
+            uint other = 0; float3 spot = new float3(60, -w.DepthM, 0); for (uint seed = 1; other == 0; seed++) { uint n = w.Fish.Add(F, 1.5f, spot, seed); var o = Core(w, n); if (o.Full < 0.25f && o.Boldness > 0.5f) other = n; else w.Fish.Remove(n); }
+            double from = w.Now; b.Path = x => new float3(56 + 0.3f * (float)(x - from), -w.DepthM + 0.12f, 0.3f); w.Run(40, () => w.Fish.TryGetHookedFish(1, out _)); Assert.IsTrue(w.Fish.TryGetHookedFish(1, out _), "no more bites for this angler"); var took = w.Said.All.Last(x => x.Reason == TraceReason.Took); Assert.AreEqual(other, took.FishId); Assert.AreEqual(b.Cast, took.CastId);
+        }
         [Test] public void AFightTiresItAndItCanBeLanded()
         {
             foreach (float kg in new[] { 0.7f, 2.5f })

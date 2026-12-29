@@ -15,7 +15,7 @@ namespace Leviathan.Tests.FishSim
     /// <summary>A bait that a test moves by hand.</summary>
     sealed class Bait
     {
-        public uint Angler = 1, Cast = 1; public Func<double, float3> Path; public RigDescriptor Rig; public float Wobble, Flash, LineSeen; public bool InWater = true, Smells; public double SmellFrom;
+        public uint Angler = 1, Cast = 1; public Func<double, float3> Path; public RigDescriptor Rig; public float Wobble, Flash, LineSeen; public bool InWater = true, CastOpen = true, Smells; public double SmellFrom;
         public float3 At(double t) => Path(t); public float3 Speed(double t) => (Path(t + 0.01) - Path(t - 0.01)) / 0.02f;
         public static RigDescriptor Squid(uint id = 1, float length = 0.12f) => new RigDescriptor { RigId = id, LengthM = length, SilhouetteAreaM2 = length * 0.028f, MassKg = 0.02f, SinkerMassKg = 0.17f, LeaderDiameterMm = 0.5f, Reflectance = new float3(0.7f, 0.7f, 0.65f), Scent = CompoundProfile.Squid, Feel = MouthFeel.NaturalBait };
         public static RigDescriptor Hard(uint id = 1) => new RigDescriptor { RigId = id, LengthM = 0.12f, SilhouetteAreaM2 = 0.0034f, MassKg = 0.03f, SinkerMassKg = 0f, LeaderDiameterMm = 0.5f, Reflectance = new float3(0.7f, 0.7f, 0.7f), Scent = CompoundProfile.None, Feel = MouthFeel.HardLure };
@@ -85,7 +85,7 @@ namespace Leviathan.Tests.FishSim
         IEventStream<AcousticImpulseEvent> IFishContext.Sounds => SoundLog; IEventSink<OdorPuffEmit> IFishContext.Odors => OdorLog; IEventSink<FishDiagnosticTrace> IFishContext.Trace => Said;
         public int CopyAnglers(Span<AnglerPresence> into) { for (int i = 0; i < People.Count; i++) into[i] = People[i]; return People.Count; }
         public int CopyBoats(Span<BoatState> into) { for (int i = 0; i < Boats.Count; i++) into[i] = Boats[i]; return Boats.Count; }
-        LureTelemetryState State(Bait b) { bool held = Fish.TryGetHookedFish(b.Angler, out _) && Lines.TryGetValue(b.Angler, out _); return new LureTelemetryState { Time = Now, AnglerId = b.Angler, RigId = b.Rig.RigId, Position = held ? Lines[b.Angler].Last.MouthPosition : b.At(Now), Velocity = held ? Lines[b.Angler].Last.MouthVelocity : b.Speed(Now), Rotation = new quaternion { value = new float4(0, 0, 0, 1) }, WobbleHz = b.Wobble, FlashIntensity = b.Flash, LineVisibilityIndex = b.LineSeen, InWater = (byte)(b.InWater ? 1 : 0), CastId = b.Cast, CastOpen = 1 }; }
+        LureTelemetryState State(Bait b) { bool held = Fish.TryGetHookedFish(b.Angler, out _) && Lines.TryGetValue(b.Angler, out _); return new LureTelemetryState { Time = Now, AnglerId = b.Angler, RigId = b.Rig.RigId, Position = held ? Lines[b.Angler].Last.MouthPosition : b.At(Now), Velocity = held ? Lines[b.Angler].Last.MouthVelocity : b.Speed(Now), Rotation = new quaternion { value = new float4(0, 0, 0, 1) }, WobbleHz = b.Wobble, FlashIntensity = b.Flash, LineVisibilityIndex = b.LineSeen, InWater = (byte)(b.InWater ? 1 : 0), CastId = b.Cast, CastOpen = (byte)(b.CastOpen ? 1 : 0) }; }
         public bool TryGetLure(uint a, out LureTelemetryState s) { foreach (var b in Baits) if (b.Angler == a) { s = State(b); return true; } s = default; return false; }
         public bool TryGetRig(uint r, out RigDescriptor d) { foreach (var b in Baits) if (b.Rig.RigId == r) { d = b.Rig; return true; } d = default; return false; }
         public int CopyLures(Span<LureTelemetryState> into) { int n = math.min(into.Length, Baits.Count); for (int i = 0; i < n; i++) into[i] = State(Baits[i]); return n; }
