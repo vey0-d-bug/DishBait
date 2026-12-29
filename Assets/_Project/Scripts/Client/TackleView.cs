@@ -49,7 +49,7 @@ namespace Leviathan.Client
             if (l.Reel >= 3) { g.Spawn("BoatReel", r); crank = g.Spawn("BoatCrank", r).transform; crank.localPosition = new Vector3(.0435f, 0, 0); return r; }
             if (l.ReelDef.Baitcaster) { g.Spawn("BaitBody", r); crank = g.Spawn("BaitHandle", r).transform; crank.localPosition = new Vector3(.0505f, .001f, 0); return r; }
             var body = g.Spawn("SpinBody", r); rotor = g.Spawn("SpinRotor", r).transform; var spool = g.Spawn("SpinSpool", r); g.Spawn(l.LineDef.Material == LineMaterial.Braid ? "SpinLineBraid" : "SpinLineClear", r); crank = g.Spawn("SpinHandle", r).transform; crank.localPosition = new Vector3(.0165f, -.004f, -.018f);
-            if (l.Reel == 1) foreach (var mr in r.GetComponentsInChildren<MeshRenderer>()) { var ms = mr.sharedMaterials; for (int i = 0; i < ms.Length; i++) if (ms[i].name == "M_ReelBody") ms[i] = g.Mat("ReelCopper"); else if (ms[i].name == "M_NewReelBody") ms[i] = g.Mat("NewReelCopper"); else if (ms[i].name == "M_ReelAccent") ms[i] = g.Mat("ReelBlue"); mr.sharedMaterials = ms; } return r;
+            if (l.Reel == 1) foreach (var mr in r.GetComponentsInChildren<MeshRenderer>()) { var ms = mr.sharedMaterials; for (int i = 0; i < ms.Length; i++) if (ms[i] == null) continue; else if (ms[i].name == "M_ReelBody") ms[i] = g.Mat("ReelCopper"); else if (ms[i].name == "M_NewReelBody") ms[i] = g.Mat("NewReelCopper"); else if (ms[i].name == "M_ReelAccent") ms[i] = g.Mat("ReelBlue"); mr.sharedMaterials = ms; } return r;
         }
 
         /// <summary>Places the rod. dir runs from butt to tip, down is the side the guides sit on for a spinning rod.</summary>

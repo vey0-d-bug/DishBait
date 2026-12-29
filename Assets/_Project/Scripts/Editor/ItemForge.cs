@@ -14,7 +14,7 @@ namespace Leviathan.EditorTools
     /// </summary>
     public static class ItemForge
     {
-        const string Raw = "GeneratedRaw/items", Dir = "Assets/_Project/Generated/Items"; static readonly Dictionary<string, Material> mats = new();
+        const string Raw = "GeneratedRaw/items"; public const string Dir = "Assets/_Project/Generated/Items"; static readonly Dictionary<string, Material> mats = new();
 
         static readonly (string item, string prefab, string[] parts, bool keepPlace)[] Make =
         {
@@ -34,7 +34,8 @@ namespace Leviathan.EditorTools
             if (fish && !clear) m.SetFloat("_CoatMask", name.EndsWith("Body") ? .75f : name.EndsWith("Eye") ? 1f : .5f); if (name.EndsWith("Fins") || name == "RigBait") m.SetFloat("_DoubleSidedEnable", 1);
             m.enableInstancing = true; HDMaterial.ValidateMaterial(m); EditorUtility.SetDirty(m); return mats[name] = m;
         }
-        static Material Tint(string from, string name, Color c) { string p = $"{Dir}/M_{name}.mat"; AssetDatabase.DeleteAsset(p); var m = new Material(mats[from]); m.SetColor("_BaseColor", c); HDMaterial.ValidateMaterial(m); AssetDatabase.CreateAsset(m, p); return m; }
+        /// <summary>A recolored copy. Made once and then updated in place: deleting and remaking it would leave every earlier user without a material.</summary>
+        static Material Tint(string from, string name, Color c) { if (mats.TryGetValue(name, out var had)) return had; string p = $"{Dir}/M_{name}.mat"; var m = AssetDatabase.LoadAssetAtPath<Material>(p); if (m == null) { m = new Material(mats[from]); AssetDatabase.CreateAsset(m, p); } else m.CopyPropertiesFromMaterial(mats[from]); m.SetColor("_BaseColor", c); HDMaterial.ValidateMaterial(m); EditorUtility.SetDirty(m); return mats[name] = m; }
 
         public static GameObject[] Prefabs => Directory.Exists(Dir) ? AssetDatabase.FindAssets("t:Prefab", new[] { Dir }).Select(g => AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(g))).ToArray() : Array.Empty<GameObject>();
         public static Material Copper => AssetDatabase.LoadAssetAtPath<Material>(Dir + "/M_NewReelCopper.mat");
