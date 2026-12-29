@@ -23,7 +23,7 @@ Pad reel: right trigger reels, left trigger is the thumb, left shoulder lets lin
 1. Add `Leviathan.Feel` to the Client assembly's references.
 2. `var feel = new FeelModule(feedbackContext)`, register it as an `ISimModule` (micro and meso loops), then `FeelDevices.Create(feel)`.
 3. Each frame set `Angler`, `Gear`, `Ears`, `RodTip`, `RodRight` and `FreeSpool`. Set `FeelDevices.Pad` from `PlayerControls`, null for mouse and keyboard.
-   Connect the spool, once contracts version 4 is in: `feel.Touch.Spool = (in TactileTelemetryFrame f) => new SpoolState { Rpm = f.SpoolRpm, LooseTurns = f.LooseTurns, TangleTurns = f.TangleTurns };`. Until then it is null, and there is no whine and no backlash to feel. When a tangle starts is decided by the tackle simulation alone.
+   The whine and the backlash read `SpoolRpm`, `LooseTurns` and `TangleTurns` from the touch frame (contracts version 4). Nothing to connect: they start as soon as tackle writes the fields. When a tangle starts is decided by tackle alone.
 4. Fill `ReelHands` from the mouse, or from `GamepadReel.Read(pad)`. `ControlShaper.Step` turns it into the `AnglerControlInput` for tackle.
 5. The host fills `AnglerRoster` with every angler (seats, poses, what fish can see of them). `ViewList` passes on the pictures that `Client/Views.cs` writes and marks a cut after a world swap or a jump.
 6. `SonarKnobs.Start` and `SonarKnobs.Range` fill `SonarSettings`. Ghost rejection has no control, because nothing uses it until Milestone 2.
@@ -60,5 +60,5 @@ Tests of the C# code and of the controller messages pass. The Unity-facing files
 
 - How timber, weed and steel feel is our estimate. Silt, sand, gravel, cobble and bedrock follow the design documents.
 - Twelve notes of whine per turn of the spool, and how strongly loose line is felt, are our estimates too. `GearFeel.WhinePerTurn` is 0 for spinning reels.
-- Whine and backlash wait for contracts version 4. They are tested with made-up spool values, not yet with the tackle simulation's.
+- Whine and backlash are tested with made-up spool values, not yet with the tackle simulation's.
 - The replay draws paths, senses and the fish's window to the surface. Scent clouds, pressure rings and the thermocline are not drawn.

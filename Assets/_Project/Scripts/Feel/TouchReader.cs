@@ -41,11 +41,6 @@ namespace Leviathan.Feel
         public double Time;
     }
 
-    /// <summary>How the spool turns, as workstream 02 measured it. Rpm: plus = line going out, minus = coming in. LooseTurns: thrown loose because the spool outran the line. TangleTurns: still knotted; above 0 the spool gives no line.</summary>
-    public struct SpoolState { public float Rpm, LooseTurns, TangleTurns; }
-    /// <summary>Takes the spool out of a touch frame.</summary>
-    public delegate SpoolState SpoolReading(in TactileTelemetryFrame f);
-
     /// <summary>What goes on all the time, between cues.</summary>
     public struct TouchLevels
     {
@@ -73,8 +68,6 @@ namespace Leviathan.Feel
         public const float FullBite = .15f;
         const float Dt = 1f / SimRates.MicroHz;
 
-        /// <summary>The one place that connects the spool. Contracts version 3 doesn't carry it, so this is null and there is no whine and no backlash to feel. With version 4: f => new SpoolState { Rpm = f.SpoolRpm, LooseTurns = f.LooseTurns, TangleTurns = f.TangleTurns }.</summary>
-        public SpoolReading Spool;
         public GearFeel Gear = GearFeel.Default; public TouchLevels Levels;
         readonly Cue[] cues = new Cue[64]; int count; public ReadOnlySpan<Cue> Cues => cues.AsSpan(0, count);
         float lastBite, sinceBite = 1, sinceTouch = 1, mean, clicks, bumps, weedTension, coils, knots; bool slack; SubstrateId last; float3 slow; bool started; uint pattern = 1;
@@ -113,7 +106,7 @@ namespace Leviathan.Feel
         /// </summary>
         void Reel(in TactileTelemetryFrame f, bool first)
         {
-            var s = Spool != null ? Spool(f) : default; float loose = Math.Max(0, s.LooseTurns), tangle = Math.Max(0, s.TangleTurns); Levels.SpoolRpm = s.Rpm; Levels.LooseTurns = loose; Levels.TangleTurns = tangle;
+            float loose = Math.Max(0, f.LooseTurns), tangle = Math.Max(0, f.TangleTurns); Levels.SpoolRpm = f.SpoolRpm; Levels.LooseTurns = loose; Levels.TangleTurns = tangle;
             if (first) { coils = (float)Math.Floor(loose * 2); knots = tangle; return; } // it was like this before we looked
             if (tangle > 0 && knots <= 0) Add(CueKind.Tangle, SubstrateId.None, .9f, 0, 48, .030f, f.Time);
             else if (tangle <= 0 && knots > 0) Add(CueKind.TangleFree, SubstrateId.None, .4f, 0, 170, .010f, f.Time);
