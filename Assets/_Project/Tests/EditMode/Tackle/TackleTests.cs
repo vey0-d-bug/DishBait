@@ -141,10 +141,10 @@ namespace Leviathan.Tackle.Tests
             {
                 // Plenty of line out, then dragged along at half a metre a second.
                 var sea = Sea(0.1f); sea.Bottom = s; var m = new TackleModule(sea, sea); var rod = sea.Drop(m, TackleSetup.JerseyDrift(8)); rod.Assist = TackleAssist.NoTangles; sea.Input.RodVelocity = new float3(-0.5f, 0, 0); sea.Input.FreeSpool = 1; sea.Input.BrakeDial = 0.2f;
-                for (int i = 0; i < 1740; i++) { sea.Input.RodButt.x -= 0.5f / 60; if (i == 1200) { sea.Input.FreeSpool = 0; rod.Raw->S0 = rod.Raw->S += 14; } if (i == 1500) sea.TouchLog.All.Clear(); sea.Run(m, 1.0 / 60); }
-                var t = sea.TouchLog.All.Select(x => (double)x.LineTensionN).ToArray(); double sum = 0; for (int i = 1; i < t.Length; i++) sum += math.abs(t[i] - t[i - 1]); m.Dispose(); return sum / t.Length * 240;
+                for (int i = 0, moving = 0; i < 5000 && moving < 240; i++) { sea.Input.RodButt.x -= 0.5f / 60; if (i == 1200) { sea.Input.FreeSpool = 0; rod.Raw->S0 = rod.Raw->S += 3; } if (i > 1200 && (moving > 0 || rod.Sinker.x < -1)) moving++; if (moving == 1) sea.TouchLog.All.Clear(); sea.Run(m, 1.0 / 60); }
+                var t = sea.TouchLog.All.Select(x => (double)x.LineTensionN).ToArray(); double sum = 0; for (int i = 12; i < t.Length; i++) sum += math.abs(t[i] - 2 * t[i - 6] + t[i - 12]); m.Dispose(); return sum / t.Length * 1000;
             }
-            double silt = Feel(SubstrateId.Silt), sand = Feel(SubstrateId.Sand), gravel = Feel(SubstrateId.Gravel); TestContext.Out.WriteLine($"change of pull at the tip, N/s: silt {silt:F2}, sand {sand:F2}, gravel {gravel:F2}"); Assert.Less(silt, sand); Assert.Less(sand, gravel);
+            double silt = Feel(SubstrateId.Silt), sand = Feel(SubstrateId.Sand), gravel = Feel(SubstrateId.Gravel); TestContext.Out.WriteLine($"tremble of the pull at the tip, mN: silt {silt:F2}, sand {sand:F2}, gravel {gravel:F2}"); Assert.Less(silt, sand); Assert.Less(sand, gravel);
         }
 
         [Test]

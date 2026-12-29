@@ -182,7 +182,7 @@ namespace Leviathan.Tackle
         void Pose(in AnglerControlInput input, double h)
         {
             double3 wantAxis = math.normalizesafe((double3)SpaceFormulas.Turn(input.RodRotation, new float3(0, 0, 1)), new double3(0, 0, 1)), want = input.RodButt;
-            if (!posed || math.distance(want, butt) > 3) { butt = want; buttVel = input.RodVelocity; axis = wantAxis; axisVel = 0; posed = true; State = RigState.AtRod; ToRod(); return; }
+            if (!posed || math.distance(want, butt) > 3) { butt = want; buttVel = input.RodVelocity; axis = wantAxis; axisVel = 0; posed = true; bool was = State != RigState.AtRod; State = RigState.AtRod; ToRod(); if (was) Raise(TackleEvent.Reset); return; }
             const double w = 70; double3 lead = input.RodVelocity; double damp = 1 + 2 * w * h + w * w * h * h; buttVel = (buttVel + h * (w * w * (want - butt) + 2 * w * lead)) / damp; butt += buttVel * h;
             double3 turn = math.cross(input.RodAngularVelocity, wantAxis); axisVel = (axisVel + h * (w * w * (wantAxis - axis) + 2 * w * turn)) / damp; axis = math.normalize(axis + axisVel * h);
         }

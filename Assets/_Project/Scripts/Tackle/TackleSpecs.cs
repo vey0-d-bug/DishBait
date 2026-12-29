@@ -137,7 +137,7 @@ namespace Leviathan.Tackle
                 case SubstrateId.Timber: return new BottomFeel(12000, 0.50, 1.0, 0.03, 0.25, 1.5e-4, 5e-6, 0.30, 20, 120);
                 case SubstrateId.DenseWeed: return new BottomFeel(500, 0.80, 6.0, 0.02, 0.12, 1e-5, 1e-8, 0.30, 4, 18);
                 case SubstrateId.ArtificialReef: return new BottomFeel(30000, 0.40, 0.4, 0.012, 0.07, 1e-2, 1e-4, 0.60, 25, 190);
-                default: return new BottomFeel(8000, 0.50, 2.2, 0.004, 0.14, 4e-5, 1e-6, 0, 0, 0); // sand with ripples
+                default: return new BottomFeel(8000, 0.50, 2.2, 0.012, 0.14, 4e-5, 1e-6, 0, 0, 0); // sand with ripples
             }
         }
     }
