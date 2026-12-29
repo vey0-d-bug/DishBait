@@ -48,6 +48,7 @@ The game starts muted. Turn the sound on in the `Esc` menu, or start it with `-s
 | Arrow keys | Drive the boat |
 | `X` | Drop the anchor, or haul it back up |
 | `T` | Tie up to a friend's boat next to yours, or cast off |
+| `B` | Boat stereo on or off. `N` next song, `Shift`+`N` back, `-` and `=` volume. It plays your own MP3, OGG and WAV files; choose the folder in the Esc menu |
 | `Q` | Reset the line. With a fish on, hold it to let the fish go |
 | `C` | Lure camera: mouse looks round the lure, wheel zooms, and the reel turns slowly |
 | `V` | Third person |
@@ -131,6 +132,7 @@ The newer rod, reel, lure, rig, trout and flounder come from a separate set of B
 | `Tools/menutest.sh` | Every menu, with real key presses and clicks |
 | `Tools/bodytest.sh` | Walks, jumps, swims, anchors and fishes with real key presses |
 | `Tools/talktest.sh` | Talks to people at the marina, and measures frame time with the chat model off, idle and answering |
+| `Tools/stereotest.sh` | Plays test tones in every format on the boat stereo, silently |
 | `Tools/motiontest.sh` | Drops a rig and fights a fluke, and measures the drawn motion on every frame |
 | `Tools/shots.sh all 2560 1440 <folder>` | Renders the audit views and measures frame rates |
 
