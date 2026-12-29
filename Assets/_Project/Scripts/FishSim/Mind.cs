@@ -54,7 +54,7 @@ namespace Leviathan.FishSim
             float speed = math.length(b.Velocity), alive = math.saturate((speed - 0.015f) / 0.06f), wobble = math.saturate(b.WobbleHz / 2f) * 0.5f;
             float life = math.max(alive, wobble) * sure, smell = math.saturate(1.2f - f.ScentAge / 30f), // a scent stays on its mind for half a minute [E]
                  line = math.saturate((b.LineRatio - 1f) / 6f), known = f.FearOf(b.Length, b.Bright, b.Flash, b.WobbleHz, smell, now);
-            float x = -1.7f + 2.4f * life + 0.9f * math.saturate(b.Flash) * sure + 2.4f * smell + (b.Felt ? 0.7f : 0f) - 3.0f * line * (0.5f + wary) - 4.5f * known;
+            float x = -1.7f + 2.4f * life + 0.9f * math.saturate(b.Flash) * sure + 2.4f * smell + (b.Felt ? 0.7f : 0f) - 3.0f * line * (0.5f + wary) - 7f * known;
             float food = 1f / (1f + math.exp(-x)); // [E] weights
             loss.Add(TraceReason.TooSlow, (1f - life) * (1f - smell) * 0.45f); loss.Add(TraceReason.LineSeen, line * (0.5f + wary) * 0.7f); loss.Add(TraceReason.KnownLure, known * 0.9f);
 
