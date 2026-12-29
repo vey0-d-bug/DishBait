@@ -11,7 +11,7 @@ Workstream 05 of ADR-001, Milestone 1. Assembly `Leviathan.Feel` in `Assets/_Pro
 | Controller | Vibration | Triggers |
 |---|---|---|
 | DualSense, USB | Fine | Yes |
-| DualSense, Bluetooth | Rumble. Fine vibration is an experiment, off by default | Yes |
+| DualSense, Bluetooth | Rumble. Fine vibration is an experiment, off by default | Yes. All of Bluetooth counts as experimental |
 | Other gamepads | Rumble | No |
 | Mouse and keyboard | None: sound, rod tip and an optional line meter instead | No |
 
