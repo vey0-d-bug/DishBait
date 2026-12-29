@@ -41,7 +41,7 @@ The game starts muted. Turn the sound on in the `Esc` menu, or start it with `-s
 | Mouse | Look and aim |
 | Hold and release left button | Cast. With the lure in the water, hold to reel. A held button soon reels fast, and eases off when a fish follows |
 | Left button with a conventional reel | Drops the rig straight down. Hold to reel it back up |
-| Right button | Strike. During a fight, hold to pump the rod. When hung up, tap to shake the rig loose |
+| Right button | Strike. With no bite, a flick that hops the bait and draws fish. During a fight, hold to pump the rod. When hung up, tap to shake the rig loose |
 | Mouse wheel, or `R` and `Shift`+`R` | Drag up and down |
 | `W` `A` `S` `D` | Walk, also on deck. In the water: swim, and push against a dock to climb out |
 | `Shift` / `Space` | Run / jump |
@@ -50,7 +50,8 @@ The game starts muted. Turn the sound on in the `Esc` menu, or start it with `-s
 | `T` | Tie up to a friend's boat next to yours, or cast off |
 | `B` | Boat stereo on or off. `N` next song, `Shift`+`N` back, `-` and `=` volume. It plays your own MP3, OGG and WAV files; choose the folder in the Esc menu |
 | `Q` | Reset the line. With a fish on, hold it to let the fish go |
-| `C` | Lure camera: mouse looks round the lure, wheel zooms, and the reel turns slowly |
+| `C` | Lure camera, full screen: mouse looks round the lure, wheel zooms, and the reel turns slowly |
+| `P` | Small picture of the lure in the corner, on or off |
 | `V` | Third person |
 | `Tab` | Tackle bench: rod, reel, line, lure, weight, leader |
 | `M` | World atlas: travel, weather, market, leaderboard |

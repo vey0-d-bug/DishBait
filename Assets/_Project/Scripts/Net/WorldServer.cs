@@ -243,7 +243,7 @@ namespace Leviathan.Net
                 if (!b.Relocating && b.WaypointTimer <= 0)
                 {
                     b.Relocating = true; b.WaypointTimer = 90; var home = WorldLayout.Boats(s.Id)[b.Id].Pos; b.Waypoint = home;
-                    for (int k = 0; k < 20; k++) { var c = home + Quaternion.Euler(0, rng.Range(0, 360), 0) * Vector3.forward * rng.Range(20f, 60f); bool clear = s.Bed.DepthAt(c.x, c.z) > 12f && (c - b.Body.Pos).magnitude > 30; foreach (var o in s.Boats) if (o != b && ((o.Body.Pos - c).magnitude < 28 || (o.Waypoint - c).magnitude < 28)) clear = false; if (clear) { b.Waypoint = c; break; } } to = b.Waypoint - b.Body.Pos; to.y = 0;
+                    for (int k = 0; k < 20; k++) { var c = home + Quaternion.Euler(0, rng.Range(0, 360), 0) * Vector3.forward * rng.Range(20f, 60f); bool clear = s.Bed.DepthAt(c.x, c.z) > 9f && (c - b.Body.Pos).magnitude > 30; foreach (var o in s.Boats) if (o != b && ((o.Body.Pos - c).magnitude < 28 || (o.Waypoint - c).magnitude < 28)) clear = false; if (clear) { b.Waypoint = c; break; } } to = b.Waypoint - b.Body.Pos; to.y = 0;
                 }
                 if (b.Relocating && !fishing)
                 {

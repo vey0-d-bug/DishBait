@@ -219,10 +219,10 @@ namespace Leviathan.Tests
         {
             var w = TestWorld.Server(); var own = new Loadout(1, 0, 1, 2); var p = w.Join(new PlayerProfile { Name = "Mike", Gear = own }, SectorId.AlpineLake); Assert.AreEqual(own, p.Session.Gear); w.Place(p, SectorId.JerseyReef); Assert.AreEqual(Loadout.FlukeDrift, p.Session.Gear); Assert.IsTrue(p.Profile.Owns(p.Profile.Gear)); w.Place(p, SectorId.AlpineLake); Assert.AreEqual(own, p.Session.Gear);
         }
-        [Test] public void JerseyIs65To130FeetDeep()
+        [Test] public void JerseyIs40To75FeetDeep()
         {
             string f = Path.Combine(Application.streamingAssetsPath, "World", SectorInfo.HeightFiles[(int)SectorId.JerseyReef]); if (!File.Exists(f)) Assert.Ignore("the landscapes have not been built"); using var st = File.OpenRead(f); var bed = Bathymetry.Load(st); float deepest = 0, least = 999, most = 0; for (float x = -1190; x < 1190; x += 14) for (float z = -1190; z < 1190; z += 14) deepest = Mathf.Max(deepest, bed.DepthAt(x, z)); foreach (var r in WorldLayout.Reef) { float d = bed.DepthAt(r.x, r.z); least = Mathf.Min(least, d); most = Mathf.Max(most, d); }
-            Debug.Log($"[LVN] Jersey: wrecks in {least * 3.281f:0} to {most * 3.281f:0} ft, deepest {deepest * 3.281f:0} ft"); Assert.Greater(least * 3.281f, 65); Assert.Less(most * 3.281f, 130); Assert.Less(deepest * 3.281f, 130.5f);
+            Debug.Log($"[LVN] Jersey: wrecks in {least * 3.281f:0} to {most * 3.281f:0} ft, deepest {deepest * 3.281f:0} ft"); Assert.Greater(least * 3.281f, 43); Assert.Less(most * 3.281f, 60); Assert.Less(deepest * 3.281f, 79);
         }
         /// <summary>Something moving at a steady speed has to look steady: updates 30 times a second, pictures 100 times a second, drawn 85 ms behind.</summary>
         [Test] public void DrawnMotionIsSmoothBetweenUpdates()

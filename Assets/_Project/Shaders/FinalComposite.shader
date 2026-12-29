@@ -1,10 +1,10 @@
 // Last step of a frame: lens rain, frosted glass behind HUD panels, then the HUD itself.
 Shader "Leviathan/FinalComposite"
 {
-    Properties { _MainTex("Scene", 2D) = "black" {} _Hud("HUD", 2D) = "black" {} _Blur("Blur", 2D) = "black" {} }
+    Properties { _MainTex("Scene", 2D) = "black" {} _Hud("HUD", 2D) = "black" {} _Blur("Blur", 2D) = "black" {} _Pip("Lure", 2D) = "black" {} }
     CGINCLUDE
     #include "UnityCG.cginc"
-    sampler2D _MainTex, _Hud, _Blur; float4 _MainTex_TexelSize; float _Rain, _T, _HudOn, _Fade, _Under; float2 _Dir;
+    sampler2D _MainTex, _Hud, _Blur, _Pip; float4 _PipRect; float _PipOn; float4 _MainTex_TexelSize; float _Rain, _T, _HudOn, _Fade, _Under; float2 _Dir;
     struct v2f { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
     v2f vert(appdata_img v) { v2f o; o.pos = UnityObjectToClipPos(v.vertex); o.uv = v.texcoord; return o; }
     float h11(float n) { return frac(sin(n * 127.1) * 43758.5453); }
@@ -42,6 +42,7 @@ Shader "Leviathan/FinalComposite"
             float4 frag(v2f i) : SV_Target
             {
                 float2 uv = i.uv; float3 d = _Rain > 0.01 ? Drops(uv, _T, _Rain) : 0; float2 su = clamp(uv - d.xy * 0.16, 0.001, 0.999); float3 c = tex2D(_MainTex, su).rgb; c = lerp(c, tex2D(_Blur, su).rgb * 1.12, saturate(d.z) * 0.30); c *= _Fade;
+                if (_PipOn > 0) { float2 q = (uv - _PipRect.xy) / _PipRect.zw; if (all(q > 0) && all(q < 1)) c = lerp(c, tex2D(_Pip, q).rgb, _PipOn); } // the lure, in a corner
                 if (_HudOn > 0.5) { float4 h = tex2D(_Hud, uv); float g = smoothstep(0.08, 0.42, h.a); float3 b = tex2D(_Blur, uv).rgb; b = lerp(b, dot(b, 0.333), 0.25) * 0.85; c = lerp(c, b, g); c = c * (1 - h.a) + h.rgb; }
                 return float4(c, 1);
             }

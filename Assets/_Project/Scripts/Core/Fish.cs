@@ -144,7 +144,8 @@ namespace Leviathan.Core
             float spook = s.Gear.Visibility * light * (1f - murk) * f.Wariness * 0.6f;
             float size = lure.SizeCm * 0.01f / (f.Length * 0.22f); float fit = Mathf.Exp(-Mathf.Pow(Mathf.Log(Mathf.Max(0.05f, size)), 2) * 0.25f);
             float a = f.Def.LureAffinity[lure.Type] * Mathf.Clamp01(0.35f + seen) * motion * fit - spook;
-            if (f.Def.Bottom) a *= s.OnBottom ? 1.25f : 0.12f; // flounder watch the sand, and rarely rise for a rig that floats above it
+            if (f.Def.Bottom) a *= s.OnBottom || s.Stir > 0.1f ? 1.25f : 0.12f; // flounder watch the sand, and rarely rise for a rig that floats above it
+            a *= 1f + 0.7f * s.Stir;
             return Mathf.Clamp01(a * (1f - f.FearOf(s.Gear.Lure, s.Gear.Line, Now)));
         }
 
@@ -200,6 +201,7 @@ namespace Leviathan.Core
                             else if (rng.Chance(0.12f * f.Wariness)) Leave(f);
                         }
                         else if (dist < 0.7f + f.Length * 1.3f && rng.Chance(Mathf.Clamp01(appeal * 1.3f * Mathf.Lerp(1.2f, 0.65f, f.Wariness)))) { f.Mode = FishMode.Strike; f.ModeTimer = 1.4f; }
+                        else if (dist < 1f + f.Length * 1.3f && rng.Chance(0.4f)) s.Tap();
                         else if (rng.Chance(0.16f * f.Wariness)) { f.Remember(s.Gear.Lure, s.Gear.Line, 0.06f, Now); Leave(f); }
                         break;
                     }

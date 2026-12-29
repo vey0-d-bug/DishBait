@@ -51,6 +51,13 @@ namespace Leviathan.Client
         RenderTexture cookie; Material cookieMat; float baseComp = float.NaN, baseMin;
         Light veil; bool veilTold;
         /// <summary>Daylight scattered by the water itself. The sun alone leaves everything in deep water a silhouette; this soft light from above and behind the eye grows with depth.</summary>
+        public float DiveExposure => (float.IsNaN(baseComp) ? 0 : baseComp) + .55f; bool veilWas; float veilPower; Vector3 veilAt;
+        /// <summary>Lights the water for a second picture that is drawn after the main one, and then puts everything back.</summary>
+        public void BeginExtraDive(Vector3 eye, Vector3 ahead)
+        {
+            veilWas = veil != null && veil.enabled; if (veil == null) return; veilPower = veil.intensity; veilAt = veil.transform.position; float deep = Water != null ? Mathf.Clamp01((Water.transform.position.y - eye.y) / 14f) : 0; veil.enabled = deep > .02f; if (!veil.enabled) return; const float far = 40; veil.intensity = Sun.intensity * .95f * deep * far * far; ahead.y = 0; veil.transform.position = eye + (-ahead.normalized * .8f + Vector3.up * .75f).normalized * far;
+        }
+        public void EndExtraDive() { if (veil == null) return; veil.enabled = veilWas; veil.intensity = veilPower; veil.transform.position = veilAt; }
         void Skylight(bool sub, Vector3 cam)
         {
             if (veil == null) { veil = new GameObject("Scattered daylight").AddComponent<Light>(); veil.transform.SetParent(transform, false); veil.type = LightType.Point; veil.range = 160; var h = veil.gameObject.AddComponent<HDAdditionalLightData>(); h.volumetricDimmer = 0; h.applyRangeAttenuation = false; veil.lightUnit = UnityEngine.Rendering.LightUnit.Candela; veil.shadows = LightShadows.None; veil.color = new Color(.80f, 1f, .94f); }

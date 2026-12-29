@@ -13,6 +13,8 @@ namespace Leviathan.Client
     {
         /// <summary>Takes the place of the game's camera when set: a headset, for example.</summary>
         public static IViewSource Source;
+        /// <summary>A second, smaller picture of another place, such as the lure in its corner. What it sees must not be hidden either.</summary>
+        public static RenderView Extra; public static bool HasExtra;
         const float Far = 14000; static readonly RenderView[] now = new RenderView[4];
 
         /// <summary>
