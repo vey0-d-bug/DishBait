@@ -1,0 +1,90 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Sockets;
+using System.Threading.Tasks;
+using Leviathan.Core;
+using Leviathan.Talk;
+using UnityEngine;
+using Debug = UnityEngine.Debug;
+
+namespace Leviathan.Client
+{
+    /// <summary>
+    /// Talking to the people at the marina. Answers come from a small language model in a helper program when one is there, and from written lines
+    /// otherwise. The model never sees or writes a real name or number: TalkCheck decides what may be said, and the game fills in the facts.
+    /// </summary>
+    public sealed class TalkHost : MonoBehaviour
+    {
+        const string Setting = "talk.live"; const int FreeCardMb = 4096; public const float Reach = 3f;
+        App app; MarinaTalk talk; LocalModel model; bool starting, tried, justLost, busy; int visit; float pollT; SectorId trip = SectorId.JerseyReef; string log; Townsfolk.Resident near;
+        public static bool Live { get => PlayerPrefs.GetInt(Setting, 1) == 1; set => PlayerPrefs.SetInt(Setting, value ? 1 : 0); }
+        public Townsfolk.Resident Near => near; public bool Ready => model != null && model.Ready; public bool Busy => busy; public Spoken Last { get; private set; } public string Why { get; private set; } = "not started";
+
+        public void Init(App a)
+        {
+            app = a; string p = Path.Combine(Application.streamingAssetsPath, "Talk", "lines.txt"); if (!File.Exists(p)) { Debug.LogWarning("[LVN] marina talk: no written lines, so nobody talks"); enabled = false; return; }
+            talk = new MarinaTalk(new ScriptedTalk(File.ReadAllText(p), Environment.TickCount)); log = Path.Combine(Application.persistentDataPath, "marina_talk.log"); a.Net.Event += (id, e) => { if (id != a.Net.Id) return; if (e is SessionEvent.LineSnapped or SessionEvent.HookThrown) justLost = true; else if (e == SessionEvent.Landed) justLost = false; };
+        }
+
+        void Update()
+        {
+            if (app == null || app.Net == null || !app.Net.Ready) return; var s = app.Net.World.Sector; bool here = s == SectorId.TimberlineMarina && !app.Loading; if (s != SectorId.TimberlineMarina) trip = s;
+            if (here && Live && app.Shots == null) { if (!starting && !tried && model == null) StartModel(); } else if (s != SectorId.TimberlineMarina || !Live) { StopModel(); tried = false; }
+            if (model != null && !model.Ready && (pollT -= Time.unscaledDeltaTime) < 0) { pollT = .5f; _ = Poll(model); }
+            near = here && app.Net.Self.State == AnglerState.Idle && !app.InBench && Townsfolk.Instance != null ? Townsfolk.Instance.Closest(app.Player.Pos, app.Player.Flat, Reach) : null; app.Hud.TalkHint(near != null && !app.Hud.ModalOpen ? Persona.At(near.Index, near.Pose).Name : null);
+            if (app.Player.Controls.Talk) { if (app.Hud.TalkOpen) Close(); else if (near != null && !app.Hud.ModalOpen) Open(); } if (app.Hud.TalkOpen && !here) Close();
+        }
+
+        Townsfolk.Resident with; Persona who;
+        void Open() { with = near; who = Persona.At(with.Index, with.Pose); with.Facing = app.Player.Pos; app.Hud.ShowTalk(who.Name, t => _ = Ask(t)); _ = Ask(Topic.Hello); }
+        public void Close() { if (with != null) with.Facing = null; with = null; app.Hud.HideTalk(); }
+
+        /// <summary>One question and its answer. Resumes on the main thread.</summary>
+        public async Task Ask(Topic topic)
+        {
+            if (busy || who == null) return; busy = true; var speaker = who; var w = app.Net.World; var clock = Stopwatch.StartNew();
+            try
+            {
+                var f = TalkFacts.From(new TalkInput { Player = app.Net.Name, Hour = (float)(w.ClockSeconds % 86400 / 3600), Weather = w.Weather, Solunar = w.Solunar, Market = app.Net.Market, Now = w.ClockSeconds, Feed = app.Net.Feed.ToArray(), Board = app.Net.Board.ToArray(), Bounties = app.Net.Bounties.ToArray(), JustLost = justLost, Trip = trip });
+                var said = await talk.Say(speaker, topic, f); if (this == null) return; Last = said; Write($"{(said.Live ? "live   " : "written")} {clock.ElapsedMilliseconds,5} ms  {speaker.Name,-5} {topic,-8} {(said.Why != null ? "[" + said.Why + "] " : "")}{said.Text}"); if (app.Hud.TalkOpen && who == speaker) app.Hud.TalkSays(speaker.Name, said.Text);
+            }
+            catch (Exception e) { Debug.LogException(e); }
+            finally { busy = false; }
+        }
+
+        void Write(string s) { try { File.AppendAllText(log, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {s}\n"); } catch (IOException) { } }
+
+        // ---- The helper program.
+        static string Folder() => new[] { Environment.GetEnvironmentVariable("LEVIATHAN_TALK"), Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? ".", "Talk"), @"C:\dev\leviathan-talk" }.FirstOrDefault(d => !string.IsNullOrEmpty(d) && File.Exists(Path.Combine(d, "llama", "llama-server.exe")) && File.Exists(Path.Combine(d, "models", ModelFile)));
+        const string ModelFile = "Nemotron-3.5-Bolt-E2B-Q4_K_M.gguf";
+
+        async void StartModel()
+        {
+            starting = tried = true; int mine = ++visit; string dir = Folder(); if (dir == null) { starting = false; Why = "no model on this PC"; Debug.Log("[LVN] marina talk: " + Why + ", using the written lines"); return; }
+            var (m, why) = await Task.Run(() =>
+            {
+                try
+                {
+                    int free = CardFree(); if (free < FreeCardMb) return ((LocalModel)null, $"{free} MB of graphics memory free, {FreeCardMb} needed"); var l = new TcpListener(IPAddress.Loopback, 0); l.Start(); int port = ((IPEndPoint)l.LocalEndpoint).Port; l.Stop();
+                    return (LocalModel.Launch(Path.Combine(dir, "llama", "llama-server.exe"), Path.Combine(dir, "models", ModelFile), port, 99), (string)null);
+                }
+                catch (Exception e) { return (null, e.GetType().Name + ": " + e.Message); }
+            });
+            starting = false; if (m == null) { Why = why; Debug.Log("[LVN] marina talk: " + why + ", using the written lines"); return; }
+            if (this == null || mine != visit) { m.Dispose(); return; } model = m; talk.Model = m; Why = "loading";
+        }
+        async Task Poll(LocalModel m) { if (await m.Check() && m == model && Why != "ready") { Why = "ready"; Debug.Log("[LVN] marina talk: the live model is ready"); } }
+        void StopModel() { visit++; if (model == null) return; talk.Model = null; model.Dispose(); model = null; Why = "stopped"; }
+
+        /// <summary>Free graphics memory in MB, from the driver's own tool. Zero when there is no NVIDIA card.</summary>
+        static int CardFree()
+        {
+            try { using var p = Process.Start(new ProcessStartInfo("nvidia-smi", "--query-gpu=memory.free --format=csv,noheader,nounits") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true }); string s = p.StandardOutput.ReadToEnd(); p.WaitForExit(3000); return int.TryParse(s.Split('\n')[0].Trim(), out int mb) ? mb : 0; }
+            catch (System.ComponentModel.Win32Exception) { return 0; }
+        }
+        void OnApplicationQuit() => StopModel(); void OnDestroy() => StopModel();
+    }
+}

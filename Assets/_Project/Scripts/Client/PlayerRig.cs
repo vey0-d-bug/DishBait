@@ -41,7 +41,7 @@ namespace Leviathan.Client
         void Menus(in PlayerControls c, in Net.SelfState self)
         {
             bool modal = app.Hud.ModalOpen || app.InBench; if (c.Bench) { if (app.InBench) app.CloseBench(); else if (!modal) app.OpenBench(); } if (c.Atlas && !app.InBench) app.Hud.ShowAtlas(!app.Hud.AtlasOpen);
-            if (c.Back) { if (app.InBench) app.CloseBench(); else if (app.Hud.AtlasOpen) app.Hud.ShowAtlas(false); else app.Hud.ShowPause(!app.Hud.PauseOpen); } if (self.State == AnglerState.TrophyReveal) { if (c.Keep) app.Net.Resolve(true); if (c.Release) app.Net.Resolve(false); }
+            if (c.Back) { if (app.Hud.TalkOpen) app.Talk.Close(); else if (app.InBench) app.CloseBench(); else if (app.Hud.AtlasOpen) app.Hud.ShowAtlas(false); else app.Hud.ShowPause(!app.Hud.PauseOpen); } if (self.State == AnglerState.TrophyReveal) { if (c.Keep) app.Net.Resolve(true); if (c.Release) app.Net.Resolve(false); }
         }
 
         void Look(in PlayerControls c, in Net.SelfState self)
