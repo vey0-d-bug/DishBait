@@ -65,7 +65,7 @@ namespace Leviathan.Tackle
                 z.X = (double3*)Take(n * D3); z.X0 = (double3*)Take(n * D3); z.X1 = (double3*)Take(n * D3); z.V0 = (double3*)Take(n * D3); z.V1 = (double3*)Take(n * D3); z.Flow = (double3*)Take(n * D3);
                 z.PointMass = (double*)Take(n * D); z.PointVolume = (double*)Take(n * D); z.Wet = (double*)Take(n * D); z.Radius = (double*)Take(n * D); z.Parent = (int*)Take(n * 4);
                 z.SegL = (double*)Take(n * D); z.SegEA = (double*)Take(n * D); z.SegWidth = (double*)Take(n * D); z.SegCd = (double*)Take(n * D); z.SegAxial = (double*)Take(n * D); z.SegMass = (double*)Take(n * D); z.SegArea = (double*)Take(n * D); z.SegAdded = (double*)Take(n * D); z.SegTau = (double*)Take(n * D); z.SegT = (double*)Take(n * D);
-                z.BedN = (double3*)Take(n * D3); z.SolidN = (double3*)Take(n * D3); z.MidN = (double3*)Take(n * D3); z.BedAnchor = (double3*)Take(n * D3); z.SolidAnchor = (double3*)Take(n * D3); z.BedD = (double*)Take(n * D); z.SolidD = (double*)Take(n * D); z.MidD = (double*)Take(n * D); z.BedForce = (double*)Take(n * D); z.SolidForce = (double*)Take(n * D); z.MidForce = (double*)Take(n * D); z.BedHeld = (int*)Take(n * 4); z.SolidHeld = (int*)Take(n * 4);
+                z.BedN = (double3*)Take(n * D3); z.SolidN = (double3*)Take(n * D3); z.MidN = (double3*)Take(n * D3); z.BedAnchor = (double3*)Take(n * D3); z.SolidAnchor = (double3*)Take(n * D3); z.BedD = (double*)Take(n * D); z.SolidD = (double*)Take(n * D); z.MidD = (double*)Take(n * D); z.MidAt = (double*)Take(n * D); z.MidGrip = (double*)Take(n * D); z.BedForce = (double*)Take(n * D); z.SolidForce = (double*)Take(n * D); z.MidForce = (double*)Take(n * D); z.BedHeld = (int*)Take(n * 4); z.SolidHeld = (int*)Take(n * 4);
                 z.PinAt = (double3*)Take(n * D3); z.PinK = (double*)Take(n * D);
                 z.R = (double3*)Take(r * D3); z.R0 = (double3*)Take(r * D3); z.R1 = (double3*)Take(r * D3); z.RV0 = (double3*)Take(r * D3); z.RV1 = (double3*)Take(r * D3); z.RAcc = (double3*)Take(r * D3); z.RodK = (double*)Take(r * D); z.RodMass = (double*)Take(r * D); z.RodStrain = (double*)Take(r * D); z.RodOuter = (double*)Take(r * D); z.Guide = (int*)Take(CoreData.MaxGuides * 4);
                 z.Dg = (double3x3*)Take(n * M); z.Eg = (double3x3*)Take(n * M); z.Fg = (double3*)Take(n * D3); z.Gg = (double3*)Take(n * D3); z.Z1 = (double3*)Take(n * D3); z.Z2 = (double3*)Take(n * D3); z.MoveX = (double3*)Take(n * D3); z.KeptF = (double3*)Take(n * D3); z.MoveR = (double*)Take(r * 3 * D); z.KeptR = (double*)Take(r * 3 * D); z.BandA = (double*)Take(r * 3 * CoreData.Band * D); z.RodF = (double*)Take(r * 3 * D); z.RodG = (double*)Take(r * 3 * D);
@@ -138,7 +138,7 @@ namespace Leviathan.Tackle
             for (int i = 0; i < CoreData.MaxNodes; i++) shown[i] = shownBefore[i] = c->X[i]; Array.Clear(rodShown, 0, rodShown.Length); Show(); Show(); c->HistoryH = 0;
         }
         double PathNow() { double p = 0; double3 a = c->ReelPoint; for (int g = 0; g < c->GuideCount; g++) { p += math.distance(a, c->R[c->Guide[g]]); a = c->R[c->Guide[g]]; } return p; }
-        void ClearContacts() { var up = new double3(0, 1, 0); for (int i = 0; i < CoreData.MaxNodes; i++) { c->BedN[i] = c->SolidN[i] = c->MidN[i] = up; c->BedD[i] = c->SolidD[i] = c->MidD[i] = Far; bedY[i] = Far; bedSlope[i] = 0; } bottom = BottomFeel.Of(SubstrateId.Sand); solid = BottomFeel.Of(SubstrateId.ArtificialReef); substrate = SubstrateId.None; }
+        void ClearContacts() { var up = new double3(0, 1, 0); for (int i = 0; i < CoreData.MaxNodes; i++) { c->BedN[i] = c->SolidN[i] = c->MidN[i] = up; c->BedD[i] = c->SolidD[i] = c->MidD[i] = Far; c->MidGrip[i] = 0; bedY[i] = Far; bedSlope[i] = 0; } bottom = BottomFeel.Of(SubstrateId.Sand); solid = BottomFeel.Of(SubstrateId.ArtificialReef); substrate = SubstrateId.None; }
 
         /// <summary>The line reset button: the rig is back under the tip at once, with whatever was lost tied on again.</summary>
         public void ResetLine() { bool was = State != RigState.AtRod; State = RigState.AtRod; ReTie(); if (was) Raise(TackleEvent.Reset); }
@@ -163,17 +163,32 @@ namespace Leviathan.Tackle
             }
             if (solids != null)
             {
-                // Every node, and the middle of every piece of line, against whatever stands on the bottom.
+                // Every node, and every piece of line, against whatever stands on the bottom.
                 for (int i = 0; i <= top; i++) { ask[i] = (float3)c->X[i]; ask[top + 1 + i] = i < top ? (float3)(0.5 * (c->X[i] + c->X[c->Parent[i]])) : ask[i]; }
                 solids.Sample(new ReadOnlySpan<float3>(ask, 0, 2 * top + 2), new Span<SolidSample>(solidTold, 0, 2 * top + 2)); float nearest = 0.6f;
                 for (int i = 0; i <= top; i++)
                 {
                     var s = solidTold[i]; if (s.Distance < 0.6f) { c->SolidN[i] = s.Normal; c->SolidD[i] = math.dot((double3)s.Normal, c->X[i]) - s.Distance; if (i <= CoreData.Swivel && s.Distance < nearest) { nearest = s.Distance; if (s.Substrate != solidKind) { solidKind = s.Substrate; solid = BottomFeel.Of(solidKind); } } }
-                    s = solidTold[top + 1 + i]; if (i < top && i >= CoreData.Hook && c->SegEA[i] > 0 && s.Distance < 0.6f) { c->MidN[i] = s.Normal; c->MidD[i] = math.dot((double3)s.Normal, (double3)ask[top + 1 + i]) - s.Distance; }
+                    if (i < top && i != CoreData.SinkerBase && i != CoreData.BaitTail && c->SegEA[i] > 0) Closest(solids, i, solidTold[top + 1 + i]);
                 }
             }
             substrate = told[0].Substrate; bottom = BottomFeel.Of(substrate); c->BedK = bottom.Stiffness; c->BedMu = bottom.Friction; c->BedChi = bottom.Damping; c->SolidK = solid.Stiffness; c->SolidMu = solid.Friction; c->SolidChi = solid.Damping;
             current = math.length(c->Flow[CoreData.Hook] - c->V0[CoreData.Hook]);
+        }
+
+        /// <summary>
+        /// Where a piece of line comes closest to something solid. Wreck plates are 5 cm thick, so testing only the ends and the middle would let the line pass through them.
+        /// Nothing can be nearer than the last answer minus the way moved since, so the steps are long in open water and only short right beside steel.
+        /// </summary>
+        void Closest(ISolidField solids, int i, in SolidSample middle)
+        {
+            const double reach = 0.3, finest = 0.025; double3 a = c->X[i], e = c->X[c->Parent[i]] - a; double len = math.length(e); if (middle.Distance > 0.5 * len + reach || len < 1e-4) return;
+            var best = middle; double at = 0.5 * len, last = 0; void Try(double s) { var d = solids.Sample((float3)(a + e * (s / len))); last = d.Distance; if (last < best.Distance) { best = d; at = s; } }
+            for (double s = 0; s < len; s += math.max(last - math.min(best.Distance, reach), finest)) Try(s);
+            if (best.Distance > reach) return; for (double w = 0.5 * finest; w > 0.002; w *= 0.5) { double from = at; if (from - w > 0) Try(from - w); if (from + w < len) Try(from + w); }
+// An edge pushes a line straight across the line. Just inside a corner the way out flips between the two faces; across the line, both give the same answer.
+            double3 n = best.Normal, t = e / len; double off = best.Distance; if (at > 0.01 && at < len - 0.01) { double3 across = n - t * math.dot(n, t); double share = math.length(across); if (share > 0.05) { n = across / share; off *= share; } }
+            c->MidN[i] = n; c->MidAt[i] = at / len; c->MidD[i] = math.dot(n, a + e * (at / len)) - off;
         }
 
         // ---- one step ------------------------------------------------------------------------------------------------
@@ -281,7 +296,7 @@ namespace Leviathan.Tackle
             if (rest > 1.4 * nominal && far > 1.2 * nominal && top + 2 < CoreData.MaxNodes)
             {
                 double3 x = c->X0[top], u = math.normalizesafe(c->R0[c->RodCount] - x); double strain = c->TipTension / c->TopEA; double3 at = x + u * (nominal * (1 + strain)), v = math.lerp(c->V0[top], c->RV0[c->RodCount], nominal / far); v += u * (math.dot(c->V0[top], u) - math.dot(v, u)); int k = top + 1;
-                c->X[k] = c->X0[k] = at; c->V0[k] = c->V1[k] = v; c->X1[k] = at - v * h; c->Flow[k] = c->Flow[top]; c->Wet[k] = at.y < surfaceAtSinker ? 1 : 0; c->SegL[top] = nominal; c->S -= nominal; c->S0 = c->S; c->BedHeld[k] = c->SolidHeld[k] = 0; c->PinK[k] = 0; c->BedForce[k] = c->SolidForce[k] = 0; c->SolidD[k] = c->MidD[k] = c->MidD[top] = Far; bedY[k] = Far; bedAt[k] = new double2(at.x, at.z); c->Top = k; c->SegT[k] = c->TipTension; shown[k] = at - v / 60; return;
+                c->X[k] = c->X0[k] = at; c->V0[k] = c->V1[k] = v; c->X1[k] = at - v * h; c->Flow[k] = c->Flow[top]; c->Wet[k] = at.y < surfaceAtSinker ? 1 : 0; c->SegL[top] = nominal; c->S -= nominal; c->S0 = c->S; c->BedHeld[k] = c->SolidHeld[k] = 0; c->PinK[k] = 0; c->BedForce[k] = c->SolidForce[k] = c->MidGrip[k] = c->MidGrip[top] = 0; c->SolidD[k] = c->MidD[k] = c->MidD[top] = Far; bedY[k] = Far; bedAt[k] = new double2(at.x, at.z); c->Top = k; c->SegT[k] = c->TipTension; shown[k] = at - v / 60; return;
             }
             if (top > CoreData.Swivel && rest < 0.25 * Nominal(top - 1))
             {
@@ -296,7 +311,7 @@ namespace Leviathan.Tackle
             slack = T < 0.25 ? slack + h : 0; double bite = mouth ? math.abs(T - baseline) * h : 0; baseline += (T - baseline) * (mouth ? h * 2 : 1);
             pull = new TackleToFish { Time = time, AnglerId = AnglerId, LineTensionN = (float)T, LineDirection = (float3)math.normalizesafe(c->HookPull), DragSlipVelocity = (float)DragSlip, HookPointForceN = (float)T, SlackSeconds = (float)slack };
             double r = Setup.Reel.Radius(c->S + LineOut, Setup.Main.Diameter); bool onSolid = c->SolidForce[0] + c->SolidForce[1] > 0, onBed = c->BedForce[0] + c->BedForce[1] > 0;
-            touch?.Post(new TactileTelemetryFrame { Time = time, RodTipAccel = (float3)c->RAcc[c->RodCount], LineTensionN = (float)c->TipTension, DragRpm = (float)(DragSlip / (2 * math.PI_DBL * r) * 60), BiteImpulse = (float)bite, ContactImpulse = (float)contact, DragLoad = (float)(c->ReelTension / math.max(1, DragN)), Substrate = onSolid ? solidKind : onBed ? substrate : SubstrateId.None });
+            touch?.Post(new TactileTelemetryFrame { Time = time, RodTipAccel = (float3)c->RAcc[c->RodCount], LineTensionN = (float)c->TipTension, DragRpm = (float)(DragSlip / (2 * math.PI_DBL * r) * 60), BiteImpulse = (float)bite, ContactImpulse = (float)contact, DragLoad = (float)(c->ReelTension / math.max(1, DragN)), SpoolRpm = (float)SpoolRpm, LooseTurns = (float)LooseTurns, TangleTurns = (float)TangleTurns, Substrate = onSolid ? solidKind : onBed ? substrate : SubstrateId.None });
 
             if (sounds != null)
             {

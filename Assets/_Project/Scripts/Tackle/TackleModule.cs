@@ -11,8 +11,8 @@ namespace Leviathan.Tackle
     /// </summary>
     public sealed class TackleModule : ISimModule, ITackleReadout, ILineCurveSource, IRenderInstanceSource, IAcousticProxySource, IDisposable
     {
-        readonly ITackleContext ctx; readonly ISolidField solids; readonly List<TackleSim> rods = new List<TackleSim>(); readonly AnglerSeat[] seats = new AnglerSeat[64]; uint world; bool started; int micro;
-        public TackleModule(ITackleContext context, ISolidField solidThings = null) { ctx = context; solids = solidThings; }
+        readonly ITackleContext ctx; readonly List<TackleSim> rods = new List<TackleSim>(); readonly AnglerSeat[] seats = new AnglerSeat[64]; uint world; bool started;
+        public TackleModule(ITackleContext context) { ctx = context; }
         public SimLoops Loops => SimLoops.Micro | SimLoops.Meso | SimLoops.Odor | SimLoops.Frame;
 
         /// <summary>Gives an angler tackle. Nothing is simulated for an angler without it. Light is for AI anglers. False while the rig is out.</summary>
@@ -29,21 +29,18 @@ namespace Leviathan.Tackle
 
         public void Step(SimLoops loop, double time, float dt)
         {
-            var session = ctx.Session; if (!started || session.WorldNumber != world) { if (started) foreach (var r in rods) r.ForgetWorld(); world = session.WorldNumber; started = true; micro = 0; }
+            var session = ctx.Session; if (!started || session.WorldNumber != world) { if (started) foreach (var r in rods) r.ForgetWorld(); world = session.WorldNumber; started = true; }
             if (loop == SimLoops.Frame) { foreach (var r in rods) r.Show(); return; }
             int count = ctx.Anglers?.CopySeats(seats) ?? 0;
             foreach (var rod in rods)
             {
                 if (!Ours(rod.AnglerId, count, session.LocalPlayer)) continue;
                 if (loop == SimLoops.Odor) { rod.Smell(time, dt, ctx.Odors); continue; }
-                if (loop == SimLoops.Meso) { rod.Publish(time); rod.Sense(ctx, solids, time); continue; }
+                if (loop == SimLoops.Meso) { rod.Publish(time); rod.Sense(ctx, ctx.Solids, time); continue; }
                 if (loop != SimLoops.Micro || !ctx.TryGetInput(rod.AnglerId, out var input)) continue;
                 IHookedFishBody fish = ctx.TryGetHookedFish(rod.AnglerId, out var body) ? body : null;
-                // An AI rod with no fish on it moves slowly enough for 60 steps a second. With a fish it gets all 240, because the fish needs them.
-                if (rod.Light && fish == null) { if (micro % SimRates.MicroPerMeso == 0) rod.Step(time, dt * SimRates.MicroPerMeso, input, null, ctx.Sounds, null); continue; }
                 rod.Step(time, dt, input, fish, ctx.Sounds, rod.Light ? null : ctx.Touch);
             }
-            if (loop == SimLoops.Micro) micro++;
         }
 
         // ---- readouts ------------------------------------------------------------------------------------------------

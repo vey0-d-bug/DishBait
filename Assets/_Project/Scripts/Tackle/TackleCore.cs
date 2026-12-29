@@ -23,8 +23,8 @@ namespace Leviathan.Tackle
         public double3* X, X0, X1, V0, V1, Flow; public double* PointMass, PointVolume, Wet, Radius; public int* Parent;
         // Segments, from node i to its parent.
         public double* SegL, SegEA, SegWidth, SegCd, SegAxial, SegMass, SegArea, SegAdded, SegTau, SegT;
-        // Contact: a plane for the bottom and one for solid things, per node; and one for solid things at the middle of each segment. Height over the plane = dot(N, x) - D.
-        public double3* BedN, SolidN, MidN, BedAnchor, SolidAnchor; public double* BedD, SolidD, MidD, BedForce, SolidForce, MidForce; public int* BedHeld, SolidHeld;
+        // Contact: a plane for the bottom and one for solid things, per node; and one for solid things where each segment comes closest to them, MidAt of the way along. Height over the plane = dot(N, x) - D.
+        public double3* BedN, SolidN, MidN, BedAnchor, SolidAnchor; public double* BedD, SolidD, MidD, BedForce, SolidForce, MidForce, MidAt, MidGrip; public int* BedHeld, SolidHeld;
         public double BedK, BedMu, BedChi, SolidK, SolidMu, SolidChi;
         // A node held by a crevice or a fish's mouth.
         public double3* PinAt; public double* PinK;
@@ -82,9 +82,9 @@ namespace Leviathan.Tackle
             for (int i = 0; i <= c->Top; i++)
             {
                 double3 v = k * c->X[i] - (2 * c->X0[i] - 0.5 * c->X1[i]) / h, scrapF = 0; double3x3 scrapD = double3x3.zero;
-                c->BedForce[i] = Contact(ref scrapF, ref scrapD, c->X[i], v, k, c->BedN[i], c->BedD[i], c->Radius[i], c->BedK, c->BedMu, c->BedChi, ref c->BedAnchor[i], ref c->BedHeld[i], true);
-                c->SolidForce[i] = Contact(ref scrapF, ref scrapD, c->X[i], v, k, c->SolidN[i], c->SolidD[i], c->Radius[i], c->SolidK, c->SolidMu, c->SolidChi, ref c->SolidAnchor[i], ref c->SolidHeld[i], true);
-                c->V1[i] = c->V0[i]; c->V0[i] = v; c->X1[i] = c->X0[i]; c->X0[i] = c->X[i];
+                c->BedForce[i] = Contact(ref scrapF, ref scrapD, c->X[i], v, k, c->BedN[i], c->BedD[i], c->Radius[i], c->BedK, c->BedMu * c->BedForce[i], c->BedChi, ref c->BedAnchor[i], ref c->BedHeld[i], true);
+                c->SolidForce[i] = Contact(ref scrapF, ref scrapD, c->X[i], v, k, c->SolidN[i], c->SolidD[i], c->Radius[i], c->SolidK, c->SolidMu * c->SolidForce[i], c->SolidChi, ref c->SolidAnchor[i], ref c->SolidHeld[i], true);
+                c->MidGrip[i] = i < c->Top ? 0.3 * c->MidForce[i] : 0; c->V1[i] = c->V0[i]; c->V0[i] = v; c->X1[i] = c->X0[i]; c->X0[i] = c->X[i];
             }
             for (int i = 0; i <= c->RodCount; i++)
             {
@@ -119,23 +119,34 @@ namespace Leviathan.Tackle
 
         // ---- forces --------------------------------------------------------------------------------------------------
 
+        /// <summary>Stretch, as a share of the length, that beds the strands in; and the metres a held point gives before it slides.</summary>
+        const double Toe = 3e-4, Give = 1e-4;
+
         /// <summary>
         /// A surface pushes back like a damped spring, and holds sideways with an elastic grip that slides once the pull passes friction.
         /// A resting sinker therefore truly rests: it doesn't creep and it doesn't shiver.
         /// </summary>
-        static double Contact(ref double3 f, ref double3x3 d, double3 x, double3 v, double k, double3 n, double plane, double radius, double stiff, double mu, double chi, ref double3 anchor, ref int held, bool keep)
+        static double Contact(ref double3 f, ref double3x3 d, double3 x, double3 v, double k, double3 n, double plane, double radius, double stiff, double grip, double chi, ref double3 anchor, ref int held, bool keep)
         {
-            double pen = radius - (math.dot(n, x) - plane);
-            if (pen <= 0) { if (keep) held = 0; return 0; }
-            double damp = 1 - chi * math.dot(n, v); double factor = math.clamp(damp, 0, 4), force = stiff * pen * factor;
-            f -= n * force; double slope = stiff * factor + (damp > 0 && damp < 4 ? stiff * pen * chi * k : 0); d += Outer(n * slope, n);
-            double3 from = held != 0 ? anchor : x; double3 away = x - from; away -= n * math.dot(n, away); double reach = math.length(away), limit = mu * force;
-            if (reach * stiff <= limit) { f += away * stiff; d += Along(stiff, -stiff, n); if (keep) { anchor = x - away; held = 1; } }
-            else
+            double pen = radius - (math.dot(n, x) - plane), force = 0;
+            if (pen > 0)
             {
-                double3 dir = away / reach; f += dir * limit; d += Scaled(limit / reach) + Outer(n * (-limit / reach), n) + Outer(dir * (-limit / reach), dir);
-                if (keep) { anchor = x - dir * (limit / stiff); held = 1; }
+                double damp = 1 - chi * math.dot(n, v), factor = math.clamp(damp, 0, 4); force = stiff * pen * factor;
+                f -= n * force; double slope = stiff * factor + (damp > 0 && damp < 4 ? stiff * pen * chi * k : 0); d += Outer(n * slope, n);
             }
+            // The most that friction holds comes from the load one step ago, 4 ms back. With the load of this very step the solver would chase two unknowns that feed each other.
+            if (held != 0 && grip > 0)
+            {
+                double3 away = x - anchor; away -= n * math.dot(n, away); double reach = math.length(away), give = math.max(grip / stiff, Give), k1 = grip / give;
+                if (reach <= give) { f += away * k1; d += Along(k1, -k1, n); if (keep) anchor = x - away; }
+                else
+                {
+                    double3 dir = away / reach; f += dir * grip; d += Scaled(grip / reach) + Outer(n * (-grip / reach), n) + Outer(dir * (-grip / reach), dir);
+                    if (keep) anchor = x - dir * give;
+                }
+            }
+            else if (keep) anchor = x;
+            if (keep) held = force > 0 ? 1 : 0;
             return force;
         }
 
@@ -167,8 +178,8 @@ namespace Leviathan.Tackle
                 double half = 0.5 * (i < top ? c->SegL[i] : freeRest); m += c->SegMass[i] * half; vol += c->SegArea[i] * half;
                 // Halves of the segments below are added by those segments.
                 f += a * m; d += Scaled(m * k * k); f.y += (m - rho * vol) * CoreData.Gravity;
-                Contact(ref f, ref d, x, v, k, c->BedN[i], c->BedD[i], c->Radius[i], c->BedK, c->BedMu, c->BedChi, ref c->BedAnchor[i], ref c->BedHeld[i], false);
-                Contact(ref f, ref d, x, v, k, c->SolidN[i], c->SolidD[i], c->Radius[i], c->SolidK, c->SolidMu, c->SolidChi, ref c->SolidAnchor[i], ref c->SolidHeld[i], false);
+                Contact(ref f, ref d, x, v, k, c->BedN[i], c->BedD[i], c->Radius[i], c->BedK, c->BedMu * c->BedForce[i], c->BedChi, ref c->BedAnchor[i], ref c->BedHeld[i], false);
+                Contact(ref f, ref d, x, v, k, c->SolidN[i], c->SolidD[i], c->Radius[i], c->SolidK, c->SolidMu * c->SolidForce[i], c->SolidChi, ref c->SolidAnchor[i], ref c->SolidHeld[i], false);
                 if (c->PinK[i] > 0) { f += (x - c->PinAt[i]) * c->PinK[i]; d += Scaled(c->PinK[i]); }
                 c->Fg[i] += f; c->Dg[i] += d;
             }
@@ -181,21 +192,25 @@ namespace Leviathan.Tackle
                 double L = c->SegL[i], stiff = c->SegEA[i] / L, tau = c->SegTau[i], T = Pull(stiff, tau, L, len - L, math.dot(vp - vi, t), i == CoreData.SinkerBase, k, out double slope); c->SegT[i] = T;
                 c->Fg[i] -= t * T; c->Fg[p] += t * T;
                 double3x3 K = Along(math.max(0, T) / len, slope - math.max(0, T) / len, t);
-                // Middle of the segment against something solid.
-                double3 mid = 0.5 * (c->X[i] + c->X[p]); double3 mn = c->MidN[i]; double pen = 0.0005 - (math.dot(mn, mid) - c->MidD[i]); c->MidForce[i] = 0; double3x3 Km = double3x3.zero;
-                if (pen > 0)
+                // The spot of the segment that is closest to something solid. Friction uses the load of the last step, as at the nodes.
+                double part = c->MidAt[i], rest = 1 - part; double3 mn = c->MidN[i]; double pen = 0.0005 - (math.dot(mn, rest * c->X[i] + part * c->X[p]) - c->MidD[i]), grip = c->MidGrip[i]; c->MidForce[i] = 0; double3x3 Km = double3x3.zero; double3 push = 0;
+                if (pen > 0) { double N = c->MidForce[i] = c->SolidK * pen; push = -mn * N; Km = Outer(mn * c->SolidK, mn); }
+                if (grip > 0)
                 {
-                    double N = c->SolidK * pen; c->MidForce[i] = N; double3 vm = 0.5 * (vi + vp); vm -= mn * math.dot(vm, mn); double reg = math.sqrt(math.lengthsq(vm) + 1e-4), mu = 0.3 * N / reg; double3 push = -mn * N + vm * mu;
-                    c->Fg[i] += push * 0.5; c->Fg[p] += push * 0.5; Km = (Outer(mn * c->SolidK, mn) + Along(mu * k, -mu * k, mn)) * 0.25;
+                    double3 vm = rest * vi + part * vp; vm -= mn * math.dot(vm, mn); double reg = math.sqrt(math.lengthsq(vm) + 1e-4), mu = grip / reg; push += vm * mu;
+                    Km += (Along(1, -1, mn) - Outer(vm / reg, vm / reg)) * (mu * k);
                 }
-                c->Dg[i] += K + Km; c->Dg[p] += K + Km; c->Eg[i] = Km - K;
+                c->Fg[i] += push * rest; c->Fg[p] += push * part;
+                c->Dg[i] += K + Km * (rest * rest); c->Dg[p] += K + Km * (part * part); c->Eg[i] = Km * (rest * part) - K;
                 // Mass of the half that belongs to the parent, and added mass across the segment for both ends.
                 double3 ap = (1.5 * vp - 2 * c->V0[p] + 0.5 * c->V1[p]) / h, ai = (1.5 * vi - 2 * c->V0[i] + 0.5 * c->V1[i]) / h; double mp = c->SegMass[i] * L * 0.5, rhoP = math.lerp(CoreData.AirRho, CoreData.WaterRho, c->Wet[p]);
                 c->Fg[p] += ap * mp; c->Fg[p].y += (mp - rhoP * c->SegArea[i] * L * 0.5) * CoreData.Gravity; c->Dg[p] += Scaled(mp * k * k);
+                // Slack line folds, and its two ends can meet. It is a loose loop then and has no direction for the water to tell across from along.
+                double3 w = e / math.max(len, 0.25 * L);
                 double add = c->SegAdded[i] * L * 0.5 * CoreData.WaterRho, addI = add * c->Wet[i], addP = add * c->Wet[p];
-                c->Fg[i] += (ai - t * math.dot(ai, t)) * addI; c->Dg[i] += Along(addI * k * k, -addI * k * k, t); c->Fg[p] += (ap - t * math.dot(ap, t)) * addP; c->Dg[p] += Along(addP * k * k, -addP * k * k, t);
-                Drag(ref c->Fg[i], ref c->Dg[i], vi, k, t, c->Flow[i], c->Wet[i], c->SegWidth[i], L * 0.5, c->SegCd[i], c->SegAxial[i] * L);
-                Drag(ref c->Fg[p], ref c->Dg[p], vp, k, t, c->Flow[p], c->Wet[p], c->SegWidth[i], L * 0.5, c->SegCd[i], c->SegAxial[i] * L);
+                c->Fg[i] += (ai - w * math.dot(ai, w)) * addI; c->Dg[i] += Along(addI * k * k, -addI * k * k, w); c->Fg[p] += (ap - w * math.dot(ap, w)) * addP; c->Dg[p] += Along(addP * k * k, -addP * k * k, w);
+                Drag(ref c->Fg[i], ref c->Dg[i], vi, k, w, c->Flow[i], c->Wet[i], c->SegWidth[i], L * 0.5, c->SegCd[i], c->SegAxial[i] * L);
+                Drag(ref c->Fg[p], ref c->Dg[p], vp, k, w, c->Flow[p], c->Wet[p], c->SegWidth[i], L * 0.5, c->SegCd[i], c->SegAxial[i] * L);
             }
 
             Rod(c, k, h);
@@ -207,7 +222,8 @@ namespace Leviathan.Tackle
         {
             if (solid) { slope = stiff * (1 + tau * k); return stiff * (stretch + tau * rate); }
             if (stretch <= 0) { slope = 0; return 0; }
-            double usual = 0.003 * length, more = tau * rate / usual, held = math.clamp(more, -0.5, 1); slope = stiff * (1 + held + (more == held ? stretch * tau * k / usual : 0)); return stiff * stretch * (1 + held);
+            double usual = 0.003 * length, more = tau * rate / usual, held = math.clamp(more, -0.5, 1); // The first bit of stretch only beds the strands in, so stiffness grows from nothing instead of jumping. It also spares the solver from finding out one piece at a time which parts are taut.
+            double toe = Toe * length, share = math.min(1, stretch / toe), force = stiff * (stretch < toe ? 0.5 * stretch * share : stretch - 0.5 * toe); slope = stiff * share * (1 + held) + (more == held ? force * tau * k / usual : 0); return force * (1 + held);
         }
 
         static void AddRod(CoreData* c, int a, int b, in double3x3 m)

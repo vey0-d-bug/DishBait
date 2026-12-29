@@ -1,6 +1,6 @@
 # Rod, reel, line and rig (workstream 02 of ADR-001)
 
-Branch `tackle-physics`, on `player-body` with `vr-groundwork` merged in. Contracts version 3. Nothing in the game calls it yet: the joining steps are below.
+Branch `tackle-physics`, on `player-body` with `vr-groundwork` merged in. Contracts version 4. Nothing in the game calls it yet: the joining steps are below.
 Checked outside Unity only. **It has not been compiled in Unity or with the real Burst compiler.**
 
 ## What it does
@@ -13,21 +13,22 @@ One bottom rig on a conventional reel, for drift fishing in 20 to 40 m: rod, ree
 | `TackleSim.cs` | One rod: hands, reel, snags, wear, breaking, tangles, sounds, readouts. |
 | `TackleCore.cs` | The solver. Burst code, no managed memory. |
 | `TackleSpecs.cs` | Rod, reel, line, rig and what each kind of bottom does. |
-| `SolidFieldStandIn.cs` | `ISolidField` and `SolidSample` exactly as planned for contracts version 4. Delete it when that version is copied in. |
 
 ## How the solver works
 
 - Rod, line, rig and spool are solved together as one system, 240 times a second (BDF2 in time, Newton's method for the forces). The source document proposed XPBD, which repeats small corrections until it is nearly right. This uses the same springs but solves them directly, because a stiff braid on a light rig needs too many repeats.
 - The rod is a chain of stiff pieces with the bending stiffness of a tapered carbon tube. It has no twist, and the rings sit on the blank instead of above it.
 - The line stretches and never pushes. Pieces are added and removed at the tip. Water pushes across the line (White's formula for a cylinder) and rubs along it.
-- The bottom is a stiff, damped surface with friction that holds until it slips. Small bumps and crevices come from a fixed pattern of the place, the same on every PC. No dice are rolled while fishing.
-- AI anglers use the same physics with fewer pieces (`light: true`), at 60 steps a second without a fish and 240 with one. The ADR planned separate simple formulas for them; one solver means one set of rules, and 16 of them are cheap enough.
+- The bottom is a stiff, damped surface with friction that holds until it slips. Friction uses the load of the step before, 4 ms back. Load and friction of the same step feed each other, and on a rocking boat that made the solver hunt. Small bumps and crevices come from a fixed pattern of the place, the same on every PC. No dice are rolled while fishing.
+- Wreck plates are 5 cm thick, so every piece of line looks for the spot where it comes closest to steel (`TackleSim.Closest`), and an edge pushes the line straight across itself. Each piece has one such spot at a time.
+- The first 0.03 % of stretch in the line builds up gently, as strands bed in, instead of switching from slack to taut.
+- AI anglers use the same physics with fewer pieces (`light: true`), at the same 240 steps a second. At 60 steps they failed on a rocking boat. The ADR planned separate simple formulas for them; one solver means one set of rules, and 16 of them are cheap enough.
 
 ## Joining it to the game
 
 Do this after the water. The fish workstream follows.
 
-1. Copy contracts version 4 in when it is locked, delete `SolidFieldStandIn.cs`, use `ctx.Solids` in `TackleModule` in place of the constructor argument, and write `SpoolRpm`, `LooseTurns` and `TangleTurns` in `TackleSim.Readings`. `TackleSim` already has all three.
+1. Contracts version 4 is in. `TackleModule` reads the wrecks from `ctx.Solids` and writes `SpoolRpm`, `LooseTurns` and `TangleTurns` every micro step.
 2. The three files in `Assets/_Project/Shaders/Contracts/` have no `.meta` files on this branch, because other branches copy the same files and the ids would clash. Let Unity make them once.
 3. Build an `ITackleContext`, make one `TackleModule` per PC, and call `Step` for `Micro` (240 Hz), `Meso` (60 Hz), `Odor` and `Frame`. In a tick, run `Meso` before that tick's four `Micro` steps: it samples the water and closes the average of the steps before.
 4. `Equip` the local player with `TackleSetup.JerseyDrift(ounces)`. On the host, `Equip` the AI anglers with `light: true`. `Equip` is refused while the rig is out.
@@ -64,26 +65,38 @@ Today the host runs every fight. The move, in order:
    - The world is swapped: `Session.WorldNumber` changes. The module clears everything, cast count included, and packets that carry the old number are dropped.
 6. The host trusts the angler's PC about its own fight. That suits friends. Open matchmaking would need checks.
 
-Other players' rods are still drawn by the existing `TackleView`, from `AnglerPose`. `ITackleContext` gives seats in boat space but not the boats, so this workstream can't place them itself; that needs either world-space poses (as `AnglerPose` has) or the boats in the context.
+Other players' rods are still drawn by the existing `TackleView`. `AnglerPose` is relative to the angler's body in `AnglerSeat`, not in world space. The seat is in the space of the boat, so it takes both, plus `CopyBoats` (new in version 4) and `SpaceFormulas`, to reach world space. This workstream doesn't use it yet.
 
 ## What was checked
 
-23 checks, run on .NET outside Unity with the real `Unity.Mathematics` source. All pass.
+25 checks (37 cases), run on .NET outside Unity with the real `Unity.Mathematics` source. All pass.
 
 | Check | Result |
 |---|---|
 | Rod bend against beam theory | within 0.4 % |
 | Swing of a loaded rod | 1.867 a second, theory 1.866 |
 | Line in a current against a cable solved separately | pull within about 1 %, shape within 2.7 cm over 31 m |
-| Four times smaller steps | sinker lands about 1 cm away |
+| Four times smaller steps | sinker lands less than 1 cm away |
 | Rig at rest | moves 0.00 mm |
 | Steady fish | pull changes at most 0.3 mN from one 60th to the next |
 | Whipping, jigging, heaving boat | 1,920 ticks, none unsolved |
+| Boat rocking 0.35 m every 3 s and 0.8 m every 6 s, on sand, gravel and steel, full and light rods | 57,600 steps, none unsolved, at most 15 rounds, 3 to 4.5 on average |
+| Line dragged over a 5.5 cm wall | on the wall for 2,167 ticks; in the steel for none (full rod) or 3 (light rod) |
 | Lead that holds bottom | 4 oz at 0.9 knots, 6 oz at 1.7, 20 oz at 2.5 |
 | Rod held too high | breaks at 73 N at 80 degrees, 143 N at 20 degrees |
 | Wreck | 5 of 8 drifts caught, all 5 came free by pulling back from the other side |
 
-Time, without Burst, on the cloud machine: 0.5 to 0.7 ms for each 60 Hz tick with the full rod in 40 m, 1.04 ms while jigging, 0.65 ms for 16 AI rods. The budget is 1.5 ms. One single tick took 5.5 ms; the cause is not known, and it may be .NET starting up.
+Also tried, not in the test suite: 28 drifts of 170 s over the wrecks of `WreckShapes` from the branch `reef-water` (20ec8ce), on a flat bottom 30 m down, with a current of a quarter knot and a rocking boat. None of 1.1 million steps was unsolved. The rig never entered steel. Line was more than 4 mm inside steel in at most 0.3 % of a drift's ticks. The current was even everywhere; the reef's own current map and seabed were not used.
+
+Time for each 60 Hz tick, without Burst, on a shared cloud processor that varies by about half from run to run:
+
+| Case, 40 m deep | Average | 99 % | Worst |
+|---|---|---|---|
+| Full rod, still boat | 0.5 ms | 0.8 ms | 1.5 ms |
+| Full rod, boat rocking 0.35 m every 3 s, on sand, gravel and steel | 1.0 to 1.6 ms | 1.6 to 3.1 ms | 4.7 ms |
+| Full rod and 16 AI rods on gravel, same rocking | 4.8 to 6.8 ms | 6.4 to 9.2 ms | 17 ms |
+
+The budget is 1.5 ms on average and 4 ms at worst, for the last row, with Burst on the RTX 5090 PC. **Burst has to make it 3 to 5 times faster, which is not proven.** If it doesn't, rods can run on several threads, because they don't touch each other. The event sinks and `Raised` would then need a queue, since they are called from inside a step.
 
 ## Estimates, not measurements
 
@@ -92,16 +105,16 @@ These have no source I could check. They are set so that the result is plausible
 - the strain at which the blank breaks (0.9 %) and its damping (4 %, hands included)
 - how often steel and stone catch a rig, and how hard they hold it
 - wear per rub of each kind of bottom, and the loudness of knocks
-- the size of bumps on the bottom. Sand ripples are 1.2 cm high. They were 0.4 cm until sand and silt turned out to feel the same at the tip. Now the pull trembles 5.4 mN over sand, 4.3 over silt and 62 over gravel, so sand and silt are still close.
+- the size of bumps on the bottom. Sand ripples are 1.2 cm high. They were 0.4 cm until sand and silt turned out to feel the same at the tip. Now the pull trembles 5.5 mN over sand, 4.3 over silt and 67 over gravel, so sand and silt are still close.
 - friction in the rings, the strength of thumb and hand, the brake knob, six loose turns before a tangle and 2.5 turns a second to pick it out
 - how fast a bait loses its scent
 
 ## To check in Unity
 
-1. It compiles with contracts version 3, both assemblies resolve, and the `.meta` files import without id clashes.
+1. It compiles with contracts version 4, both assemblies resolve, and the `.meta` files import without id clashes.
 2. Burst compiles `TackleCore.Step` and `Accept`, and calls them directly instead of falling back to managed code (Burst Inspector).
 3. The EditMode tests in `Tests/EditMode/Tackle` pass, with Burst on and off. Burst may round differently, so a limit that only just passes here could fail there.
-4. Time with Burst on Mike's PC: full rod plus 16 AI rods in 40 m under 1.5 ms, and whether the 5.5 ms tick shows up.
+4. Time with Burst on the RTX 5090 PC: full rod plus 16 AI rods in 40 m on a rocking boat, at most 1.5 ms on average and 4 ms at worst.
 5. In the game: no shake of rod, line or rig at rest, the drop, the first touch, a snag on the subway cars, a fish on the drag, Q, and both reel speeds.
 
 ## Not in this version

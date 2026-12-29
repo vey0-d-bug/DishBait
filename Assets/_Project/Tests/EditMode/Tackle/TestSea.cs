@@ -17,7 +17,7 @@ namespace Leviathan.Tackle.Tests
         public static quaternion Raised(float degrees) => quaternion.RotateX(-math.radians(degrees));
 
         public WeatherSample Weather => new WeatherSample { Wind = Wind, AirTempC = 22 };
-        public IWaterField Water => this; public ISurfaceField Surface => this; public WorldSession Session => new WorldSession { WorldNumber = World, LocalPlayer = Me }; public IAnglerSource Anglers => this;
+        public ISolidField Solids => this; public int CopyBoats(Span<BoatState> into) => 0; public IWaterField Water => this; public ISurfaceField Surface => this; public WorldSession Session => new WorldSession { WorldNumber = World, LocalPlayer = Me }; public IAnglerSource Anglers => this;
         public bool TryGetInput(uint a, out AnglerControlInput i) { i = Input; return true; }
         public bool TryGetHookedFish(uint a, out IHookedFishBody f) { f = Fish; return f != null; }
         public IEventSink<AcousticImpulseEvent> Sounds => SoundLog; public IEventSink<OdorPuffEmit> Odors => OdorLog; public IEventSink<TactileTelemetryFrame> Touch => TouchLog;
