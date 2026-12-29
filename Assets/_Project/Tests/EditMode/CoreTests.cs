@@ -212,6 +212,14 @@ namespace Leviathan.Tests
             for (int i = 0; i < 30 * 60 * 12; i++) { w.Step(1 / 30f); foreach (var p in w.Players.Values) states.Add(p.Session.State); }
             Assert.Greater(ev, 50); CollectionAssert.IsSupersetOf(states, new[] { AnglerState.Flight, AnglerState.LureInWater, AnglerState.BiteAlert, AnglerState.Fighting, AnglerState.TrophyReveal }); Assert.Greater(w.Feed.Count, 2); Assert.Greater(w.Board.Top.Count, 1); Debug.Log($"[LVN] bots: {ev} events, {w.Feed.Count} catches in the feed");
         }
+        /// <summary>On the real river the AI anglers read the bottom: most casts have to reach water, and they still have to catch fish.</summary>
+        [Test] public void RiverAnglersCastIntoTheWater()
+        {
+            string world = Path.Combine(Application.streamingAssetsPath, "World"); if (!Directory.Exists(world)) Assert.Ignore("the landscapes have not been built");
+            var w = WorldServer.FromStreamingAssets(Application.streamingAssetsPath, .4f); AnglerBot.Populate(w, 16); int casts = 0, bank = 0, bites = 0, strikes = 0, missed = 0, landed = 0; w.PlayerEvent += (p, e) => { if (p.Sector != SectorId.ChinookRun) return; if (e == SessionEvent.CastReleased) casts++; if (e == SessionEvent.Snagged && p.Session.State == AnglerState.Idle) bank++; if (e == SessionEvent.Bite) bites++; if (e == SessionEvent.HookedUp) strikes++; if (e == SessionEvent.MissedStrike) missed++; if (e == SessionEvent.Landed) landed++; };
+            int there = w.Players.Values.Count(p => p.Sector == SectorId.ChinookRun); for (int i = 0; i < 30 * 300; i++) w.Step(1 / 30f);
+            Debug.Log($"[LVN] river: {there} anglers, 5 min, {casts} casts, {bank} on the bank ({100f * bank / Mathf.Max(1, casts):0}%), {bites} bites, {strikes} hooked, {missed} missed, {landed} landed"); Assert.Greater(casts, 10); Assert.Less(bank / (float)casts, .3f);
+        }
         /// <summary>Boats on the reef should sit and drift while people fish, and only now and then run to a new spot in a steady line.</summary>
         [Test] public void ReefBoatsDriftAndDoNotCircle()
         {

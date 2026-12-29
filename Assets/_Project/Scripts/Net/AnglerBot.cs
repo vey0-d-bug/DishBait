@@ -15,7 +15,8 @@ namespace Leviathan.Net
 
         readonly Rng rng; public readonly float Skill; Plan plan; SectorId sector; Vector3 spot; float spotYaw, timer, reelTimer, react; bool reeling, charged; int castsLeft; float aimYaw, power;
 
-        AnglerBot(ulong seed, SectorId s) { rng = new Rng(seed); Skill = rng.Range(0.45f, 0.97f); sector = s; plan = Plan.GoFish; }
+        readonly AnglerProfile who; float strikeAt = -1, dragAim; CastPlan plan2;
+        AnglerBot(ulong seed, SectorId s) { who = AnglerProfile.Roll(new Rng(seed ^ 0xA5A5)); rng = new Rng(seed); Skill = who.Skill; sector = s; plan = Plan.GoFish; }
 
         public static void Populate(WorldServer w, int count, ulong seed = 99)
         {
@@ -88,9 +89,8 @@ namespace Leviathan.Net
                     if (castsLeft <= 0) { Begin(w, p, rng.Chance(0.3f) ? Plan.Social : Plan.GoFish); break; }
                     if (!charged)
                     {
-                        // Aim at water, the way a person would look before casting.
-                        for (int k = 0; k < 8; k++) { aimYaw = p.BoatId >= 0 ? rng.Range(0, 360) : spotYaw + rng.Range(-45, 45); Vector3 t = p.Pos + Quaternion.Euler(0, aimYaw, 0) * Vector3.forward * 20f; if (s.Eco.Bed.DepthAt(t.x, t.z) > 1f) break; }
-                        power = rng.Range(0.45f, 0.95f); charged = true; timer = 1f; break;
+                        // Read the bottom, pick a landing point, and miss it by a human amount.
+                        plan2 = CastPlanner.Best(w, p, spotYaw, p.BoatId >= 0 ? 180f : 60f, who, rng); aimYaw = plan2.Yaw; power = plan2.Power; charged = true; timer = 1f; break;
                     }
                     if (p.Sector == SectorId.NordicFjord && w.AssistBoss(p)) { charged = false; break; }
                     input.Cast = true; break;
@@ -99,11 +99,11 @@ namespace Leviathan.Net
                     reelTimer -= dt; float want = s.Gear.LureDef.RunDepth;
                     if (reelTimer <= 0) { reeling = !reeling; reelTimer = reeling ? rng.Range(1.8f, 5f) : rng.Range(0.4f, 1.6f); }
                     input.Cast = s.LineDepth < want * 0.7f && s.Gear.LureDef.Type is not (LureType.Crankbait or LureType.Fly) && s.StateTime < 60 ? false : reeling; input.RodLift = 0.4f + 0.3f * Mathf.Sin(s.StateTime * 2f); if (w.Relocating(p)) input.Cast = true; if (s.Stuck) { input.Cast = false; input.Strike = rng.Chance(0.03f); }
-                    react = 0.55f - 0.4f * Skill + rng.Range(0, 0.3f); break;
-                case AnglerState.BiteAlert: if (s.StateTime > react && rng.Chance(0.9f)) input.Strike = true; break;
+                    strikeAt = -1; break;
+                case AnglerState.BiteAlert: if (strikeAt < 0) strikeAt = who.StrikeDelay(rng); if (s.StateTime > strikeAt) input.Strike = true; break;
                 case AnglerState.Fighting:
                     // Let a run go, gain line when the fish rests, and keep the drag under the breaking load.
-                    float safe = Mathf.Lerp(0.88f, 0.68f, Skill) * s.BreakN / s.Stats.MaxDragN; input.DragDelta = Mathf.Clamp((safe - s.DragSetting) * 12f, -1, 1);
+                    dragAim = who.DragTarget(dragAim, s.DragSlip, s.StateTime, dt, rng); float safe = dragAim * s.BreakN / s.Stats.MaxDragN; input.DragDelta = Mathf.Clamp((safe - s.DragSetting) * 12f, -1, 1);
                     input.Cast = s.DragSlip < 0.1f && s.Tension < Mathf.Lerp(0.93f, 0.8f, Skill); input.RodLift = 0.5f + 0.5f * Mathf.Sin(s.StateTime * 1.4f);
                     Vector3 to = s.LurePos - p.Pos; aimYaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg; timer = 0;
                     if (s.StateTime > 900) s.Abort(); break;
