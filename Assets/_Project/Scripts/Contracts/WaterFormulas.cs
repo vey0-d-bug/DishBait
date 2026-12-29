@@ -4,8 +4,8 @@ using Unity.Mathematics;
 namespace Leviathan.Contracts
 {
     /// <summary>
-    /// The only formulas for light and temperature in water. hlsl/LeviathanFormulas.hlsl holds the same ones, and a test compares the two.
-    /// Nothing else in the project may work out either.
+    /// The only formulas for light, temperature and current in water. hlsl/LeviathanFormulas.hlsl holds the same ones, and a test compares the two.
+    /// Nothing else in the project may work these out.
     /// </summary>
     public static class WaterFormulas
     {
@@ -19,6 +19,16 @@ namespace Leviathan.Contracts
         /// <summary>Beer-Lambert: share of light left after this many metres.</summary>
         public static float3 Transmittance(float3 perMetre, float metres)
             => new float3((float)Math.Exp(-perMetre.x * metres), (float)Math.Exp(-perMetre.y * metres), (float)Math.Exp(-perMetre.z * metres));
+
+        /// <summary>
+        /// Added in version 3. Water velocity at height y. baked is the flood map's velocity there when WaterGpuConstants.FlowScale is 0 or more, and the ebb map's when it is less.
+        /// The baked turbulence scales with the size of flowScale.
+        /// </summary>
+        public static float3 Current(float3 baked, float flowScale, float2 surfaceDrift, float surfaceDriftDepth, float y)
+        {
+            float s = Math.Abs(flowScale), top = (float)Math.Exp(Math.Min(0f, y) / Math.Max(0.01f, surfaceDriftDepth));
+            return new float3(baked.x * s + surfaceDrift.x * top, baked.y * s, baked.z * s + surfaceDrift.y * top);
+        }
 
         /// <summary>Refractive index of water.</summary>
         public const float IoR = 1.333f;
