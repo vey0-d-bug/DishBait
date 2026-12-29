@@ -29,7 +29,19 @@ namespace Leviathan.Tests.FishSim
         }
         [Test] public void NoPullMakesItExplode()
         {
-            float worst = 0; var rng = new Random(3); var s = FishSpecies.SummerFlounder; foreach (float kg in new[] { 0.4f, 2f, 10f }) { SpineShape.Build(s, s.LengthFor(kg), kg, out var b); var a = SpineState.At(new float3(0, -3, 0), new float3(0, 0, 1), new float3(0, 1, 0), default); for (int i = 0; i < 240 * 30; i++) { float k = (i % 200 < 20 ? 2 * 1.5f * 2.2f : 0.7f) * s.JawN * math.pow(kg, 1f / 3f); /* no jaw passes on more than this */ var o = Spine.Step(ref a, b, new SpineInput { LineN = new float3((float)rng.NextDouble() - .5f, (float)rng.NextDouble(), (float)rng.NextDouble() - .5f) * k, Toward = math.normalize(new float3(math.sin(i * .01f), -.3f, math.cos(i * .013f))), Speed = 5, Strength = 1, Shake = i % 500 < 200 ? 1 : 0, SurfaceY = 0, BottomY = -4 }, 1f / 240); worst = math.max(worst, math.length(o.Velocity)); Assert.IsTrue(math.isfinite(math.csum(o.Centre)) && worst < 20, $"{kg} kg at step {i}: {worst} m/s"); Assert.Greater(o.Centre.y, -4.3f); } TestContext.WriteLine($"{kg} kg: fastest {worst:F1} m/s"); }
+            // Yanks in a new random direction every step. At the surface a yank can throw it out of the water, and the line then goes slack above the rod, as a real one would. Steps eight times finer give the same top speeds, about 20 m/s for the smallest fish under a pull of 25 times its weight.
+            var s = FishSpecies.SummerFlounder;
+            foreach (bool deep in new[] { true, false }) foreach (float kg in new[] { 0.4f, 2f, 10f })
+            {
+                float worst = 0, high = 0; var rng = new Random(3); SpineShape.Build(s, s.LengthFor(kg), kg, out var b); var a = SpineState.At(new float3(0, -3, 0), new float3(0, 0, 1), new float3(0, 1, 0), default);
+                for (int i = 0; i < 240 * 30; i++)
+                {
+                    float k = (i % 200 < 20 ? 2 * 1.5f * 2.2f : 0.7f) * s.JawN * math.pow(kg, 1f / 3f); /* no jaw passes on more than this */ if (!deep && high > 2) k = 0;
+                    var o = Spine.Step(ref a, b, new SpineInput { LineN = new float3((float)rng.NextDouble() - .5f, (float)rng.NextDouble(), (float)rng.NextDouble() - .5f) * k, Toward = math.normalize(new float3(math.sin(i * .01f), -.3f, math.cos(i * .013f))), Speed = 5, Strength = 1, Shake = i % 500 < 200 ? 1 : 0, SurfaceY = deep ? 1000 : 0, BottomY = -4 }, 1f / 240);
+                    high = o.Centre.y; worst = math.max(worst, math.length(o.Velocity)); Assert.IsTrue(math.isfinite(math.csum(o.Centre)) && worst < 25, $"{kg} kg, deep {deep}, step {i}: {worst} m/s"); Assert.Greater(o.Centre.y, -4.3f);
+                }
+                TestContext.WriteLine($"{kg} kg, deep {deep}: fastest {worst:F1} m/s");
+            }
         }
     }
 }

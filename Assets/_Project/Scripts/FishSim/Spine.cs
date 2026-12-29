@@ -84,7 +84,7 @@ namespace Leviathan.FishSim
     public static unsafe class Spine
     {
         public const double Rho = 1025, G = 9.81;
-        const int N = SpineShape.N, K = SpineShape.K, SubSteps = 3;
+        const int N = SpineShape.N, K = SpineShape.K, SubSteps = 4;
 
         public static SpineOutput Step(ref SpineState s, in SpineShape b, in SpineInput i, float dt)
         {
@@ -123,9 +123,13 @@ namespace Leviathan.FishSim
         }
         static double3 Unit(double3 a) { double m = math.length(a); return m > 1e-9 ? a / m : new double3(1, 0, 0); }
 
-        static void Kinematics(SpineState* s, SpineShape* b, double* R, double* P)
+        static void Turn(SpineState* s, double* R)
         {
             double x = s->Qx, y = s->Qy, z = s->Qz, w = s->Qw; R[0] = 1 - 2 * (y * y + z * z); R[1] = 2 * (x * y - z * w); R[2] = 2 * (x * z + y * w); R[3] = 2 * (x * y + z * w); R[4] = 1 - 2 * (x * x + z * z); R[5] = 2 * (y * z - x * w); R[6] = 2 * (x * z - y * w); R[7] = 2 * (y * z + x * w); R[8] = 1 - 2 * (x * x + y * y);
+        }
+        static void Kinematics(SpineState* s, SpineShape* b, double* R, double* P)
+        {
+            Turn(s, R);
             P[0] = s->Pos.x; P[1] = s->Pos.y; P[2] = s->Pos.z;
             for (int i = 1; i < N; i++) { double* A = R + i * 9 - 9, B = A + 9; double l = b->Len[i - 1], c = Math.Cos(s->Q[i]), n = Math.Sin(s->Q[i]); for (int r = 0; r < 3; r++) { P[i * 3 + r] = P[i * 3 - 3 + r] - A[r * 3] * l; B[r * 3] = A[r * 3] * c - A[r * 3 + 2] * n; B[r * 3 + 1] = A[r * 3 + 1]; B[r * 3 + 2] = A[r * 3] * n + A[r * 3 + 2] * c; } }
         }
@@ -179,7 +183,7 @@ namespace Leviathan.FishSim
             double q0 = 0, q1 = 0, q2 = 0;
             for (int i = 0; i < N; i++)
             {
-                double* u = v + i * 6, r = R + i * 9, p = pA + i * 6; double l = b->Len[i], along = u[3] - (r[0] * flow.x + r[3] * flow.y + r[6] * flow.z), wy = u[4] - u[2] * l - (r[1] * flow.x + r[4] * flow.y + r[7] * flow.z), wz = u[5] + u[1] * l - (r[2] * flow.x + r[5] * flow.y + r[8] * flow.z), up = Math.Max(0, along), on = up / (up + .08), mz = b->EdgeZ[i + 1] * wet[i], my = b->EdgeY[i + 1] * wet[i];
+                double* u = v + i * 6, r = R + i * 9, p = pA + i * 6; double l = b->Len[i], along = u[3] - (r[0] * flow.x + r[3] * flow.y + r[6] * flow.z), wy = u[4] - u[2] * l - (r[1] * flow.x + r[4] * flow.y + r[7] * flow.z), wz = u[5] + u[1] * l - (r[2] * flow.x + r[5] * flow.y + r[8] * flow.z), up = Math.Max(0, along), k2 = (wy * wy + wz * wz) / (4 * (up * up + .25)), on = up / (up + .08), k3 = (up * up + wy * wy + wz * wz) / 16, held = wet[i] / (1 + k2 * k2 + k3 * k3), mz = b->EdgeZ[i + 1] * held, my = b->EdgeY[i + 1] * held; // the theory needs water that follows the body; broadside, past about 60 degrees, or when a yank throws it faster than 4 m/s, it breaks away and only drag is left [E]
                 double o0 = .5 * (mz * wz * wz + my * wy * wy) * on, o1 = -my * up * wy, o2 = -mz * up * wz, ax = 0, ay = 0, az = 0; if (i > 0) { double c = Math.Cos(s->Q[i]), n = Math.Sin(s->Q[i]); ax = c * q0 - n * q2; ay = q1; az = n * q0 + c * q2; }
                 double Fx = o0 - ax, Fy = o1 - ay, Fz = o2 - az, xm = -l / 2; p[3] -= Fx; p[4] -= Fy; p[5] -= Fz; p[1] += xm * Fz; p[2] -= xm * Fy; force[i * 3] += r[0] * Fx + r[1] * Fy + r[2] * Fz; force[i * 3 + 1] += r[3] * Fx + r[4] * Fy + r[5] * Fz; force[i * 3 + 2] += r[6] * Fx + r[7] * Fy + r[8] * Fz; q0 = o0; q1 = o1; q2 = o2;
             }
@@ -204,9 +208,12 @@ namespace Leviathan.FishSim
                 a[0] = cs * p[0] - sn * p[2] + c[0]; a[1] = p[1]; a[2] = sn * p[0] + cs * p[2] + c[2]; a[3] = cs * lx - sn * lz + c[3]; a[4] = ly; a[5] = sn * lx + cs * lz + c[5]; double w = uu[i]; for (int k = 0; k < 6; k++) w -= u[k] * a[k]; double qdd = w / D[i]; a[1] += qdd; s->Qd[i] += qdd * dt; s->Q[i] += s->Qd[i] * dt;
             }
             // 3. Move.
-            for (int k = 0; k < 6; k++) s->V[k] += acc[k] * dt;
-            s->Pos += new double3(R[0] * s->V[3] + R[1] * s->V[4] + R[2] * s->V[5], R[3] * s->V[3] + R[4] * s->V[4] + R[5] * s->V[5], R[6] * s->V[3] + R[7] * s->V[4] + R[8] * s->V[5]) * dt;
+            // The nose's speed is carried in world axes, because turning it along with a spinning head in small steps would add speed from nowhere.
+            double wx0 = s->V[0], wy0 = s->V[1], wz0 = s->V[2], ux = s->V[3] + (acc[3] + wy0 * s->V[5] - wz0 * s->V[4]) * dt, uy = s->V[4] + (acc[4] + wz0 * s->V[3] - wx0 * s->V[5]) * dt, uz = s->V[5] + (acc[5] + wx0 * s->V[4] - wy0 * s->V[3]) * dt;
+            double3 go = new double3(R[0] * ux + R[1] * uy + R[2] * uz, R[3] * ux + R[4] * uy + R[5] * uz, R[6] * ux + R[7] * uy + R[8] * uz); s->Pos += go * dt;
+            for (int k = 0; k < 3; k++) s->V[k] += acc[k] * dt; { double spin = s->V[0] * s->V[0] + s->V[1] * s->V[1] + s->V[2] * s->V[2], lose = 1 / (1 + dt * spin / 1000); for (int k = 0; k < 3; k++) s->V[k] *= lose; } // flesh and slime eat a wild spin; at 10 rad/s it is a tenth per second [E]
             double hx = s->V[0] * dt / 2, hy = s->V[1] * dt / 2, hz = s->V[2] * dt / 2, Qx = s->Qx, Qy = s->Qy, Qz = s->Qz, Qw = s->Qw, nx = Qx + Qw * hx + Qy * hz - Qz * hy, ny = Qy + Qw * hy + Qz * hx - Qx * hz, nz = Qz + Qw * hz + Qx * hy - Qy * hx, nw = Qw - Qx * hx - Qy * hy - Qz * hz, len = Math.Sqrt(nx * nx + ny * ny + nz * nz + nw * nw); s->Qx = nx / len; s->Qy = ny / len; s->Qz = nz / len; s->Qw = nw / len;
+            Turn(s, R); s->V[3] = R[0] * go.x + R[3] * go.y + R[6] * go.z; s->V[4] = R[1] * go.x + R[4] * go.y + R[7] * go.z; s->V[5] = R[2] * go.x + R[5] * go.y + R[8] * go.z;
             o->MusclePower += (float)(power / SubSteps); o->Wet = (float)allWet;
         }
 

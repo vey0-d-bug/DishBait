@@ -23,7 +23,7 @@ namespace Leviathan.FishSim
         // drives, 0..1
         public float Full, Fear, White, Red;       // stomach, fright, fast muscle, slow muscle
         // what it is after. Its own belief, updated only by its senses.
-        public float3 Home, Goal; public float GoalTimer; public uint Wander;
+        public float3 Home, Goal; public float GoalTimer; public uint Wander; public float Detour, DetourSide;
         public float3 BaitAt, BaitVel; public float Belief, BaitLost, WatchTimer; public uint BaitToken; public SenseChannel BaitSense;
         public float3 ScentDir; public float ScentAge, ScentCast, Sniff, SoundTimer, Bored; public float3 SoundDir;
         public float3 FleeDir; public float FleeTimer; public TraceReason FleeWhy;

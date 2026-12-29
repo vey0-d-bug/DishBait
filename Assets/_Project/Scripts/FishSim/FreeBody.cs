@@ -10,6 +10,8 @@ namespace Leviathan.FishSim
         public static bool Solid(SubstrateId s) => s == SubstrateId.ArtificialReef || s == SubstrateId.Timber || s == SubstrateId.Bedrock;
         static bool Free(IWaterField water, float3 p, float depthNeeded) { var w = water.Sample(p); return w.Depth > depthNeeded && !Solid(w.Substrate); }
 
+        static bool Open(IWaterField water, float3 p, float2 d, float ahead, float need) => Free(water, p + new float3(d.x, 0, d.y) * ahead, need) && Free(water, p + new float3(d.x, 0, d.y) * (ahead * 0.5f), need);
+
         public static void Step(FishSpecies s, ref FishCore f, in Intent want, IWaterField water, in WaterColumnSample here, float dt)
         {
             float bed = -here.Depth, L = f.Length, speed = want.Speed; bool still = speed < 0.01f; float3 go = want.Toward;
@@ -24,10 +26,12 @@ namespace Leviathan.FishSim
                 if (m > 0.05f)
                 {
                     h /= m; float ahead = 0.5f + L + math.length(f.Vel) * 0.35f, need = 0.3f + L * 0.3f; float2 pick = h; bool found = false;
-                    for (int k = 0; k < 9 && !found; k++)
-                    {
-                        float a = math.radians(k == 0 ? 0 : (k + 1) / 2 * 35f) * (k % 2 == 1 ? f.Hand : -f.Hand); float2 d = new float2(h.x * math.cos(a) - h.y * math.sin(a), h.x * math.sin(a) + h.y * math.cos(a));
-                        if (Free(water, f.Pos + new float3(d.x, 0, d.y) * ahead, need) && Free(water, f.Pos + new float3(d.x, 0, d.y) * ahead * 0.5f, need)) { pick = d; found = true; }
+                    if (Open(water, f.Pos, h, ahead, need)) { f.Detour -= dt; found = f.Detour <= 0; }
+                    else { if (f.Detour <= 0) f.DetourSide = f.Hand; f.Detour = 1.2f; }
+                    for (int side = 0; side < 2 && !found; side++)
+                    {   // Having picked a side, it keeps to it until the way is clear, or it would dither in front of a wall.
+                        for (int k = 1; k <= 9 && !found; k++) { float a = math.radians(k * 18f) * f.DetourSide; float2 d = new float2(h.x * math.cos(a) - h.y * math.sin(a), h.x * math.sin(a) + h.y * math.cos(a)); if (Open(water, f.Pos, d, ahead, need)) { pick = d; found = true; } }
+                        if (!found) f.DetourSide = -f.DetourSide;
                     }
                     if (!found) speed = 0; go.x = pick.x * m; go.z = pick.y * m;
                 }

@@ -49,13 +49,15 @@ namespace Leviathan.FishSim
             float3 dir = to / math.max(1e-4f, r.Metres), kd = WaterFormulas.Kd(w.AbsorptionPerMetre, w.ScatteringPerMetre), beam = WaterFormulas.Beam(w.AbsorptionPerMetre, w.ScatteringPerMetre);
             float3 down = o.DownwellingLux, surface = down / WaterFormulas.Transmittance(kd, math.max(0f, -target.y));
             // The object: its own colour lit by the daylight that gets there, dimmed on the way, plus the glow of the water in between.
-            float3 thing = down * (reflect * 0.45f + flash * 1.5f) / math.PI * o.Transmittance + WaterFormulas.Glow(w.AbsorptionPerMetre, w.ScatteringPerMetre, w.PhaseG, surface, w.SunDirection, -eye.y, dir, r.Metres);
+            // From below you see its shaded side, from above its lit one, and no solid thing is evenly lit, so it has a lighter and a darker part [E].
+            float lit = dir.y > 0 ? math.lerp(0.35f, 0.08f, dir.y) : math.lerp(0.35f, 1f, -dir.y); float3 between = WaterFormulas.Glow(w.AbsorptionPerMetre, w.ScatteringPerMetre, w.PhaseG, surface, w.SunDirection, -eye.y, dir, r.Metres), full = down / math.PI * o.Transmittance;
+            float3 light = full * (reflect * lit * 1.5f + flash * 1.5f) + between, dark = full * (reflect * lit * 0.5f) + between;
             // Behind it: open water, or the bottom when the line of sight runs into it.
             float3 behind; float hit = dir.y < -1e-3f ? math.max(r.Metres, (bottomY - eye.y) / dir.y) : -1f;
             if (hit > 0f && hit < 60f) behind = surface * WaterFormulas.Transmittance(kd, math.max(0f, -bottomY)) * bottomReflect / math.PI * WaterFormulas.Transmittance(beam, hit) + WaterFormulas.Glow(w.AbsorptionPerMetre, w.ScatteringPerMetre, w.PhaseG, surface, w.SunDirection, -eye.y, dir, hit);
             else behind = WaterFormulas.Glow(w.AbsorptionPerMetre, w.ScatteringPerMetre, w.PhaseG, surface, w.SunDirection, -eye.y, dir, -1f);
             float best = 0;
-            for (int c = 0; c < 2; c++) { float3 k = c == 0 ? s.BandsA : s.BandsB; float a = math.dot(thing, k), b = math.max(1e-12f, math.dot(behind, k)); best = math.max(best, math.abs(a - b) / b * (c == 0 ? s.ConeWeight.x : s.ConeWeight.y)); }
+            for (int c = 0; c < 2; c++) { float3 k = c == 0 ? s.BandsA : s.BandsB; float b = math.max(1e-12f, math.dot(behind, k)); best = math.max(best, math.max(math.abs(math.dot(light, k) - b), math.abs(math.dot(dark, k) - b)) / b * (c == 0 ? s.ConeWeight.x : s.ConeWeight.y)); }
             r.Background = behind.x + behind.y + behind.z;
             float need = NeededContrast(s, r.Background), size = SizeShare(s, 2f * math.sqrt(math.max(0f, area) / math.PI), r.Metres);
             r.Ratio = best * size / need * (moving ? 1f : 0.5f); // a still thing is about twice as hard to notice [E]

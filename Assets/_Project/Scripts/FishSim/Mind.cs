@@ -34,7 +34,7 @@ namespace Leviathan.FishSim
     public static class Mind
     {
         public const float ForgetSeconds = 17280f;  // time for a fright to fade to a third: six game days [E]
-        const float Approach = 0.10f, Take = 0.20f, GiveUp = 0.04f; // value a bait needs [E]
+        public const float Approach = 0.22f, Take = 0.32f, GiveUp = 0.12f; // value a bait needs [E]
 
         struct Loss { public TraceReason Why; public float Size; public void Add(TraceReason why, float size) { if (size > Size) { Size = size; Why = why; } } }
 
@@ -57,8 +57,8 @@ namespace Leviathan.FishSim
             float food = 1f / (1f + math.exp(-x)); // [E] weights
             loss.Add(TraceReason.TooSlow, (1f - life) * (1f - smell) * 0.45f); loss.Add(TraceReason.LineSeen, line * (0.5f + wary) * 0.7f); loss.Add(TraceReason.KnownLure, known * 0.9f);
 
-            float comfort = Comfort(s, w.TempC, w.Oxygen), appetite = math.saturate(f.Hunger * 1.35f) * comfort;
-            loss.Add(TraceReason.NotHungry, (1f - math.saturate(f.Hunger * 1.35f)) * 0.8f);
+            float comfort = Comfort(s, w.TempC, w.Oxygen), appetite = math.saturate(f.Hunger * 1.2f) * comfort;
+            loss.Add(TraceReason.NotHungry, (1f - math.saturate(f.Hunger * 1.2f)) * 0.8f);
             loss.Add(w.Oxygen < s.MinOxygen + 1.5f ? TraceReason.LowOxygen : w.TempC < s.TempOpt ? TraceReason.WaterTooCold : TraceReason.WaterTooWarm, (1f - comfort) * 0.8f);
 
             // What it costs: rising off the sand in plain view, chasing something fast, being tired or frightened.
