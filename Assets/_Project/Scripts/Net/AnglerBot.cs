@@ -25,7 +25,7 @@ namespace Leviathan.Net
             {
                 var s = i % 6 == 5 ? SectorId.JerseyReef : i % 5 == 4 ? SectorId.ChinookRun : i % 3 == 2 ? SectorId.NordicFjord : i % 3 == 1 ? SectorId.TimberlineMarina : SectorId.AlpineLake;
                 var prof = new PlayerProfile { Name = Names[i % Names.Length], Xp = 60f * Mathf.Pow(rng.Range(14, 44), 2), Credits = rng.Int(300, 9000), Gear = GearFor(s, rng) };
-                prof.OwnedRods = new List<int> { 0, 1, 2, 3 }; prof.OwnedReels = new List<int> { 0, 1, 2, 3 }; prof.OwnedLines = new List<int> { 0, 1, 2, 3 }; prof.OwnedLures = new List<int> { 0, 1, 2, 3, 4, 5, 6, 7, 8 }; prof.OwnedWeights = new List<int> { 0, 1, 2, 3, 4, 5, 6 }; prof.OwnedLeaders = new List<int> { 0, 1, 2, 3 };
+                prof.OwnedRods = new List<int> { 0, 1, 2, 3, 4 }; prof.OwnedReels = new List<int> { 0, 1, 2, 3, 4 }; prof.OwnedLines = new List<int> { 0, 1, 2, 3 }; prof.OwnedLures = new List<int> { 0, 1, 2, 3, 4, 5, 6, 7, 8 }; prof.OwnedWeights = new List<int> { 0, 1, 2, 3, 4, 5, 6 }; prof.OwnedLeaders = new List<int> { 0, 1, 2, 3 };
                 var p = w.Join(prof, s, true); p.Bot = new AnglerBot(rng.Next(), s); p.Party = (ushort)(1 + i / 4); p.Bot.ChooseSpot(w, p); p.Pos = p.Bot.spot;
             }
         }
@@ -33,7 +33,7 @@ namespace Leviathan.Net
         static Loadout GearFor(SectorId s, Rng r) => s switch
         {
             SectorId.NordicFjord => new Loadout(3, 3, 3, r.Chance(0.6f) ? 6 : 5, 0, 3),
-            SectorId.JerseyReef => new Loadout(r.Chance(0.5f) ? 2 : 3, r.Int(1, 3), 1, r.Chance(0.5f) ? 7 : 8, r.Int(3, 6), r.Int(1, 3)),
+            SectorId.JerseyReef => new Loadout(4, 4, 1, r.Chance(0.3f) ? 7 : 8, r.Int(4, 7), r.Int(1, 3)),
             SectorId.ChinookRun => new Loadout(2, 1, 1, r.Chance(0.6f) ? 2 : 0),
             _ => new Loadout(r.Int(0, 2), r.Int(0, 2), r.Int(0, 3), r.Int(0, 5)),
         };
@@ -93,12 +93,12 @@ namespace Leviathan.Net
                         plan2 = CastPlanner.Best(w, p, spotYaw, p.BoatId >= 0 ? 180f : 60f, who, rng); aimYaw = plan2.Yaw; power = plan2.Power; charged = true; timer = 1f; break;
                     }
                     if (p.Sector == SectorId.NordicFjord && w.AssistBoss(p)) { charged = false; break; }
-                    input.Cast = true; break;
+                    input.Cast = true; if (s.Gear.ReelDef.Drops) { charged = false; castsLeft--; reelTimer = rng.Range(25f, 70f); reeling = false; } break; // a dropped rig is fished along the bottom for a while
                 case AnglerState.ChargingCast: input.Cast = s.Charge < power; if (!input.Cast) { charged = false; castsLeft--; reelTimer = rng.Range(1.5f, 5f); reeling = false; } break;
                 case AnglerState.LureInWater:
                     reelTimer -= dt; float want = s.Gear.LureDef.RunDepth;
                     if (reelTimer <= 0) { reeling = !reeling; reelTimer = reeling ? rng.Range(1.8f, 5f) : rng.Range(0.4f, 1.6f); }
-                    input.Cast = s.LineDepth < want * 0.7f && s.Gear.LureDef.Type is not (LureType.Crankbait or LureType.Fly) && s.StateTime < 60 ? false : reeling; input.RodLift = 0.4f + 0.3f * Mathf.Sin(s.StateTime * 2f); if (w.Relocating(p)) input.Cast = true; if (s.Stuck) { input.Cast = false; input.Strike = rng.Chance(0.03f); }
+                    input.Cast = s.Gear.ReelDef.Drops ? reeling && s.StateTime > 20f : s.LineDepth < want * 0.7f && s.Gear.LureDef.Type is not (LureType.Crankbait or LureType.Fly) && s.StateTime < 60 ? false : reeling; input.RodLift = 0.4f + 0.3f * Mathf.Sin(s.StateTime * 2f); if (w.Relocating(p)) input.Cast = true; if (s.Stuck) { input.Cast = false; input.Strike = rng.Chance(0.03f); }
                     strikeAt = -1; break;
                 case AnglerState.BiteAlert: if (strikeAt < 0) strikeAt = who.StrikeDelay(rng); if (s.StateTime > strikeAt) input.Strike = true; break;
                 case AnglerState.Fighting:

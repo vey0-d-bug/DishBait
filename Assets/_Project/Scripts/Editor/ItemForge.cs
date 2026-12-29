@@ -20,6 +20,8 @@ namespace Leviathan.EditorTools
         {
             ("SpinningReel", "SpinBody", new[] { "SpinBody" }, false), ("SpinningReel", "SpinRotor", new[] { "SpinRotor" }, false), ("SpinningReel", "SpinSpool", new[] { "SpinSpool" }, false), ("SpinningReel", "SpinHandle", new[] { "SpinHandle" }, false), ("SpinningReel", "SpinLineBraid", new[] { "SpinLine" }, false), ("SpinningReel", "SpinLineClear", new[] { "SpinLine" }, false),
             ("RodHandleAndGuides", "HandleSpin", new[] { "RodHandle" }, false), ("RodHandleAndGuides", "Guide0", new[] { "Guide0" }, false), ("RodHandleAndGuides", "Guide1", new[] { "Guide1" }, false), ("RodHandleAndGuides", "Guide2", new[] { "Guide2" }, false), ("RodHandleAndGuides", "Guide3", new[] { "Guide3" }, false), ("RodHandleAndGuides", "Guide4", new[] { "Guide4" }, false), ("RodHandleAndGuides", "Guide5", new[] { "Guide5" }, false), ("RodHandleAndGuides", "TipTop", new[] { "TipTop" }, false),
+            ("DriftReel", "DriftBody", new[] { "DriftBody" }, false), ("DriftReel", "DriftSpool", new[] { "DriftSpool" }, false), ("DriftReel", "DriftLine", new[] { "DriftLine" }, false), ("DriftReel", "DriftStar", new[] { "DriftStar" }, false), ("DriftReel", "DriftHandle", new[] { "DriftHandle" }, false), ("DriftReel", "DriftLever", new[] { "DriftLever" }, false),
+            ("DriftRod", "DriftRodHandle", new[] { "DriftRodHandle" }, false), ("DriftRod", "DriftGuide0", new[] { "DriftGuide0" }, false), ("DriftRod", "DriftGuide1", new[] { "DriftGuide1" }, false), ("DriftRod", "DriftGuide2", new[] { "DriftGuide2" }, false), ("DriftRod", "DriftGuide3", new[] { "DriftGuide3" }, false), ("DriftRod", "DriftGuide4", new[] { "DriftGuide4" }, false), ("DriftRod", "DriftGuide5", new[] { "DriftGuide5" }, false), ("DriftRod", "DriftGuide6", new[] { "DriftGuide6" }, false), ("DriftRod", "DriftGuide7", new[] { "DriftGuide7" }, false), ("DriftRod", "DriftGuide8", new[] { "DriftGuide8" }, false), ("DriftRod", "DriftGuide9", new[] { "DriftGuide9" }, false), ("DriftRod", "DriftTipTop", new[] { "DriftTipTop" }, false),
             ("LurePerchCrank", "LureCrank", new[] { "LureBody", "HookFront", "HookRear" }, true), ("SinkerRigHighLow", "LureHiLo", new[] { "RigLine", "Hook0", "Hook1", "Bait0", "Bait1", "Sinker" }, true),
         };
 
@@ -46,6 +48,7 @@ namespace Leviathan.EditorTools
             static int Lod(Renderer r) => r.name[^1] - '0'; int made = 0;
             foreach (var (item, prefab, parts, keep) in Make)
             {
+                if (!Directory.Exists($"{Raw}/{item}")) continue;
                 var root = new GameObject("New" + prefab); foreach (var part in parts)
                 {
                     var hold = parts.Length > 1 ? new GameObject(part).transform : root.transform; if (hold != root.transform) hold.SetParent(root.transform, false); bool placed = false;

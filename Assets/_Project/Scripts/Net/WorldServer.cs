@@ -83,7 +83,7 @@ namespace Leviathan.Net
         {
             Sectors[(int)p.Sector].Sessions.Remove(p.Session);
             foreach (var q in Sectors) foreach (var b in q.Boats) if (b.Pilot == p.Id) b.Pilot = 0;
-            p.Sector = sector; var s = Sectors[(int)sector]; p.Session.MoveTo(s.Eco); p.Session.Surface = s.Sea != null ? s.Surface : null; s.Sessions.Add(p.Session);
+            p.Sector = sector; var s = Sectors[(int)sector]; p.Session.MoveTo(s.Eco); if (!p.IsBot) { p.Profile.Arrive(sector); p.Session.Equip(p.Profile.Gear); } p.Session.Surface = s.Sea != null ? s.Surface : null; s.Sessions.Add(p.Session);
             var spot = at ?? WorldLayout.Spawn[(int)sector]; p.Pos = spot.Pos; p.Yaw = spot.Yaw; p.BoatId = -1;
             if (s.Boats.Count > 0) { int boat = p.IsBot ? 1 + (int)(p.Id % (uint)(s.Boats.Count - 1)) : 0; int aboard = 0; foreach (var o in Players.Values) if (o != p && o.Sector == sector && o.BoatId == boat) aboard++; p.BoatId = (short)boat; p.DeckPos = WorldLayout.BoatDeckSpots[aboard % WorldLayout.BoatDeckSpots.Length]; if (s.Boats[boat].Pilot == 0) s.Boats[boat].Pilot = p.Id; }
             p.Input = new AnglerInput { Aim = Quaternion.Euler(0, p.Yaw, 0) * Vector3.forward }; p.Dirty = true;
@@ -183,7 +183,7 @@ namespace Leviathan.Net
             }
             b.Body.Throttle = throttle; b.Body.Steer = steer; b.Body.Step(dt, s.Surface);
             // The player boat drifts with a sea anchor, so an unattended one does not wander into the cliffs.
-            if (Mathf.Abs(throttle) < 0.01f) { Vector3 v = b.Body.Vel; float k = Mathf.Exp(-dt * 0.8f); b.Body.Vel = new Vector3(v.x * k, v.y, v.z * k); }
+            if (Mathf.Abs(throttle) < 0.01f) { Vector3 v = b.Body.Vel, set = s.Id == SectorId.JerseyReef ? Clock.Tide(s.Id) * 0.45f + s.Weather.Now.WindVector * 0.018f : Vector3.zero; float k = Mathf.Exp(-dt * 0.8f); b.Body.Vel = new Vector3(Mathf.Lerp(set.x, v.x, k), v.y, Mathf.Lerp(set.z, v.z, k)); } // off Jersey the whole fleet drifts with tide and wind
             if (s.Bed.DepthAt(b.Body.Pos.x, b.Body.Pos.z) < 3f) { Vector3 n = s.Bed.NormalAt(b.Body.Pos.x, b.Body.Pos.z); n.y = 0; b.Body.Vel += n.normalized * dt * 6f; }
         }
     }

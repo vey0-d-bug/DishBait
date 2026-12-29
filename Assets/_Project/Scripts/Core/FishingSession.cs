@@ -68,7 +68,7 @@ namespace Leviathan.Core
         public const float SnapTension = 0.95f;
         public const float StrikeWindow = 1.15f;
 
-        Ecosystem eco; readonly Rng rng; bool castWas, strikeWas; Vector3 stuckAt; float stuckHold, rubTimer, overload, burst, burstTimer, drive, shake, shakeSize, biteQuality, jumpTimer; Vector3 runDir, wantDir = Vector3.forward; enum Move : byte { Run, Dig, Shake, Rest } Move move;
+        Ecosystem eco; readonly Rng rng; bool castWas, strikeWas, dropHeld, touched; Vector3 stuckAt; float stuckHold, rubTimer, overload, burst, burstTimer, drive, shake, shakeSize, biteQuality, jumpTimer; Vector3 runDir, wantDir = Vector3.forward; enum Move : byte { Run, Dig, Shake, Rest } Move move;
 
         public FishingSession(uint id, string name, Ecosystem e, Loadout gear, ulong seed) { Id = id; AnglerName = name; eco = e; rng = new Rng(seed ^ id * 7919UL); Equip(gear); }
 
@@ -94,7 +94,7 @@ namespace Leviathan.Core
             Butt = input.Butt;
             Vector3 aim = input.Aim.sqrMagnitude > 0.01f ? input.Aim.normalized : Vector3.forward;
             Vector3 flat = new Vector3(aim.x, 0, aim.z).normalized;
-            float raise = State == AnglerState.ChargingCast ? Mathf.Lerp(62, 118, Charge) : State == AnglerState.Flight ? 32 : State == AnglerState.Fighting ? Mathf.Lerp(28, 74, input.RodLift) : Mathf.Lerp(38, 62, input.RodLift);
+            float raise = State == AnglerState.ChargingCast ? Mathf.Lerp(62, 118, Charge) : State == AnglerState.Flight && !Gear.ReelDef.Drops ? 32 : State == AnglerState.Fighting ? Mathf.Lerp(28, 74, input.RodLift) : Mathf.Lerp(38, 62, input.RodLift);
             Vector3 dir = Quaternion.AngleAxis(-raise, Vector3.Cross(Vector3.up, flat)) * flat;
             RodDir = Vector3.Slerp(RodDir, dir, 1f - Mathf.Exp(-dt * (State == AnglerState.Flight ? 16f : 6f)));
             Vector3 load = Vector3.zero;
@@ -108,7 +108,8 @@ namespace Leviathan.Core
             {
                 case AnglerState.Idle:
                     LurePos = RodTip + Vector3.down * 0.45f; LureVel = Vector3.zero; LureWet = false; LineOut = 0.45f; TensionN = 0; DragSlip = 0;
-                    if (input.Cast && !castWas) { Charge = 0; Set(AnglerState.ChargingCast); Raise(SessionEvent.CastStarted); }
+                    if (input.Cast && !castWas && Gear.ReelDef.Drops) { LurePos = RodTip; LureVel = flat * 0.5f + Vector3.down * 0.8f; dropHeld = true; touched = false; Set(AnglerState.Flight); Raise(SessionEvent.CastReleased); }
+                    else if (input.Cast && !castWas) { Charge = 0; touched = false; Set(AnglerState.ChargingCast); Raise(SessionEvent.CastStarted); }
                     break;
                 case AnglerState.ChargingCast:
                     LurePos = RodTip + Vector3.down * 0.45f;
@@ -166,7 +167,8 @@ namespace Leviathan.Core
             Vector3 to = RodTip - p; float dist = to.magnitude; Vector3 pull = to / Mathf.Max(0.01f, dist);
             // The slanted part of the line under water is what the current pushes on.
             float flow = Current.magnitude, depth = Mathf.Max(0, level - p.y), wetLine = dist * Mathf.Clamp01(depth / Mathf.Max(0.1f, RodTip.y - p.y)), push = BottomRig.LineDragN(wetLine, flow, Gear.LineDef);
-            bool reeling = input.Cast; Vector3 v; float aside = new Vector2(to.x, to.z).magnitude; // from a deck the tip stays metres above the lure, so nearness is judged sideways
+            if (!input.Cast) dropHeld = false; // the press that let the rig down does not reel it back up
+            bool reeling = input.Cast && !dropHeld; if (reeling) touched = false; Vector3 v; float aside = new Vector2(to.x, to.z).magnitude; // from a deck the tip stays metres above the lure, so nearness is judged sideways
             if (reeling)
             {
                 float speed = Stats.RetrieveSpeed * 0.62f;
@@ -183,7 +185,7 @@ namespace Leviathan.Core
                 if (!weighted && lure.Type != LureType.Fly && -p.y > lure.MaxDepth) sink = 0;
                 // Too light for the tide: the rig is carried along, and the pull of the line lifts it off the sand.
                 float hold = BottomRig.Hold(Gear.RigGrams, wetLine, flow, Gear.LineDef); sink = Mathf.Lerp(sink * hold - 0.9f * flow * (1f - hold) * Mathf.Clamp01((level - p.y) / 8f), sink, hold * hold);
-                v = Vector3.down * sink + Current * (1f - (OnBottom ? hold : 0.35f * hold)); LineOut = Mathf.Max(LineOut, dist);
+                v = Vector3.down * sink + Current * (1f - (OnBottom ? hold : 0.35f * hold)); if (!touched) LineOut = Mathf.Max(LineOut, dist);
                 TensionN = Mathf.Lerp(TensionN, 0.4f + lure.MassG * 0.004f + 0.5f * push, 1f - Mathf.Exp(-dt * 3f));
             }
             LureVel = Vector3.Lerp(LureVel, v, 1f - Mathf.Exp(-dt * 5f)); LureSpeed = LureVel.magnitude;
@@ -191,8 +193,14 @@ namespace Leviathan.Core
             float bed = eco.Bed.HeightAt(p.x, p.z); OnBottom = p.y < bed + 0.35f;
             if (p.y < bed + 0.05f)
             {
-                p.y = bed + 0.05f; AddWear(LureSpeed * dt * 0.0006f);
+                p.y = bed + 0.05f; AddWear(LureSpeed * dt * 0.0006f); if (!touched && !reeling) { touched = true; LineOut = Vector3.Distance(RodTip, p) + 1.2f; }
                 if (reeling && rng.Chance(dt * 0.004f)) { AddWear(0.06f); Raise(SessionEvent.Snagged); }
+            }
+            if (touched && !reeling)
+            {
+                // The spool is thumbed once the sinker is down. As the boat drifts the tight line drags the rig along the bottom, and a little line is let out to keep it there.
+                Vector3 taut = RodTip - p; float reach = taut.magnitude, over = reach - LineOut; if (over > 0) { p += taut / reach * over; TensionN = Mathf.Lerp(TensionN, 2f + Gear.RigGrams * 0.006f + 0.5f * push, 1f - Mathf.Exp(-dt * 4f)); if (p.y < bed + 0.05f) p.y = bed + 0.05f; }
+                if (p.y > bed + 0.3f && LineOut < 1.35f * Mathf.Max(1f, RodTip.y - bed)) LineOut += 0.9f * dt;
             }
             float wreck = Wrecks.Distance(Sector, eco.Bed, p);
             if (wreck < 0.08f)

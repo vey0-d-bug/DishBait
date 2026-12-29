@@ -207,6 +207,22 @@ namespace Leviathan.Tests
             }
             Debug.Log($"[LVN] hooked fluke, {secs:0} s: heading flips {flips / secs:0.0} per s, fastest tail beat {tail:0.0} per s, hardest jolt {jolt / 9.81f:0.0} g, resting {100 * rest / secs:0}%, boring down {100 * down / secs:0}%, widest head shake {shakes:0} deg, hardest pull {pull / 9.81f:0.0} kg"); Assert.Less(flips / secs, 1.2f); Assert.Less(tail, 4.5f); Assert.Less(jolt, 20); Assert.Greater(rest / secs, .12f); Assert.Greater(down / secs, .08f);
         }
+        /// <summary>Jersey style: one press lets the rig straight down, and then the drifting boat drags it along the sand.</summary>
+        [Test] public void ADriftRigDropsStraightDownAndDragsTheBottom()
+        {
+            var e = TestWorld.Eco(SectorId.JerseyReef, 25, 0.01f); e.Fish.Clear(); var s = TestWorld.Session(e, Loadout.FlukeDrift); s.Current = Vector3.right * .4f; Vector3 butt = new(0, 2.4f, 0); float bed(Vector3 p) => e.Bed.HeightAt(p.x, p.z); AnglerInput In(bool c) => new() { Cast = c, Aim = Vector3.forward, Butt = butt, RodLift = .5f };
+            s.Step(1 / 60f, In(false)); for (int i = 0; i < 40; i++) s.Step(1 / 60f, In(true)); Assert.AreEqual(AnglerState.LureInWater, s.State); float t = 0; while (!s.OnBottom && t < 60) { s.Step(1 / 60f, In(t < 1)); t += 1 / 60f; } Vector3 down = s.LurePos; Assert.IsTrue(s.OnBottom); Assert.Less(new Vector2(down.x, down.z).magnitude, 6, "it should land under the rod");
+            int on = 0, n = 60 * 90; for (int i = 0; i < n; i++) { butt += Vector3.right * (.3f / 60); s.Step(1 / 60f, In(false)); if (s.OnBottom) on++; } float moved = s.LurePos.x - down.x; Debug.Log($"[LVN] drift rig: down {-down.y * 3.281f:0} ft in {t:0} s, dragged {moved:0} m while the boat drifted 27 m, on the bottom {100f * on / n:0}% of the time, line out {s.LineOut:0} m"); Assert.Greater(moved, 12); Assert.Greater(on / (float)n, .6f); Assert.Less(s.LineOut, 45);
+        }
+        [Test] public void JerseyLendsTheDriftOutfitAndGivesYourRodBack()
+        {
+            var w = TestWorld.Server(); var own = new Loadout(1, 0, 1, 2); var p = w.Join(new PlayerProfile { Name = "Mike", Gear = own }, SectorId.AlpineLake); Assert.AreEqual(own, p.Session.Gear); w.Place(p, SectorId.JerseyReef); Assert.AreEqual(Loadout.FlukeDrift, p.Session.Gear); Assert.IsTrue(p.Profile.Owns(p.Profile.Gear)); w.Place(p, SectorId.AlpineLake); Assert.AreEqual(own, p.Session.Gear);
+        }
+        [Test] public void JerseyIs65To130FeetDeep()
+        {
+            string f = Path.Combine(Application.streamingAssetsPath, "World", SectorInfo.HeightFiles[(int)SectorId.JerseyReef]); if (!File.Exists(f)) Assert.Ignore("the landscapes have not been built"); using var st = File.OpenRead(f); var bed = Bathymetry.Load(st); float deepest = 0, least = 999, most = 0; for (float x = -1190; x < 1190; x += 14) for (float z = -1190; z < 1190; z += 14) deepest = Mathf.Max(deepest, bed.DepthAt(x, z)); foreach (var r in WorldLayout.Reef) { float d = bed.DepthAt(r.x, r.z); least = Mathf.Min(least, d); most = Mathf.Max(most, d); }
+            Debug.Log($"[LVN] Jersey: wrecks in {least * 3.281f:0} to {most * 3.281f:0} ft, deepest {deepest * 3.281f:0} ft"); Assert.Greater(least * 3.281f, 65); Assert.Less(most * 3.281f, 130); Assert.Less(deepest * 3.281f, 130.5f);
+        }
         [Test] public void GearIsLockedWhileFishing() { var s = TestWorld.Session(TestWorld.Eco(pop: 0.02f)); s.Step(0.1f, TestWorld.In(true)); Assert.IsFalse(s.Equip(Loadout.Offshore)); Assert.AreEqual(Loadout.Starter, s.Gear); }
         [Test] public void SellingLowersThePriceAndItRecovers() { var m = new FishMarket(1); float p = m.PricePerKg(SpeciesId.GiantFjordCod); for (int i = 0; i < 6; i++) m.Sell(SpeciesId.GiantFjordCod, 15); float low = m.PricePerKg(SpeciesId.GiantFjordCod); Assert.Less(low, p * 0.85f); for (int i = 0; i < 900; i++) m.Step(1); Assert.Greater(m.PricePerKg(SpeciesId.GiantFjordCod), low * 1.1f); }
         [Test] public void KeepPaysAndReleaseEarnsReputation()

@@ -6,7 +6,7 @@ namespace Leviathan.Core
     public enum LineMaterial : byte { Mono, Braid, Fluoro }
 
     [Serializable] public sealed class RodDef { public string Name; public float Length, ModulusGPa, ButtRadius, TipRadius, WallRatio, CastWeightMin, CastWeightMax, Sensitivity; public int Price; public Color Accent; /** Stiff grip in metres. */ public float Handle = 0.57f; }
-    [Serializable] public sealed class ReelDef { public string Name; public bool Baitcaster; public float MaxDragKg, RetrievePerTurn, GearRatio, Smoothness, SpoolCapacity; public int Price; public Color Accent; }
+    [Serializable] public sealed class ReelDef { public string Name; public bool Baitcaster; /** Conventional reel in free spool: the rig goes straight down instead of being cast. */ public bool Drops; public float MaxDragKg, RetrievePerTurn, GearRatio, Smoothness, SpoolCapacity; public int Price; public Color Accent; }
     [Serializable] public sealed class LineDef { public string Name; public LineMaterial Material; public float BreakKg, DiameterMm, StretchPercent, Visibility, AbrasionResistance, Density; public int Price; public Color Tint; }
     [Serializable] public sealed class LureDef { public string Name; public LureType Type; public float MassG, RunDepth, MaxDepth, Flash, Vibration, HookSharpness, SizeCm; public int Price; public Color Primary, Secondary; }
     [Serializable] public sealed class WeightDef { public string Name; public float Ounces; public int Price; public float Grams => Ounces * 28.35f; }
@@ -29,13 +29,15 @@ namespace Leviathan.Core
             new() { Name = "Alpine Carbon 2.4 m Medium", Length = 2.4f, ModulusGPa = 265, ButtRadius = 0.0063f, TipRadius = 0.0010f, WallRatio = 0.24f, CastWeightMin = 7, CastWeightMax = 35, Sensitivity = 0.8f, Price = 420, Accent = new Color(0.08f, 0.16f, 0.32f) },
             new() { Name = "Salmon Runner 2.7 m Heavy", Length = 2.7f, ModulusGPa = 290, ButtRadius = 0.0078f, TipRadius = 0.0014f, WallRatio = 0.26f, CastWeightMin = 15, CastWeightMax = 80, Sensitivity = 0.65f, Price = 980, Accent = new Color(0.4f, 0.05f, 0.05f) },
             new() { Name = "Fjord Titan 2.2 m Boat", Length = 2.2f, ModulusGPa = 240, ButtRadius = 0.0115f, TipRadius = 0.0028f, WallRatio = 0.32f, CastWeightMin = 60, CastWeightMax = 500, Sensitivity = 0.45f, Handle = 0.77f, Price = 1900, Accent = new Color(0.45f, 0.06f, 0.08f) },
+            new() { Name = "Barnegat Drifter 7 ft", Length = 2.13f, ModulusGPa = 250, ButtRadius = 0.0066f, TipRadius = 0.00115f, WallRatio = 0.28f, CastWeightMin = 55, CastWeightMax = 350, Sensitivity = 0.85f, Handle = 0.62f, Price = 0, Accent = new Color(0.10f, 0.20f, 0.32f) },
         };
         public static readonly ReelDef[] Reels =
         {
             new() { Name = "Silverline 2500 Spinning", MaxDragKg = 8, RetrievePerTurn = 0.73f, GearRatio = 5.2f, Smoothness = 0.7f, SpoolCapacity = 180, Price = 0, Accent = new Color(0.62f, 0.62f, 0.64f) },
             new() { Name = "Copperhead 4000 Spinning", MaxDragKg = 12, RetrievePerTurn = 0.92f, GearRatio = 5.8f, Smoothness = 0.85f, SpoolCapacity = 260, Price = 560, Accent = new Color(0.62f, 0.33f, 0.16f) },
             new() { Name = "Obsidian LP Baitcaster", Baitcaster = true, MaxDragKg = 14, RetrievePerTurn = 0.8f, GearRatio = 7.1f, Smoothness = 0.9f, SpoolCapacity = 200, Price = 760, Accent = new Color(0.07f, 0.07f, 0.08f) },
-            new() { Name = "Kraken 30 Offshore", Baitcaster = true, MaxDragKg = 42, RetrievePerTurn = 0.95f, GearRatio = 4.1f, Smoothness = 0.95f, SpoolCapacity = 700, Price = 2400, Accent = new Color(0.72f, 0.55f, 0.2f) },
+            new() { Name = "Kraken 30 Offshore", Baitcaster = true, MaxDragKg = 42, RetrievePerTurn = 0.95f, GearRatio = 4.1f, Smoothness = 0.95f, SpoolCapacity = 700, Drops = true, Price = 2400, Accent = new Color(0.72f, 0.55f, 0.2f) },
+            new() { Name = "Drift 20 Star Drag", Baitcaster = true, Drops = true, MaxDragKg = 9, RetrievePerTurn = 0.66f, GearRatio = 6.0f, Smoothness = 0.93f, SpoolCapacity = 280, Price = 0, Accent = new Color(0.72f, 0.72f, 0.74f) },
         };
         public static readonly LineDef[] Lines =
         {
@@ -83,6 +85,8 @@ namespace Leviathan.Core
         public bool Valid => Rod < TackleCatalog.Rods.Length && Reel < TackleCatalog.Reels.Length && Line < TackleCatalog.Lines.Length && Lure < TackleCatalog.Lures.Length && Weight < TackleCatalog.Weights.Length && Leader < TackleCatalog.Leaders.Length;
         public bool Equals(Loadout o) => Rod == o.Rod && Reel == o.Reel && Line == o.Line && Lure == o.Lure && Weight == o.Weight && Leader == o.Leader;
         public static Loadout Starter => new(1, 0, 1, 0);
+        /// <summary>What a Jersey boat hands you for fluke: 7 ft boat rod, conventional reel, braid, high-low rig, 6 oz, fluoro leader.</summary>
+        public static Loadout FlukeDrift => new(4, 4, 1, 8, 4, 2);
         public static Loadout Offshore => new(3, 3, 3, 6);
     }
 

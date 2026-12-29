@@ -29,13 +29,20 @@ namespace Leviathan.Core
     public sealed class PlayerProfile
     {
         public string Name = "Angler"; public int Credits = 250; public float Xp; public float ConservationRep; public Loadout Gear = Loadout.Starter;
-        public List<int> OwnedRods = new() { 0, 1 }, OwnedReels = new() { 0 }, OwnedLines = new() { 0, 1 }, OwnedLures = new() { 0, 1, 2, 3, 8 }, OwnedWeights = new() { 0, 1, 2, 3 }, OwnedLeaders = new() { 0, 1 };
+        public List<int> OwnedRods = new() { 0, 1, 4 }, OwnedReels = new() { 0, 4 }, OwnedLines = new() { 0, 1 }, OwnedLures = new() { 0, 1, 2, 3, 8 }, OwnedWeights = new() { 0, 1, 2, 3 }, OwnedLeaders = new() { 0, 1 };
         public List<CatchRecord> TrophyWall = new(), Logbook = new();
         public int Level => 1 + Mathf.FloorToInt(Mathf.Sqrt(Xp / 60f));
 
         public List<int> Owned(int slot) => slot switch { 0 => OwnedRods, 1 => OwnedReels, 2 => OwnedLines, 3 => OwnedLures, 4 => OwnedWeights, _ => OwnedLeaders };
         public static int Price(int slot, int i) => slot switch { 0 => TackleCatalog.Rods[i].Price, 1 => TackleCatalog.Reels[i].Price, 2 => TackleCatalog.Lines[i].Price, 3 => TackleCatalog.Lures[i].Price, 4 => TackleCatalog.Weights[i].Price, _ => TackleCatalog.Leaders[i].Price };
         public static int CountOf(int slot) => slot switch { 0 => TackleCatalog.Rods.Length, 1 => TackleCatalog.Reels.Length, 2 => TackleCatalog.Lines.Length, 3 => TackleCatalog.Lures.Length, 4 => TackleCatalog.Weights.Length, _ => TackleCatalog.Leaders.Length };
+        public Loadout InlandGear = Loadout.Starter;
+        /// <summary>The Jersey boat lends its drift outfit: it is in hand on arrival, and your own rod is back when you leave.</summary>
+        public void Arrive(SectorId s)
+        {
+            var d = Loadout.FlukeDrift; bool drift = Gear.Rod == d.Rod; if (s == SectorId.JerseyReef) { void Lend(System.Collections.Generic.List<int> l, int i) { if (!l.Contains(i)) l.Add(i); } Lend(OwnedRods, d.Rod); Lend(OwnedReels, d.Reel); Lend(OwnedLines, d.Line); Lend(OwnedLures, d.Lure); Lend(OwnedWeights, d.Weight); Lend(OwnedLeaders, d.Leader); if (!drift) { InlandGear = Gear; Gear = d; } }
+            else if (drift) Gear = Owns(InlandGear) && InlandGear.Rod != d.Rod ? InlandGear : Loadout.Starter;
+        }
         public bool Owns(Loadout g) => g.Valid && OwnedRods.Contains(g.Rod) && OwnedReels.Contains(g.Reel) && OwnedLines.Contains(g.Line) && OwnedLures.Contains(g.Lure) && OwnedWeights.Contains(g.Weight) && OwnedLeaders.Contains(g.Leader);
         public bool Buy(int slot, int i)
         {
