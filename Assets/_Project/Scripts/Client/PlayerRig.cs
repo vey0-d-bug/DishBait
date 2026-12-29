@@ -54,6 +54,7 @@ namespace Leviathan.Client
             drag += c.Drag; strike |= c.Strike; if (c.LureCam) { LureCam = !LureCam && self.LureWet; if (LureCam) Lure.Begin(Yaw + 90); } if (c.ThirdPerson) ThirdPerson = !ThirdPerson; if (c.Gauges) app.HudOn = !app.HudOn; if (c.Assist) app.Net.Assist();
             // With a fish on, the key has to be held, so a slip of the finger does not lose it.
             bool fish = self.State is AnglerState.Fighting or AnglerState.HookSet; if (!c.ResetLine) { resetHeld = 0; resetDone = false; } else if (!resetDone) { resetHeld += dt; if (self.State is AnglerState.Idle or AnglerState.TrophyReveal) resetDone = true; else if (!fish || resetHeld > .8f) { app.Net.ResetLine(); resetDone = true; } else app.Hud.Note("Keep holding to let this fish go", .3f); }
+            if (c.Tie && boat != null) app.Net.ToggleTie();
             if (c.Anchor && boat != null)
             {
                 var a = boat.Anchor; Vector3 bow = boat.transform.TransformPoint(BoatAnchor.Cleat); var bed = app.Bed(app.Net.World.Sector); if (a is AnchorState.Falling or AnchorState.Holding) { app.Net.ToggleAnchor(); app.Hud.Note("Hauling the anchor", 2.5f); }

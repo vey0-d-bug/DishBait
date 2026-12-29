@@ -55,7 +55,7 @@ namespace Leviathan.Client
         {
             uint me = app.Net.Id; app.Server?.Run(w =>
             {
-                if (!w.Players.TryGetValue(me, out var p)) return; foreach (var i in new[] { (0, (int)gear.Rod), (1, (int)gear.Reel), (2, (int)gear.Line), (3, (int)gear.Lure) }) if (!p.Profile.Owned(i.Item1).Contains(i.Item2)) p.Profile.Owned(i.Item1).Add(i.Item2); w.SetGear(p, gear); w.Step(1 / 60f); var e = p.Session.Eco; var f = e.Spawn(Species.Get(id), new FishGenome { Growth = 1, Boldness = 1, Metabolism = 1, Vigour = 1 }, kg); float yaw = p.BoatId >= 0 ? w.Sectors[(int)p.Sector].Boats[p.BoatId].Body.Rot.eulerAngles.y : 30; f.Pos = p.Pos + Quaternion.Euler(0, yaw, 0) * at; f.Pos.y = at.y; p.Session.ForceHook(f, Vector3.Distance(p.Session.RodTip, f.Pos) - .2f);
+                if (!w.Players.TryGetValue(me, out var p)) return; foreach (var i in new[] { (0, (int)gear.Rod), (1, (int)gear.Reel), (2, (int)gear.Line), (3, (int)gear.Lure) }) if (!p.Profile.Owned(i.Item1).Contains(i.Item2)) p.Profile.Owned(i.Item1).Add(i.Item2); w.SetGear(p, gear); w.Step(1 / 60f); var e = p.Session.Eco; var f = e.Spawn(Species.Get(id), new FishGenome { Growth = 1, Boldness = 1, Metabolism = 1, Vigour = 1 }, kg); float yaw = p.BoatId >= 0 ? w.Sectors[(int)p.Sector].Boat(p.BoatId).Body.Rot.eulerAngles.y : 30; f.Pos = p.Pos + Quaternion.Euler(0, yaw, 0) * at; f.Pos.y = at.y; p.Session.ForceHook(f, Vector3.Distance(p.Session.RodTip, f.Pos) - .2f);
             });
         }
 

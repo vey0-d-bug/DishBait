@@ -122,7 +122,17 @@ namespace Leviathan.Client
             float ahead = Vector3.Dot(-flat.normalized, transform.forward), hang = flat.magnitude > .3f ? Mathf.Clamp01(.6f - ahead) : 0; Vector3 bend = Vector3.Lerp(Vector3.Lerp(bow, ring, .1f), new Vector3(bow.x, Mathf.Min(bow.y, transform.position.y - 1.1f), bow.z) + transform.forward * .06f, hang); if (bend.y < ring.y) bend = Vector3.Lerp(bow, ring, .1f);
             for (int i = 0; i < ropeAt.Length; i++) { float t = i / (ropeAt.Length - 1f); const float Knee = .85f; Vector3 p = t < Knee ? Vector3.Lerp(ring, bend, t / Knee) : Vector3.Lerp(bend, bow, (t - Knee) / (1 - Knee)); p.y -= t >= Knee ? 0 : slack * 4 * (t / Knee) * (1 - t / Knee) * (1 - t / Knee) * Mathf.Min(3f, .10f * d.magnitude); if (bed != null) p.y = Mathf.Max(p.y, bed(p.x, p.z) + .02f); ropeAt[i] = p; } rope.Set(ropeR.transform.worldToLocalMatrix, ropeAt, _ => .011f);
         }
-        void OnDestroy() { if (grapnel != null) { Destroy(grapnel.gameObject); Destroy(ropeR.gameObject); } }
+        /// <summary>Set by App: ropes on, and a friend's boat close by.</summary>
+        public bool Tied, FriendNear; readonly MeshRenderer[] lineR = new MeshRenderer[2]; readonly LiveTube[] lines = new LiveTube[2]; readonly Vector3[] lineAt = new Vector3[16], cleatA = new Vector3[2], cleatB = new Vector3[2];
+        /// <summary>The bow and stern line to another boat, hanging a little when the hulls lie close. Null takes them away.</summary>
+        public void ShowRopes(GameAssets g, BoatView to)
+        {
+            if (to == null) { if (lineR[0] != null) foreach (var r in lineR) r.gameObject.SetActive(false); return; }
+            if (lineR[0] == null) for (int k = 0; k < 2; k++) { var o = new GameObject("Mooring line"); o.transform.SetParent(transform.parent, false); lines[k] = new LiveTube(lineAt.Length, 8, .12f); o.AddComponent<MeshFilter>().sharedMesh = lines[k].Mesh; lineR[k] = o.AddComponent<MeshRenderer>(); lineR[k].sharedMaterial = g.Mat("Rope"); }
+            Mooring.Cleats(transform.position, transform.rotation, to.transform.position, to.transform.rotation, cleatA, cleatB);
+            for (int k = 0; k < 2; k++) { lineR[k].gameObject.SetActive(true); Vector3 a = transform.TransformPoint(cleatA[k]), b = to.transform.TransformPoint(cleatB[k]); float sag = Mathf.Max(0, 1.2f - Vector3.Distance(a, b)) * .3f + .03f; for (int i = 0; i < lineAt.Length; i++) { float t = i / (lineAt.Length - 1f); lineAt[i] = Vector3.Lerp(a, b, t) + Vector3.down * (sag * 4 * t * (1 - t)); } lines[k].Set(lineR[k].transform.worldToLocalMatrix, lineAt, _ => .009f); }
+        }
+        void OnDestroy() { if (grapnel != null) { Destroy(grapnel.gameObject); Destroy(ropeR.gameObject); } foreach (var r in lineR) if (r != null) Destroy(r.gameObject); }
         public ushort Id; readonly BoatRide ride = new(); Vector3 last; float y; bool init; public float Speed; public Vector3 Heading => transform.forward; float sprayT; List<GameObject> runoff;
         public void Tick(Vector3 pos, Quaternion rot, float speed, SectorRig rig, WeatherFx fx, float dt)
         {

@@ -33,6 +33,9 @@ namespace Leviathan.Core
             Vector3 p = b.Pos + b.Rot * Cleat; if (State == AnchorState.Up) { if (!CanReach(bed(p.x, p.z)) || new Vector2(b.Vel.x, b.Vel.z).magnitude > 3f) return false; Point = p; } State = AnchorState.Falling; return true;
         }
 
+        /// <summary>Sets an anchor that already holds, when a boat comes over from another world.</summary>
+        public void Hold(Vector3 point) { Point = point; State = AnchorState.Holding; }
+
         public void Step(float dt, BoatBody b, Func<float, float, float> bed)
         {
             if (State == AnchorState.Up) return; Vector3 bow = b.Pos + b.Rot * Cleat, p = Point; float floor = bed(p.x, p.z);

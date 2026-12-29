@@ -26,8 +26,11 @@ namespace Leviathan.Client
         public void Init(App a)
         {
             app = a; string p = Path.Combine(Application.streamingAssetsPath, "Talk", "lines.txt"); if (!File.Exists(p)) { Debug.LogWarning("[LVN] marina talk: no written lines, so nobody talks"); enabled = false; return; }
-            talk = new MarinaTalk(new ScriptedTalk(File.ReadAllText(p), Environment.TickCount)); log = Path.Combine(Application.persistentDataPath, "marina_talk.log"); a.Net.Event += (id, e) => { if (id != a.Net.Id) return; if (e is SessionEvent.LineSnapped or SessionEvent.HookThrown) justLost = true; else if (e == SessionEvent.Landed) justLost = false; };
+            talk = new MarinaTalk(new ScriptedTalk(File.ReadAllText(p), Environment.TickCount)); log = Path.Combine(Application.persistentDataPath, "marina_talk.log");
         }
+
+        /// <summary>The app passes these on, because the connection changes when friends' games merge.</summary>
+        public void OnEvent(uint id, SessionEvent e) { if (app == null || id != app.Net.Id) return; if (e is SessionEvent.LineSnapped or SessionEvent.HookThrown) justLost = true; else if (e == SessionEvent.Landed) justLost = false; }
 
         void Update()
         {

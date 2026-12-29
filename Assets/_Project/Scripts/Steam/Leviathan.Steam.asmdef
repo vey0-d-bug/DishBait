@@ -1,0 +1,1 @@
+{ "name": "Leviathan.Steam", "rootNamespace": "Leviathan.Steam", "references": ["Leviathan.Core", "Leviathan.Net", "com.rlabrecque.steamworks.net"], "includePlatforms": ["Editor", "WindowsStandalone64"], "autoReferenced": true }
