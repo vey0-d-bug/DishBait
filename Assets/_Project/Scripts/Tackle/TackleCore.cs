@@ -36,7 +36,7 @@ namespace Leviathan.Tackle
         // Results.
         public double TipTension, ReelTension, PathLength, FreeLength; public double3 HookPull, PinForce;
         // Scratch.
-        public double3x3* Dg, Eg; public double3* Fg, Gg, Z1, Z2; public double* BandA, RodF, RodG;
+        public double3x3* Dg, Eg; public double3* Fg, Gg, Z1, Z2, MoveX, KeptF; public double* BandA, RodF, RodG, MoveR, KeptR; public double MoveS, KeptS, Downhill;
 
         public const double WaterRho = 1025, AirRho = 1.225, Gravity = 9.81;
     }
@@ -57,12 +57,22 @@ namespace Leviathan.Tackle
             for (int i = 0; i <= c->Top; i++) c->X[i] = c->PinK[i] > 1e7 ? c->PinAt[i] : c->X0[i] + h * c->V0[i];
             for (int i = 1; i <= nr; i++) c->R[i] = c->R0[i] + h * c->RV0[i];
             c->S = c->Mode == SpoolMode.Held ? c->SpoolTarget : c->S0 + h * c->SpoolV;
-            int it = 0; double step = 1, before = 1, share = 1;
-            // Line that goes taut and slack in the same step can make full steps hop back and forth. Shorter steps end that.
-            for (; it < 40 && step > 1e-7; it++) { Assemble(c); step = Solve(c, share); if (it > 3) share = step > 0.7 * before ? math.max(0.15, share * 0.6) : math.min(1, share * 1.4); before = step; }
+            int it = 0; double step = 1;
+            for (; it < 40 && step > 1e-7; it++)
+            {
+                Assemble(c);
+                // Line that goes taut and slack inside one step makes a full Newton move overshoot. Follow the last move back to where the forces along it balance.
+                if (it > 0) { double lo = 0, hi = 1, at = 1, g0 = c->Downhill, g = Pulling(c); for (int k = 0; k < 8 && (g > 0.3 * -g0 || at < 1 && g < 0.5 * g0); k++) { if (g > 0) hi = at; else lo = at; double to = k < 3 && g > 0 && lo == 0 ? math.clamp(at * g0 / (g0 - g), 0.05 * at, 0.9 * at) : 0.5 * (lo + hi); Shift(c, to - at); at = to; Assemble(c); g = Pulling(c); } }
+                step = Solve(c);
+            }
             c->Iterations = it; c->Residual = step;
             Tensions(c);
         }
+
+        /// <summary>Force along the last move: below zero while moving on still helps.</summary>
+        static double Pulling(CoreData* c) { double g = SpoolForce(c) * c->MoveS; for (int i = 0; i <= c->Top; i++) g += math.dot(c->Fg[i], c->MoveX[i]); for (int i = 0; i < 3 * c->RodCount; i++) g += c->RodF[i] * c->MoveR[i]; return g; }
+        static void Shift(CoreData* c, double by) { c->S += c->MoveS * by; for (int i = 0; i <= c->Top; i++) c->X[i] += c->MoveX[i] * by; for (int i = 1; i <= c->RodCount; i++) { double* m = c->MoveR + 3 * (i - 1); c->R[i] += new double3(m[0], m[1], m[2]) * by; } }
+        static double SpoolForce(CoreData* c) => c->Mode == SpoolMode.Held ? 0 : c->SpoolMass / (c->H * c->H) * (c->S - c->S0 - c->H * c->SpoolV) + c->SpoolFriction - c->ReelTension;
 
         /// <summary>Keeps the step: contact points that slid move along, and the history shifts.</summary>
         [BurstCompile(FloatMode = FloatMode.Default)]
@@ -168,7 +178,7 @@ namespace Leviathan.Tackle
             {
                 int p = c->Parent[i]; double3 e = c->X[p] - c->X[i]; double len = math.max(1e-6, math.length(e)); double3 t = e / len;
                 double3 vi = k * c->X[i] - (2 * c->X0[i] - 0.5 * c->X1[i]) / h, vp = k * c->X[p] - (2 * c->X0[p] - 0.5 * c->X1[p]) / h;
-                double L = c->SegL[i], stiff = c->SegEA[i] / L, tau = c->SegTau[i], T = Pull(stiff, tau, len - L, math.dot(vp - vi, t), i == CoreData.SinkerBase, k, out double slope); c->SegT[i] = T;
+                double L = c->SegL[i], stiff = c->SegEA[i] / L, tau = c->SegTau[i], T = Pull(stiff, tau, L, len - L, math.dot(vp - vi, t), i == CoreData.SinkerBase, k, out double slope); c->SegT[i] = T;
                 c->Fg[i] -= t * T; c->Fg[p] += t * T;
                 double3x3 K = Along(math.max(0, T) / len, slope - math.max(0, T) / len, t);
                 // Middle of the segment against something solid.
@@ -192,11 +202,12 @@ namespace Leviathan.Tackle
             TopLine(c, k, h);
         }
 
-        /// <summary>Pull of a stretched piece. Line never pushes; the sinker's body does both.</summary>
-        static double Pull(double stiff, double tau, double stretch, double rate, bool solid, double k, out double slope)
+        /// <summary>Pull of a stretched piece. Line never pushes; the sinker's body does both. The line's inner damping grows with its stretch, so that the pull starts from zero when it comes taut.</summary>
+        static double Pull(double stiff, double tau, double length, double stretch, double rate, bool solid, double k, out double slope)
         {
-            double T = stiff * (stretch + tau * rate); slope = stiff * (1 + tau * k);
-            if (solid) return T; if (stretch <= 0 || T <= 0) { slope = 0; return 0; } return T;
+            if (solid) { slope = stiff * (1 + tau * k); return stiff * (stretch + tau * rate); }
+            if (stretch <= 0) { slope = 0; return 0; }
+            double usual = 0.003 * length, more = tau * rate / usual, held = math.clamp(more, -0.5, 1); slope = stiff * (1 + held + (more == held ? stretch * tau * k / usual : 0)); return stiff * stretch * (1 + held);
         }
 
         static void AddRod(CoreData* c, int a, int b, in double3x3 m)
@@ -247,7 +258,7 @@ namespace Leviathan.Tackle
             double3* pts = stackalloc double3[CoreData.MaxGuides + 2]; int* at = stackalloc int[CoreData.MaxGuides + 2]; pts[0] = c->ReelPoint; at[0] = 0; for (int g = 0; g < ng; g++) { at[g + 1] = c->Guide[g]; pts[g + 1] = c->R[c->Guide[g]]; }
             double3 eo = x - tip; double lo = math.max(1e-6, math.length(eo)); double3 uo = eo / lo; double path = 0; for (int g = 0; g < ng; g++) path += math.distance(pts[g], pts[g + 1]);
             double rest = c->S, stiff = c->TopEA / math.max(0.3, rest), len = path + lo; double3 vx = k * x - (2 * c->X0[top] - 0.5 * c->X1[top]) / h, vt = RodVel(c, nr, k, h);
-            double T = Pull(stiff, c->TopTau, len - rest, math.dot(vx - vt, uo) - (c->S - c->S0) / h, false, k, out double slope);
+            double T = Pull(stiff, c->TopTau, math.max(0.3, rest), len - rest, math.dot(vx - vt, uo) - (c->S - c->S0) / h, false, k, out double slope);
             c->PathLength = path; c->FreeLength = lo; c->TipTension = T; c->SegT[top] = T;
             c->Fg[top] += uo * T; c->Gg[top] = uo; double3x3 K = Along(T / lo, -T / lo, uo); c->Dg[top] += K; c->Eg[top] = -K; AddRod(c, nr, nr, K);
             double3 outward = uo; double w = 1, sense = math.tanh(c->LineSpeed / 0.02);
@@ -266,9 +277,10 @@ namespace Leviathan.Tackle
         // ---- the linear system ---------------------------------------------------------------------------------------
 
         /// <summary>One Newton step. Returns the largest move of any node in metres.</summary>
-        static double Solve(CoreData* c, double damping)
+        static double Solve(CoreData* c)
         {
             int top = c->Top, nr = c->RodCount, n = 3 * nr; double slope = c->Residual, h = c->H; const int B = CoreData.Band;
+            for (int i = 0; i <= top; i++) c->KeptF[i] = c->Fg[i]; for (int i = 0; i < n; i++) c->KeptR[i] = c->RodF[i]; c->KeptS = SpoolForce(c);
             // Up the tree: every node hands its share to the one above it.
             for (int i = 0; i <= top; i++)
             {
@@ -311,10 +323,10 @@ namespace Leviathan.Tackle
             }
             double back = slope * along, most = math.abs(ds); for (int i = 0; i <= top; i++) most = math.max(most, math.length(c->Z1[i] + c->Z2[i] * back));
             for (int i = 0; i < n; i++) most = math.max(most, math.abs(c->RodF[i] + c->RodG[i] * back));
-            double scale = damping * math.min(1, 0.25 / math.max(1e-12, most));
-            for (int i = 0; i <= top; i++) c->X[i] -= (c->Z1[i] + c->Z2[i] * back) * scale;
-            for (int i = 1; i <= nr; i++) { int q = 3 * (i - 1); c->R[i] -= new double3(c->RodF[q] + c->RodG[q] * back, c->RodF[q + 1] + c->RodG[q + 1] * back, c->RodF[q + 2] + c->RodG[q + 2] * back) * scale; }
-            c->S += ds * scale; return most;
+            double scale = math.min(1, 1.0 / math.max(1e-12, most)), down = c->KeptS * ds * scale;
+            for (int i = 0; i <= top; i++) { double3 m = c->MoveX[i] = -(c->Z1[i] + c->Z2[i] * back) * scale; down += math.dot(m, c->KeptF[i]); }
+            for (int i = 0; i < n; i++) { double m = c->MoveR[i] = -(c->RodF[i] + c->RodG[i] * back) * scale; down += m * c->KeptR[i]; }
+            c->MoveS = ds * scale; c->Downhill = math.min(down, -1e-18); Shift(c, 1); return most;
         }
 
         /// <summary>Forces at the solution, for everybody who reads them.</summary>

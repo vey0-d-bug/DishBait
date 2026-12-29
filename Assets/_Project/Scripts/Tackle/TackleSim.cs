@@ -21,7 +21,7 @@ namespace Leviathan.Tackle
         readonly float3[] ask = new float3[CoreData.MaxNodes * 2 + 2]; readonly SolidSample[] solidTold = new SolidSample[CoreData.MaxNodes * 2 + 2]; SubstrateId solidKind = SubstrateId.ArtificialReef; readonly WaterColumnSample[] told = new WaterColumnSample[CoreData.MaxNodes + 16];
         readonly double[] bedY = new double[CoreData.MaxNodes]; readonly double2[] bedSlope = new double2[CoreData.MaxNodes], bedAt = new double2[CoreData.MaxNodes];
         readonly double3[] shown = new double3[CoreData.MaxNodes], shownBefore = new double3[CoreData.MaxNodes]; readonly double3[] rodShown = new double3[CoreData.MaxRod + 2], rodBefore = new double3[CoreData.MaxRod + 2];
-        double3 butt, buttVel, axis, axisVel; bool posed, slipping, blocked, found; double gearSpeed, lifted, loose, looseWas, airTime, slack, baseline, humTimer, surfaceAtSinker, turning; BottomFeel bottom, solid; SubstrateId substrate; double current, spin, handle;
+        double3 butt, buttVel, axis, axisVel; bool posed, slipping, blocked, found; double gearSpeed, lifted, loose, spoolSpeed, spare, airTime, slack, baseline, humTimer, surfaceAtSinker; BottomFeel bottom, solid; SubstrateId substrate; double current, spin;
         FishToTackle fishNow; TackleToFish pull; LureTelemetryState lure; double3 sumPos, sumVel; double sumImpulse; int sums; bool sinkerWet; float3 spinAxis = new float3(1, 0, 0);
 
         public RigState State { get; private set; }
@@ -35,6 +35,10 @@ namespace Leviathan.Tackle
         /// <summary>1 = the weakest part of the line is about to go.</summary>
         public double Strain { get; private set; }
         public double RodStrain { get; private set; } public bool RodBroken { get; private set; } public bool SinkerGone { get; private set; }
+        /// <summary>Turns a minute, positive = line going out. Keeps turning while loose coils form.</summary>
+        public double SpoolRpm => (loose > 0 ? spoolSpeed : c->SpoolV) / (2 * math.PI_DBL * Setup.Reel.Radius(c->S + LineOut, Setup.Main.Diameter)) * 60;
+        /// <summary>Loose turns lying on a free spool right now. Six of them make a tangle.</summary>
+        public double LooseTurns => loose / (2 * math.PI_DBL * Setup.Reel.FullRadius);
         /// <summary>Turns of loose line knotted on the spool. The spool gives no line until they are picked out.</summary>
         public double TangleTurns { get; private set; }
         public double Freshness { get; private set; } = 1;
@@ -64,7 +68,7 @@ namespace Leviathan.Tackle
                 z.BedN = (double3*)Take(n * D3); z.SolidN = (double3*)Take(n * D3); z.MidN = (double3*)Take(n * D3); z.BedAnchor = (double3*)Take(n * D3); z.SolidAnchor = (double3*)Take(n * D3); z.BedD = (double*)Take(n * D); z.SolidD = (double*)Take(n * D); z.MidD = (double*)Take(n * D); z.BedForce = (double*)Take(n * D); z.SolidForce = (double*)Take(n * D); z.MidForce = (double*)Take(n * D); z.BedHeld = (int*)Take(n * 4); z.SolidHeld = (int*)Take(n * 4);
                 z.PinAt = (double3*)Take(n * D3); z.PinK = (double*)Take(n * D);
                 z.R = (double3*)Take(r * D3); z.R0 = (double3*)Take(r * D3); z.R1 = (double3*)Take(r * D3); z.RV0 = (double3*)Take(r * D3); z.RV1 = (double3*)Take(r * D3); z.RAcc = (double3*)Take(r * D3); z.RodK = (double*)Take(r * D); z.RodMass = (double*)Take(r * D); z.RodStrain = (double*)Take(r * D); z.RodOuter = (double*)Take(r * D); z.Guide = (int*)Take(CoreData.MaxGuides * 4);
-                z.Dg = (double3x3*)Take(n * M); z.Eg = (double3x3*)Take(n * M); z.Fg = (double3*)Take(n * D3); z.Gg = (double3*)Take(n * D3); z.Z1 = (double3*)Take(n * D3); z.Z2 = (double3*)Take(n * D3); z.BandA = (double*)Take(r * 3 * CoreData.Band * D); z.RodF = (double*)Take(r * 3 * D); z.RodG = (double*)Take(r * 3 * D);
+                z.Dg = (double3x3*)Take(n * M); z.Eg = (double3x3*)Take(n * M); z.Fg = (double3*)Take(n * D3); z.Gg = (double3*)Take(n * D3); z.Z1 = (double3*)Take(n * D3); z.Z2 = (double3*)Take(n * D3); z.MoveX = (double3*)Take(n * D3); z.KeptF = (double3*)Take(n * D3); z.MoveR = (double*)Take(r * 3 * D); z.KeptR = (double*)Take(r * 3 * D); z.BandA = (double*)Take(r * 3 * CoreData.Band * D); z.RodF = (double*)Take(r * 3 * D); z.RodG = (double*)Take(r * 3 * D);
                 if (pass == 1) { *d = z; c = d; }
             }
         }
@@ -119,7 +123,7 @@ namespace Leviathan.Tackle
         /// <summary>Everything still, rig under the tip.</summary>
         void ToRod()
         {
-            c->Top = CoreData.Swivel; State = RigState.AtRod; for (int i = 0; i < 4; i++) held[i] = freeFor[i] = 0; loose = looseWas = TangleTurns = slack = baseline = DragSlip = gearSpeed = 0; slipping = blocked = found = false; lifted = 0; c->SpoolV = 0; c->HistoryH = 0; c->LineSpeed = 0; sums = 0; sumPos = sumVel = 0; sumImpulse = 0; sinkerWet = false;
+            c->Top = CoreData.Swivel; State = RigState.AtRod; for (int i = 0; i < 4; i++) held[i] = freeFor[i] = 0; loose = spoolSpeed = spare = TangleTurns = slack = baseline = DragSlip = gearSpeed = 0; slipping = blocked = found = false; lifted = 0; c->SpoolV = 0; c->HistoryH = 0; c->LineSpeed = 0; sums = 0; sumPos = sumVel = 0; sumImpulse = 0; sinkerWet = false;
             for (int i = 0; i < CoreData.MaxNodes; i++) { c->PinK[i] = 0; c->BedHeld[i] = c->SolidHeld[i] = 0; } if (posed) Hang();
         }
 
@@ -198,7 +202,7 @@ namespace Leviathan.Tackle
             }
 
             double3 sinkerWas = c->V0[0]; bool touchedBefore = c->BedForce[0] + c->SolidForce[0] > 0; Reel(input, h); TackleCore.Accept(c); airTime = touchedBefore ? 0 : airTime + h;
-            c->LineSpeed = math.lerp(c->LineSpeed, c->SpoolV, 0.2); handle += gearSpeed; spin += c->SpoolV * h / Setup.Reel.Radius(c->S + LineOut, Setup.Main.Diameter);
+            c->LineSpeed = math.lerp(c->LineSpeed, c->SpoolV, 0.2); spin += math.max(c->SpoolV, spoolSpeed) * h / Setup.Reel.Radius(c->S + LineOut, Setup.Main.Diameter);
 
             Snags(h, mouth); Breaks(h); if (State != RigState.Lost || c->Top > CoreData.Swivel) Regrid(h);
             Readings(time, h, input, mouth, sinkerWas, sounds, touch);
@@ -217,8 +221,12 @@ namespace Leviathan.Tackle
             wish *= math.saturate(1.15 * (1 - c->ReelTension * r * reel.GearRatio / reel.GearEfficiency / reel.HandTorque)); wish = math.min(wish, math.sqrt(math.max(0, 2 * 2.5 * room))); gearSpeed += math.clamp(wish - gearSpeed, -60 * h, 25 * h); double gear = -math.min(gearSpeed, math.max(0, room) / h);
             if (TangleTurns > 0) { TangleTurns -= h * 2.5; if (TangleTurns <= 0) { TangleTurns = 0; loose = 0; Raise(TackleEvent.TangleCleared); } }
             blocked = TangleTurns > 0 || outNow >= reel.Capacity; double floor = free ? 0 : gear;
-            // Line under the thumb: let out while the sinker hangs clear, held again at the first touch, never more than 1.6 times the depth.
-            if (OnBottom) { found = true; lifted = 0; } else lifted += h; bool give = !free && !blocked && found && gearSpeed < 0.01 && !HasFish && (Assist & TackleAssist.KeepBottom) != 0 && lifted > 0.4 && bedY[0] > Far * 0.5 && LineOut < 1.6 * (c->R[c->RodCount].y - bedY[0]); if (give) floor = 0.9; if (gearSpeed > 0.01) found = false;
+            // Line under the thumb: let out while the sinker hangs clear, held again a metre after the first touch, never more than 1.6 times the depth.
+            if (OnBottom) { found = true; lifted = 0; } else { lifted += h; if (lifted > 0.4) spare = 1; } bool give = !free && !blocked && found && gearSpeed < 0.01 && !HasFish && (Assist & TackleAssist.KeepBottom) != 0 && spare > 0 && bedY[0] > Far * 0.5 && LineOut < 1.6 * (c->R[c->RodCount].y - bedY[0]); if (give) { floor = 0.9; if (OnBottom) spare -= floor * h; } if (gearSpeed > 0.01) { found = false; spare = 0; }
+
+            // A free spool that spins faster than its line leaves lays loose coils on itself. The line then feeds off those coils with next to no pull, until they are used up.
+            const double feed = 0.03; bool overrun = free && !blocked && (loose > 0 || spoolSpeed > 1e-3 && c->ReelTension < feed); double heavy = c->SpoolMass, stop = kinetic; if (!free) { if (loose > 0) { c->S += loose; c->S0 = c->S; loose = 0; } spoolSpeed = 0; }
+            if (overrun) { c->SpoolMass = 0.002; kinetic = still = feed; }
 
             bool turning = !blocked && (free ? c->SpoolV > 0 || c->ReelTension > still : slipping); double start = c->SpoolV;
             for (int tries = 0; ; tries++)
@@ -228,12 +236,11 @@ namespace Leviathan.Tackle
                 if (!turning && !blocked && tries == 0 && c->ReelTension > still) { turning = true; continue; }
                 break;
             }
-            double length = c->PathLength + c->FreeLength, over = c->S - length;
-            if (free && turning && (Assist & TackleAssist.NoTangles) != 0 && over > 0.02) { c->Mode = SpoolMode.Held; c->SpoolTarget = math.max(c->S0, length + 0.02); TackleCore.Step(c); over = c->S - (c->PathLength + c->FreeLength); }
-            slipping = !free && turning; DragSlip = slipping ? math.max(0, (c->S - c->S0) / h - gear) : 0; this.turning = turning ? 1 : 0;
-            // A spool that outruns its line throws loose coils. A few turns lie flat again; more than that knot themselves.
-            over = math.max(0, over); if (free && turning) loose += math.max(0, over - looseWas); loose = math.min(loose, over); looseWas = over;
-            double turns = loose / (2 * math.PI_DBL * r); if (TangleTurns <= 0 && turns > 6) { TangleTurns = turns; Raise(TackleEvent.Tangled); }
+            slipping = !free && turning; double line = (c->S - c->S0) / h; DragSlip = slipping ? math.max(0, line - gear) : 0;
+            if (!free || blocked) { spoolSpeed = 0; return; }
+            if (!overrun || (Assist & TackleAssist.NoTangles) != 0) { spoolSpeed = line; loose = 0; return; }
+            spoolSpeed = math.max(0, spoolSpeed - stop / heavy * h); loose += (spoolSpeed - line) * h; if (loose <= 0) { loose = 0; spoolSpeed = math.max(spoolSpeed, line); }
+            double turns = loose / (2 * math.PI_DBL * r); if (turns > 6) { TangleTurns = turns; spoolSpeed = 0; Raise(TackleEvent.Tangled); } // a few turns lie flat again, more than that knot themselves
         }
 
         void Snags(double h, bool mouth)

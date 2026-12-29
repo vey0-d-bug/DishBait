@@ -12,8 +12,8 @@ namespace Leviathan.Tackle
         public double Length = 2.13, Handle = 0.80, ButtRadius = 0.0085, TipRadius = 0.0024, WallRatio = 0.28, TaperPower = 0.85;
         /// <summary>Stiffness along the blank in GPa. The fibre itself is stiffer; resin and cross-laid cloth bring it down.</summary>
         public double BlankGPa = 95;
-        /// <summary>Stretch of the outer fibres at which the blank breaks. Carbon tubes in bending go at roughly 1.2 to 1.5 percent.</summary>
-        public double BreakStrain = 0.013;
+        /// <summary>Stretch of the outer fibres at which the blank breaks. Carbon pulls to well over 1 percent, but the squeezed side of a bent tube kinks sooner; 0.9 percent is an estimate.</summary>
+        public double BreakStrain = 0.009;
         /// <summary>Share of critical damping of the first swing. A bare graphite blank has about 1 percent; the hands that hold it add the rest.</summary>
         public double Damping = 0.04;
         public double Density = 1550;
@@ -136,7 +136,7 @@ namespace Leviathan.Tackle
                 case SubstrateId.Bedrock: return new BottomFeel(30000, 0.50, 0.5, 0.02, 0.35, 8e-4, 2e-5, 0.06, 20, 160);
                 case SubstrateId.Timber: return new BottomFeel(12000, 0.50, 1.0, 0.03, 0.25, 1.5e-4, 5e-6, 0.30, 20, 120);
                 case SubstrateId.DenseWeed: return new BottomFeel(500, 0.80, 6.0, 0.02, 0.12, 1e-5, 1e-8, 0.30, 4, 18);
-                case SubstrateId.ArtificialReef: return new BottomFeel(30000, 0.40, 0.4, 0.012, 0.07, 2e-3, 1e-4, 0.22, 25, 190);
+                case SubstrateId.ArtificialReef: return new BottomFeel(30000, 0.40, 0.4, 0.012, 0.07, 1e-2, 1e-4, 0.60, 25, 190);
                 default: return new BottomFeel(8000, 0.50, 2.2, 0.004, 0.14, 4e-5, 1e-6, 0, 0, 0); // sand with ripples
             }
         }
