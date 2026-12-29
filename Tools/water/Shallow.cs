@@ -23,8 +23,10 @@ public sealed class Shallow
         for (int j = 0; j <= N; j++) for (int i = 0; i < N; i++) { float x = Centre(i), z = (j - N / 2) * Cell; bool jetty = x > -1005 && x < -743 && (Math.Abs(z - 52) < Cell / 2 || Math.Abs(z - 188) < Cell / 2); wOpen[j * N + i] = !jetty && (j == 0 || H[(j - 1) * N + i] > 0) && (j == N || H[j * N + i] > 0); }
         for (int j = 0; j <= N; j++) for (int i = 0; i < N; i++) if (wOpen[j * N + i]) W[j * N + i] = Along(H[Math.Min(N - 1, j) * N + i]) * (Centre(i) < -1100 ? 0 : 1);
     }
+    /// <summary>The tide is given as its speed in this depth, where it was measured. Everywhere else it follows from the depth.</summary>
+    public const float ShelfDepth = 23.5f;
     // Pushed by the same slope of the sea everywhere, deeper water runs faster: drag goes with speed squared over depth.
-    float Along(float h) => h <= 0 ? 0 : sign * shelf * MathF.Sqrt(h / WaterLayers.Depth);
+    float Along(float h) => h <= 0 ? 0 : sign * shelf * MathF.Sqrt(h / ShelfDepth);
 
     public void Run(float hours)
     {
@@ -60,7 +62,7 @@ public sealed class Shallow
                         float d = W[f - N], t = W[f + N], l = i > 0 ? (wOpen[f - 1] ? W[f - 1] : 0) : w, r = i < N - 1 ? (wOpen[f + 1] ? W[f + 1] : 0) : w;
                         float adv = (w > 0 ? w * (w - d) : w * (t - w)) + (u > 0 ? u * (w - l) : u * (r - w));
                         // Along the coast the sea slopes a little everywhere, by just what the bottom takes away over the reef.
-                        float push = sign * SeaFormulas.BedDrag(WaterLayers.Depth) * shelf * shelf / WaterLayers.Depth;
+                        float push = sign * SeaFormulas.BedDrag(ShelfDepth) * shelf * shelf / ShelfDepth;
                         w2[f] = (w + dt * (push - G * (Eta[f] - Eta[f - N]) / Cell - adv / Cell + Mixing * (l + r + d + t - 4 * w) / (Cell * Cell))) / (1 + dt * SeaFormulas.BedDrag(h) * MathF.Sqrt(u * u + w * w) / h);
                     }
             });

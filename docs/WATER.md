@@ -23,6 +23,12 @@ Everything about the Jersey reef's water in one module: tide, current, waves, wa
 5. In the client, make one `WaterGpu(water)`, call `Upload()` once a frame before drawing, and dispose it with the world. It fills `_LvnBedHeight`, `_LvnSubstrate`, `_LvnFlowFlood`, `_LvnFlowEbb` and the `LvnWater` constants. Nothing in it depends on the camera, so it works for any number of eyes.
 6. `WaveField.CopyTile` hands out the wave sheets, so the drawn surface can be the same one the boats and fish feel. Until the drawn water uses them, the visible waves and `Sample` are different seas.
 
+## Depth
+
+Nothing here is tied to one depth. `ReefWater.Depth` is the average over the wrecks, taken from the seabed file, and waves, the pull of the bottom, scent and the flow tool all use it. The tide is given as its speed in 23.5 m of water and works out a little slower where it is shallower. After a change of the seabed, run `Tools/water/make.sh` again, and nothing else.
+
+The warm layer does not get thinner over a shallower bottom, because wind and sun set it. Off Tuckerton the cold water reaches in to 12 m when the wind blows up the coast (Chant and others 2004, http://codar.com/images/about/2004Chant_JGR.pdf). So on a 50 ft bottom the wind of the last day or two decides how cold the flounder lie, and a storm mixes the water to the bottom. How far each wind moves the layer is an estimate that keeps it inside the 5 to 14 m measured off Tuckerton.
+
 ## What it replaces on the reef
 
 - `WorldClock.TideAt` and `BoatDrift`'s tide input. The old tide peaks at 0.62 m/s, three to five times what is measured off New Jersey.
@@ -56,7 +62,7 @@ The steel is thin: car walls are 5.5 cm thick and the thinnest locomotive plate 
 
 ## Known limits
 
-- **The slack water behind wrecks is probably too long.** Behind a cube, water turns round for 1.61 cube heights in the lab. The tool gives 2.11 with 14 cells to the cube's height and 3.6 to 3.8 with 8. It closes in on the measurement with finer cells, but a 2.75 m car is only about 7 cells high in the 0.42 m map. A map with 14 cells to a car needs about 5 hours on 4 cores (`make.sh <heights> 0.2`) and drops into the same file.
+- **The slack water behind wrecks is probably too long.** Behind a cube, water turns round for 1.61 cube heights in the lab. The tool gives 2.11 with 14 cells to the cube's height and 3.6 to 3.8 with 8. It closes in on the measurement with finer cells, but a 2.75 m car is only about 7 cells high in the 0.42 m map. A closed box six times as wide as high, like a car lying across the current, should give 4.4 heights by a wind tunnel formula (Fackrell and Pearce 1981, in https://www.cerc.co.uk/environmental-software/assets/data/doc_techspec/P16_01Y.pdf). The tool gives 7.2 with 6 cells to its height, 5.6 with 10 and 5.1 with 14. A map with 14 cells to a car needs about 5 hours on 4 cores (`make.sh <heights> 0.2`) and drops into the same file. The tool saves its state every 5 minutes. To go on after a stop, set `WATER_WORK` to the same folder each time. It needs about 5 GB of memory and 6 GB of disk.
 - The current is an average plus a turbulent speed. Eddies that shed from a wreck are not followed one by one, except in how scent wanders.
 - The baked box has cells of 1 x 0.5 x 1 m. A doorway is 1.28 m wide, so the jet through it is blurred.
 - The map has to be baked again when the seabed or a wreck's place or shape changes.

@@ -7,7 +7,7 @@ using UnityEngine;
 namespace Leviathan.Water
 {
     /// <summary>
-    /// The sea surface: wind waves that grow with wind and open water (JONSWAP), flattened by the 23 m deep bottom (TMA), on top of a long ocean swell from the southeast.
+    /// The sea surface: wind waves that grow with wind and open water (JONSWAP), flattened by the bottom (TMA), on top of a long ocean swell from the southeast.
     /// Four tiles of 64 x 64 waves cover lengths from half a kilometre to 70 cm. Same seed, wind and time give the same waves on every PC.
     /// Each tile is worked out at a few moments a second with its speed, and joined by curves through both, so asking 240 times a second costs no extra transforms.
     /// </summary>
@@ -32,7 +32,7 @@ namespace Leviathan.Water
         /// <summary>Steepness of the water surface, wave slopes squared and averaged. Cox and Munk 1954, which includes ripples too small for the tiles.</summary>
         public float SlopeVariance { get; private set; }
 
-        public WaveField(uint seed, Bathymetry bed, float depth = WaterLayers.Depth)
+        public WaveField(uint seed, Bathymetry bed, float depth)
         {
             this.bed = bed; this.depth = depth; var rng = new Rng(seed);
             for (int c = 0; c < tiles.Length; c++)

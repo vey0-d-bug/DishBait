@@ -27,7 +27,7 @@ namespace Leviathan.Water
 
         public ReefWater(IWaterContext context, ISkySource sky, Bathymetry bed, FlowField currents, BottomMap bottom, uint seed)
         {
-            this.context = context; this.sky = sky; Bed = bed; Currents = currents; Bottom = bottom; Wrecks = new WreckShapes(bed); Waves = new WaveField(seed, bed); Scent = new ScentPlume(seed ^ 0x5CE47u); keepOut = KeepOut; flowAt = Carry;
+            this.context = context; this.sky = sky; Bed = bed; Currents = currents; Depth = MeanDepth(bed); Reference = MeanSpeed(currents); Bottom = bottom; Wrecks = new WreckShapes(bed); Waves = new WaveField(seed, bed, Depth); Scent = new ScentPlume(seed ^ 0x5CE47u); keepOut = KeepOut; flowAt = Carry;
             Reset();
         }
 
@@ -44,7 +44,7 @@ namespace Leviathan.Water
         void Reset()
         {
             world = context.Session.WorldNumber; started = true; Scent.Clear(); while (context.Odors.Read(ref cursor, mail, out _) > 0) { } // scent still in the queue belongs to the old world, whatever its clock said
-            lastClock = double.NaN; state = WaterLayers.Settled(sky.Weather); Waves.SetWind(state.SeaWind); Refresh();
+            lastClock = double.NaN; state = WaterLayers.Settled(sky.Weather, Depth); Waves.SetWind(state.SeaWind); Refresh();
         }
 
         /// <summary>Takes over the host's water after a merge, so a guest has the same layers, clarity and waves.</summary>
@@ -59,8 +59,8 @@ namespace Leviathan.Water
         void StepLayers()
         {
             double clock = sky.ClockSeconds; float hours = (float)((clock - lastClock) / 3600); lastClock = clock; var w = sky.Weather;
-            if (float.IsNaN(hours)) hours = 0; if (hours < 0 || hours > 3) { state = WaterLayers.Settled(w); hours = 0; } // somebody set the clock
-            WaterLayers.Step(ref state, hours, w, Waves.Surge(WaterLayers.Depth), Mathf.Sin(sunHeight * Mathf.Deg2Rad)); Waves.SetWind(state.SeaWind); Refresh();
+            if (float.IsNaN(hours)) hours = 0; if (hours < 0 || hours > 3) { state = WaterLayers.Settled(w, Depth); hours = 0; } // somebody set the clock
+            WaterLayers.Step(ref state, hours, w, Depth, Waves.Surge(Depth), Mathf.Sin(sunHeight * Mathf.Deg2Rad)); Waves.SetWind(state.SeaWind); Refresh();
         }
         float sunHeight;
 
@@ -79,8 +79,11 @@ namespace Leviathan.Water
             };
         }
 
-        /// <summary>Depth-averaged current over the reef at the biggest spring flood, m/s. Charts give 8 to 20 cm/s for the main tide in this part of the ocean; an ordinary one here peaks near 12.</summary>
-        public const float Reference = .21f;
+        /// <summary>Metres of water over the reef, and the depth-averaged current there at the biggest spring flood in the baked map, m/s. Both follow from the files, so a new seabed needs no change here.</summary>
+        public readonly float Depth, Reference;
+        static readonly float2 Middle = new float2(4, 14); const float Around = 40f;
+        public static float MeanDepth(Bathymetry bed) { float s = 0; for (int j = -8; j <= 8; j++) for (int i = -8; i <= 8; i++) s += bed.DepthAt(Middle.x + i * Around / 8, Middle.y + j * Around / 8); return s / 289; }
+        static float MeanSpeed(FlowField f) { float x = 0, z = 0; for (int j = -4; j <= 4; j++) for (int i = -4; i <= 4; i++) { float2 m = f.Map(Middle.x + i * Around / 4, Middle.y + j * Around / 4, true); x += m.x / 81; z += m.y / 81; } return Math.Max(.01f, MathF.Sqrt(x * x + z * z)); }
 
         // ---- questions ----------------------------------------------------------------------------------------------
 
@@ -143,7 +146,7 @@ namespace Leviathan.Water
 
         void StepScent(double time, float dt)
         {
-            var middle = new float3(0, -WaterLayers.Depth * .6f, 0); float3 mean = Carry(middle, out float t); Scent.Step(dt, mean, t, flowAt, keepOut);
+            var middle = new float3(0, -Depth * .6f, 0); float3 mean = Carry(middle, out float t); Scent.Step(dt, mean, t, flowAt, keepOut);
             for (int n; (n = context.Odors.Read(ref cursor, mail, out _)) > 0;)
                 for (int i = 0; i < n; i++) { double old = time - mail[i].Time; if (old > -1 && old < 2) Scent.Add(mail[i], (float)Math.Max(0, old), flowAt, keepOut); } // anything older belongs to another world or a stall
         }

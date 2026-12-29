@@ -130,6 +130,19 @@ public sealed unsafe class Lattice : IDisposable
         Pair(o, cells, i, 13, u - w1, pxx + pzz - pxz, rho, still, xzz - xxz, W2); Pair(o, cells, i, 15, v + w1, pyy + pzz + pyz, rho, still, yyz + yzz, W2); Pair(o, cells, i, 17, v - w1, pyy + pzz - pyz, rho, still, yzz - yyz, W2);
     }
 
+    /// <summary>Writes the whole state, so that a stopped run goes on exactly where it was. The old file stays until the new one is complete.</summary>
+    public void Save(string path)
+    {
+        using (var f = new System.IO.FileStream(path + ".new", System.IO.FileMode.Create)) { f.Write(MemoryMarshal.AsBytes<long>(new long[] { Nx, Ny, Nz, Steps, Samples })); foreach (var (p, n) in new[] { ((IntPtr)a, cells * 19), ((IntPtr)Sum, cells * 5) }) for (long at = 0; at < n; at += 1 << 24) f.Write(new ReadOnlySpan<byte>((float*)p + at, (int)Math.Min(1 << 24, n - at) * 4)); }
+        System.IO.File.Move(path + ".new", path, true);
+    }
+    /// <summary>After walls and Fill. False when there is no file or it belongs to another size of box.</summary>
+    public bool Load(string path)
+    {
+        if (!System.IO.File.Exists(path)) return false; using var f = new System.IO.FileStream(path, System.IO.FileMode.Open); var h = new long[5]; f.ReadExactly(MemoryMarshal.AsBytes<long>(h)); if (h[0] != Nx || h[1] != Ny || h[2] != Nz || f.Length != 40 + cells * 24 * 4) return false;
+        foreach (var (p, n) in new[] { ((IntPtr)a, cells * 19), ((IntPtr)Sum, cells * 5) }) for (long at = 0; at < n; at += 1 << 24) f.ReadExactly(new Span<byte>((float*)p + at, (int)Math.Min(1 << 24, n - at) * 4)); Steps = h[3]; Samples = (int)h[4]; return true;
+    }
+
     /// <summary>The fastest free cell right now, to see a run go wrong early.</summary>
     public (float speed, int x, int y, int z) Fastest()
     {
