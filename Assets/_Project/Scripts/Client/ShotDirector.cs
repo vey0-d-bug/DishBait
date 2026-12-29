@@ -16,7 +16,7 @@ namespace Leviathan.Client
     public sealed class ShotDirector : MonoBehaviour
     {
         sealed class Shot { public string Name; public SectorId Sector; public int Weather; public float Hour, Fov = 50, Settle = 7; public Vector3 Pos, Look; public bool Hud, Bench, Fp, Bobber, Hold, Fight; public System.Action<ShotDirector> Setup, Each; public float Dof; }
-        App app; readonly Queue<Shot> queue = new(); Shot cur; float t; string dir; bool asked, ready, capture; int frames; public bool OwnsCamera => cur != null && !cur.Bench; public bool ForceBobber => cur is { Bobber: true }; public bool HoldWeather => cur is { Hold: true }; Vector3 bobber; FishView fish; Transform lure; readonly List<GameObject> temp = new(); int hits; float fpsSum; int fpsN;
+        App app; readonly Queue<Shot> queue = new(); Shot cur; float t; string dir; bool asked, ready, capture; int frames; public bool OwnsCamera => cur != null && !cur.Bench && !(cur.Hold && cur.Fp); /* first person on a moving boat: the player's own eyes */ public bool ForceBobber => cur is { Bobber: true }; public bool HoldWeather => cur is { Hold: true }; Vector3 bobber; FishView fish; Transform lure; readonly List<GameObject> temp = new(); int hits; float fpsSum; int fpsN;
 
         Shot[] All() => new[]
         {
