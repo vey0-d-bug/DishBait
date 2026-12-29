@@ -26,7 +26,7 @@ namespace Leviathan.Client
         public void Init(App a, int w, int h)
         {
             app = a; Target = new RenderTexture(w, h, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { name = "HUD", useMipMap = false }; Target.Create(); Panel = Instantiate(a.Assets.Panel); Panel.targetTexture = Target; Panel.clearColor = true; Panel.colorClearValue = Color.clear; Panel.scaleMode = PanelScaleMode.ScaleWithScreenSize; Panel.referenceResolution = new Vector2Int(1920, 1080); Panel.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight; Panel.match = 1; Panel.SetScreenToPanelSpaceFunction(p => { var r = app.PictureRect; return new Vector2((p.x - r.x) / r.width * Target.width, (p.y - r.y) / r.height * Target.height); });
-            var doc = gameObject.AddComponent<UIDocument>(); doc.panelSettings = Panel; root = doc.rootVisualElement; root.style.flexGrow = 1; root.style.position = Position.Absolute; root.style.left = root.style.top = root.style.right = root.style.bottom = 0; if (a.Assets.Font != null) root.style.unityFont = a.Assets.Font; font = a.Assets.Font; root.style.unityFontDefinition = new StyleFontDefinition(font); hud = Box<VisualElement>(root, 0, 0, 0, 0, null, null); hud.pickingMode = PickingMode.Ignore; BuildHud(); BuildAtlas(); BuildBench(); BuildReveal(); BuildPause(); BuildTalk();
+            var doc = gameObject.AddComponent<UIDocument>(); doc.panelSettings = Panel; root = doc.rootVisualElement; root.style.flexGrow = 1; root.style.position = Position.Absolute; root.style.left = root.style.top = root.style.right = root.style.bottom = 0; if (a.Assets.Font != null) root.style.unityFont = a.Assets.Font; font = a.Assets.Font; root.style.unityFontDefinition = Letters(font); hud = Box<VisualElement>(root, 0, 0, 0, 0, null, null); hud.pickingMode = PickingMode.Ignore; BuildHud(); BuildAtlas(); BuildBench(); BuildReveal(); BuildPause(); BuildTalk();
         }
 
         void BuildHud()
@@ -101,6 +101,16 @@ namespace Leviathan.Client
         // ---- Catch reveal
         Label revName, revSub; void BuildReveal() { reveal = Box<VisualElement>(root, 640, null, 640, 70, null, null, s => { GlassBox(s, 16); s.alignItems = Align.Center; s.paddingTop = 16; s.paddingBottom = 18; }); revName = Text(reveal, "", 34, Ink, true, TextAnchor.MiddleCenter); revSub = Text(reveal, "", 20, Dim, false, TextAnchor.MiddleCenter); var r = Row(reveal, Justify.Center); Btn(r, "[K] Keep and sell", () => app.Resolve(true), 220); Btn(r, "[L] Catch & Release", () => app.Resolve(false), 240); reveal.visible = false; }
         public void ShowReveal(bool on, FishState f = default, FishMarket m = null) { reveal.visible = on; if (!on) return; var d = Species.Get(f.Species); revName.text = $"{(f.Kg >= d.TrophyKg ? "TROPHY " : "")}{d.Name}"; revSub.text = $"{f.Kg:0.00} kg   |   {d.LengthFor(f.Kg) * 100:0} cm   |   market {m?.Quote(f.Species, f.Kg)} credits"; }
+        /// <summary>
+        /// Every letter the game writes, put on one page before anything is shown. Unity's own page for a font is so small that it fills up while playing,
+        /// and from then on all text on screen was garbled. -oldfont brings that back, for the test.
+        /// </summary>
+        static StyleFontDefinition Letters(Font f)
+        {
+            if (f == null || Array.IndexOf(Environment.GetCommandLineArgs(), "-oldfont") >= 0) return new StyleFontDefinition(f); var page = UnityEngine.TextCore.Text.FontAsset.CreateFontAsset(f, 90, 9, UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA, 4096, 4096, UnityEngine.TextCore.Text.AtlasPopulationMode.Dynamic, true); if (page == null) return new StyleFontDefinition(f);
+            var all = new System.Text.StringBuilder(); for (char c = ' '; c <= '~'; c++) all.Append(c); for (char c = '\u00A1'; c <= '\u017F'; c++) all.Append(c); all.Append("₂°·–—‘’“”…‹›▲▼←→↑↓"); page.TryAddCharacters(all.ToString(), out string missing); Debug.Log($"[LVN] font: {all.Length - (missing?.Length ?? 0)} letters ready, missing '{missing}'"); return new StyleFontDefinition(FontDefinition.FromSDFFont(page));
+        }
+
         Label talkName, talkText, talkHint; Action<Leviathan.Talk.Topic> talkPick;
         static readonly (Leviathan.Talk.Topic t, string s)[] Topics = { (Leviathan.Talk.Topic.Hello, "Hello"), (Leviathan.Talk.Topic.Biting, "What's biting?"), (Leviathan.Talk.Topic.Market, "Prices"), (Leviathan.Talk.Topic.Bounty, "Bounties"), (Leviathan.Talk.Topic.MyCatch, "My last catch"), (Leviathan.Talk.Topic.Lost, "The one that got away"), (Leviathan.Talk.Topic.Weather, "Weather"), (Leviathan.Talk.Topic.Board, "The board") };
         void BuildTalk()

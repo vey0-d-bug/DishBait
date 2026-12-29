@@ -46,6 +46,7 @@ The game starts muted. Turn the sound on in the `Esc` menu, or start it with `-s
 | `V` | Third person |
 | `Tab` | Tackle bench: rod, reel, line, lure, weight, leader |
 | `M` | World atlas: travel, weather, market, leaderboard |
+| `E` | Talk to somebody at the marina |
 | `K` / `L` | Keep and sell, or release a landed fish |
 | `G` | Help another angler with the Leviathan |
 | `H` | Gauges on or off |
@@ -67,6 +68,7 @@ Ray-traced global illumination, reflections, ambient occlusion and sun shadows; 
 | Option | Effect |
 |---|---|
 | `Esc` menu | Ray tracing on or off, DLSS on or off |
+| `Esc` menu, Live marina chat | Answers made on your PC by a small language model (AI-generated dialogue), if the model is installed. Otherwise people say written lines |
 | `-nodlss` | Starts without DLSS, which is on by default |
 | `-rw 2560 -rh 1440` | Rendering size. The default is the window size |
 | `-rtoff gi,refl,ao,shadow` | Turns single ray-traced effects off |
@@ -121,6 +123,7 @@ The newer rod, reel, lure, rig, trout and flounder come from a separate set of B
 | `Tools/edittests.sh PlayMode` | Two clients and a server staying in step |
 | `Tools/menutest.sh` | Every menu, with real key presses and clicks |
 | `Tools/bodytest.sh` | Walks, jumps, swims, anchors and fishes with real key presses |
+| `Tools/talktest.sh` | Talks to people at the marina, and measures frame time with the chat model off, idle and answering |
 | `Tools/motiontest.sh` | Drops a rig and fights a fluke, and measures the drawn motion on every frame |
 | `Tools/shots.sh all 2560 1440 <folder>` | Renders the audit views and measures frame rates |
 

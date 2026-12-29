@@ -21,7 +21,7 @@ namespace Leviathan.Core
     /// <summary>A grapnel on a rope from the bow. It takes time to fall, bites on the bottom, lets the boat lie back on the rope, and takes longer to haul up.</summary>
     public sealed class BoatAnchor
     {
-        public const float MaxDepth = 60, FallSpeed = 5.5f, HaulSpeed = 3.2f; public static readonly Vector3 Cleat = new(0, 1.72f, 4.1f);
+        public const float MaxDepth = 60, FallSpeed = 5.5f, HaulSpeed = 3.2f; public static readonly Vector3 Cleat = new(0, 1.80f, 4.92f);
         public AnchorState State { get; private set; } public Vector3 Point { get; private set; }
         public static bool CanReach(float bottom) => bottom is < -1.5f and > -MaxDepth;
         /// <summary>How far the boat may lie from the spot above the anchor.</summary>
