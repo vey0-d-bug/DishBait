@@ -30,7 +30,7 @@ namespace Leviathan.Client
             if (Instance != null) { Destroy(gameObject); return; } Instance = this; DontDestroyOnLoad(gameObject); Application.runInBackground = true; int port = int.TryParse(Arg("-port"), out var pp) ? pp : Wire.DefaultPort; int bots = int.TryParse(Arg("-bots"), out var b) ? Mathf.Clamp(b, 0, 20) : 16; string save = Path.Combine(Application.persistentDataPath, "server");
             if (Has("-server")) { Dedicated = true; Application.targetFrameRate = 30; Server = new NetServer(MakeWorld(bots), port, !Has("-localonly")) { SaveDir = save, OpenDirector = !Has("-lockdirector") }; Server.Start(); Debug.Log($"[LVN] dedicated server on port {Server.Port}, {bots} AI anglers"); return; }
             QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1; Audio = new GameObject("Audio").AddComponent<AudioDirector>(); DontDestroyOnLoad(Audio.gameObject); Audio.Init(Assets); BuildCamera(); actors = new GameObject("Actors").transform; DontDestroyOnLoad(actors.gameObject);
-            Hud = new GameObject("HUD").AddComponent<Hud>(); DontDestroyOnLoad(Hud.gameObject); Hud.Init(this, Final.width, Final.height); Player = new GameObject("Player").AddComponent<PlayerRig>(); DontDestroyOnLoad(Player.gameObject); Player.Init(this); logFps = Arg("-fpslog", null); AudioDirector.SetMuted(!Has("-sound")); if (Has("-gpulog")) gameObject.AddComponent<GpuLog>();
+            Hud = new GameObject("HUD").AddComponent<Hud>(); DontDestroyOnLoad(Hud.gameObject); Hud.Init(this, Final.width, Final.height); Player = new GameObject("Player").AddComponent<PlayerRig>(); DontDestroyOnLoad(Player.gameObject); Player.Init(this); logFps = Arg("-fpslog", null); AudioDirector.SetMuted(!Has("-sound")); if (Has("-menutest")) menuTest = true; if (menuTest) gameObject.AddComponent<MenuTest>().Begin(this, Arg("-out", "Screenshots")); if (Has("-gpulog")) gameObject.AddComponent<GpuLog>();
             string host = Arg("-client", null); if (host == null) { Server = new NetServer(MakeWorld(bots), 0) { SaveDir = save }; Server.Start(); host = "127.0.0.1"; port = Server.Port; } else if (host == "") host = "127.0.0.1";
             string shot = Arg("-shots", null); if (shot != null) { Shots = gameObject.AddComponent<ShotDirector>(); Shots.Begin(this, shot, Arg("-out", "Screenshots")); } string name = Arg("-name", "Angler"); Enum.TryParse<SectorId>(Arg("-sector", "AlpineLake"), true, out var s); Net = new NetClient(host, port, name, Token(name), s); Net.SectorChanged += OnSector; Net.Announced += Hud.Banner; Net.Event += OnEvent; Net.Lightning += (p, seed) => { if (Rig == null || Shots != null && Shots.HoldWeather) return; Rig.Lightning(p, Mathf.Clamp01(1500f / p.magnitude)); Fx.Bolt(Cam.transform.position + p, seed); Audio.Thunder(p.magnitude); }; RenderPipelineManager.endContextRendering += Compose;
         }
@@ -48,7 +48,7 @@ namespace Leviathan.Client
         void Compose(ScriptableRenderContext c, List<Camera> cams)
         {
             if (!cams.Contains(Cam)) return; comp.SetVector("_Dir", new Vector2(1, 0)); Graphics.Blit(scene, blurA, comp, 0); comp.SetVector("_Dir", new Vector2(0, 1)); Graphics.Blit(blurA, blurB, comp, 0); comp.SetVector("_Dir", new Vector2(1.6f, 0)); Graphics.Blit(blurB, blurA, comp, 0); comp.SetVector("_Dir", new Vector2(0, 1.6f)); Graphics.Blit(blurA, blurB, comp, 0);
-            comp.SetTexture("_Hud", Hud.Target); comp.SetTexture("_Blur", blurB); comp.SetFloat("_HudOn", HudOn ? 1 : 0); comp.SetFloat("_Rain", LensRain); comp.SetFloat("_T", Time.time); comp.SetFloat("_Fade", Fade); Graphics.Blit(scene, Final, comp, 1); RenderTexture.active = null; if (Shots != null) Shots.AfterRender(Final);
+            comp.SetTexture("_Hud", Hud.Target); comp.SetTexture("_Blur", blurB); comp.SetFloat("_HudOn", HudOn || Hud.ModalOpen ? 1 : 0); /* menus show even with the HUD switched off */ comp.SetFloat("_Rain", LensRain); comp.SetFloat("_T", Time.time); comp.SetFloat("_Fade", Fade); Graphics.Blit(scene, Final, comp, 1); RenderTexture.active = null; if (Shots != null) Shots.AfterRender(Final);
         }
         /// <summary>The lure a fish minds: the one in its mouth, or the nearest wet one while it is looking, following or striking.</summary>
         FishSense SenseOf(in FishState f, in WorldState w)
@@ -72,7 +72,11 @@ namespace Leviathan.Client
             if (Has("-meshlod")) QualitySettings.meshLodThreshold = float.Parse(Arg("-meshlod", "1"), System.Globalization.CultureInfo.InvariantCulture);
             string off = Arg("-rtoff", ""); if (off == "" || Rig == null) return; HideForTiming(off); var v = Rig.Global.profile; if (off.Contains("refl") && v.TryGet(out ScreenSpaceReflection r)) r.tracing.value = RayCastingMode.RayMarching; if (off.Contains("gi") && v.TryGet(out GlobalIllumination g)) g.enable.value = false; if (off.Contains("ao") && v.TryGet(out ScreenSpaceAmbientOcclusion a)) a.rayTracing.value = false; if (off.Contains("shadow")) Rig.Sun.GetComponent<HDAdditionalLightData>().useRayTracedShadows = false; if (off.Contains("fog") && v.TryGet(out Fog f)) f.enableVolumetricFog.value = false; if (off.Contains("cloud") && v.TryGet(out VolumetricClouds c)) c.enable.value = false; if (off.Contains("lamps")) foreach (var l in SectorRig.NightLights) l.shadows = LightShadows.None;
         }
-        void OnGUI() { if (Event.current.type != EventType.Repaint || Final == null) return; GL.Clear(true, true, Color.black); GUI.DrawTexture(new Rect(0, 0, Screen.width, Screen.height), Final, ScaleMode.ScaleToFit, false); if (error != null) GUI.Label(new Rect(40, 40, 900, 60), error); }
+        /// <summary>A test or picture run: labeled on screen, and it never takes the mouse.</summary>
+        public bool Testing => Shots != null || menuTest; bool menuTest;
+        /// <summary>Where the picture sits in the window, in pixels from the top left. Bars fill the rest when the shapes differ. Clicks use the same rectangle.</summary>
+        public Rect PictureRect { get { float k = Mathf.Min(Screen.width / (float)Final.width, Screen.height / (float)Final.height), w = Final.width * k, h = Final.height * k; return new Rect((Screen.width - w) * .5f, (Screen.height - h) * .5f, w, h); } }
+        void OnGUI() { if (Event.current.type != EventType.Repaint || Final == null) return; GL.Clear(true, true, Color.black); GUI.DrawTexture(PictureRect, Final, ScaleMode.StretchToFill, false); if (Testing) { var st = new GUIStyle(GUI.skin.box) { fontSize = Mathf.Max(14, Screen.height / 16), alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold }; st.normal.textColor = new Color(1f, .85f, .2f); GUI.Box(new Rect(0, 0, Screen.width, Screen.height * .16f), "AUTOMATIC TEST - closes by itself", st); } if (error != null) GUI.Label(new Rect(40, 40, 900, 60), error); }
 
         void OnSector(SectorId s) { foreach (var a in Avatars.Values) Destroy(a.gameObject); Avatars.Clear(); foreach (var b in Boats.Values) Destroy(b.gameObject); Boats.Clear(); foreach (var f in Fish.Values) Destroy(f.gameObject); Fish.Clear(); if (bench) CloseBench(); Player.ResetTo(s); if (hasScene && loaded == s) return; loading = true; Fade = 0; loaded = s; loadOp = SceneManager.LoadSceneAsync(SectorInfo.Scenes[(int)s], LoadSceneMode.Single); if (loadOp == null) error = $"Scene {SectorInfo.Scenes[(int)s]} is not in the build."; }
 
@@ -135,9 +139,21 @@ namespace Leviathan.Client
         }
 
         // ---- Workbench: a cabin scene loaded next to the sector, with the sector switched off while it is open.
-        public void OpenBench() { if (bench || loading) return; bench = true; Fade = 0; var op = SceneManager.LoadSceneAsync("TackleCabin", LoadSceneMode.Additive); op.completed += _ => { sectorRoot.SetActive(false); actors.gameObject.SetActive(false); Player.gameObject.SetActive(false); cabin = CabinRig.Active; cabin.Enter(this); Hud.ShowBench(true, Net.Profile.Gear); BenchChanged(); }; }
+        /// <summary>
+        /// The bench is a scene of its own and takes a moment to load. bench is what the player wants, cabin is what is there, and Settle brings the
+        /// two together after every key press and every finished load, so quick taps can never leave it half open.
+        /// </summary>
+        public void OpenBench() { if (bench || loading) return; bench = true; Fade = 0; SettleBench(); }
+        public void CloseBench() { if (!bench) return; bench = false; Hud.ShowBench(false, default); Fade = 0; SettleBench(); }
+        AsyncOperation benchOp;
+        void SettleBench()
+        {
+            if (benchOp != null) return;
+            if (bench && cabin == null) { benchOp = SceneManager.LoadSceneAsync("TackleCabin", LoadSceneMode.Additive); benchOp.completed += _ => { benchOp = null; cabin = CabinRig.Active; if (bench) ShowCabin(); SettleBench(); }; }
+            else if (!bench && cabin != null) { cabin = null; if (sectorRoot != null) sectorRoot.SetActive(true); actors.gameObject.SetActive(true); Player.gameObject.SetActive(true); benchOp = SceneManager.UnloadSceneAsync("TackleCabin"); if (benchOp != null) benchOp.completed += _ => { benchOp = null; SettleBench(); }; }
+        }
+        void ShowCabin() { if (sectorRoot != null) sectorRoot.SetActive(false); actors.gameObject.SetActive(false); Player.gameObject.SetActive(false); cabin.Enter(this); Hud.ShowBench(true, Net.Profile.Gear); BenchChanged(); }
         public void BenchChanged() { if (cabin != null) cabin.Show(Hud.BenchChoice); }
-        public void CloseBench() { if (!bench) return; bench = false; Hud.ShowBench(false, default); Fade = 0; if (cabin != null) SceneManager.UnloadSceneAsync("TackleCabin"); cabin = null; if (sectorRoot != null) sectorRoot.SetActive(true); actors.gameObject.SetActive(true); Player.gameObject.SetActive(true); }
         public void Resolve(bool keep) => Net.Resolve(keep);
         public void ToggleRt() { var v = Rig.Global.profile; bool on = false; if (v.TryGet(out ScreenSpaceReflection r)) { on = r.tracing.value == RayCastingMode.RayMarching; r.tracing.value = on ? RayCastingMode.RayTracing : RayCastingMode.RayMarching; } if (v.TryGet(out GlobalIllumination g)) g.tracing.value = on ? RayCastingMode.RayTracing : RayCastingMode.RayMarching; Hud.Note("Hardware ray tracing " + (on ? "on" : "off")); }
         public void ToggleDlss() { CamData.allowDynamicResolution = !CamData.allowDynamicResolution; Hud.Note("DLSS " + (CamData.allowDynamicResolution ? "on" : "off")); }

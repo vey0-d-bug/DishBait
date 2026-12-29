@@ -12,5 +12,6 @@ k.AssignProcessToJobObject.argtypes = [W.HANDLE, W.HANDLE]; k.GetCurrentProcess.
 job = k.CreateJobObjectW(None, None); e = Ext(); e.Basic.LimitFlags = 0x200 | 0x2000 | 0x20  # job memory, kill on close, priority class
 e.Basic.PriorityClass = 0x4000; e.JobMemoryLimit = int(float(sys.argv[1]) * 2**30)
 if not k.SetInformationJobObject(job, 9, C.byref(e), C.sizeof(e)) or not k.AssignProcessToJobObject(job, k.GetCurrentProcess()): sys.exit(f'could not set the memory limit (error {C.get_last_error()}), nothing was started')
-r = subprocess.call(sys.argv[2:]); k.QueryInformationJobObject(job, 9, C.byref(e), C.sizeof(e), None)
+si = subprocess.STARTUPINFO(); si.dwFlags |= 1; si.wShowWindow = 4  # shown without taking the keyboard from whoever is typing
+r = subprocess.call(sys.argv[2:], startupinfo=si); k.QueryInformationJobObject(job, 9, C.byref(e), C.sizeof(e), None)
 print(f'peak memory {e.PeakJob / 2**30:.1f} GB of {float(sys.argv[1]):.0f} GB allowed', flush=True); sys.exit(r)

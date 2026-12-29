@@ -15,7 +15,7 @@ namespace Leviathan.Client
 
         public void Init(App a) { app = a; rod = new GameObject("FP rod").AddComponent<RodView>(); rod.transform.SetParent(transform, false); handL = a.Assets.Spawn("HandRodL", transform).transform; handR = a.Assets.Spawn("HandReelR", transform).transform; }
         public void ResetTo(SectorId s) { snap = true; LureCam = false; var p = WorldLayout.Spawn[(int)s]; Yaw = p.Yaw; Pitch = s == SectorId.NordicFjord ? 6 : 9; Pos = p.Pos; }
-        void Lock(bool on) { Cursor.lockState = on ? CursorLockMode.Locked : CursorLockMode.None; Cursor.visible = !on; }
+        void Lock(bool on) { if (app.Testing) return; Cursor.lockState = on ? CursorLockMode.Locked : CursorLockMode.None; Cursor.visible = !on; }
 
         public void Tick(float dt, Bathymetry bed, Func<float, float, float> bedF)
         {
