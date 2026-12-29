@@ -11,10 +11,11 @@ namespace Leviathan.Client
         static readonly string[] Bodies = { "AnglerA", "AnglerB", "AnglerC", "AnglerD" }; static readonly Color[] Jackets = { new(.30f, .32f, .25f), new(.42f, .11f, .08f), new(.10f, .17f, .27f), new(.44f, .33f, .10f), new(.20f, .30f, .27f), new(.28f, .16f, .10f), new(.16f, .17f, .19f), new(.24f, .29f, .36f) }, Vests = { new(.50f, .44f, .30f), new(.36f, .38f, .24f), new(.20f, .24f, .28f), new(.48f, .30f, .12f) };
         readonly Dictionary<string, Transform> b = new(); readonly Dictionary<string, Quaternion> bind = new(); float phase, walk, lean; public RodView Rod { get; private set; } GameAssets g; Transform body; Quaternion kick = Quaternion.identity; public bool HasRod = true; public string Pose; public Vector3 RodTip => Rod != null ? Rod.Tip : transform.position; float seed;
 
-        public static AvatarView Create(GameAssets g, Transform parent, int palette, bool storm)
+        public static AvatarView Create(GameAssets g, Transform parent, int palette, bool storm, bool custom = false)
         {
             var go = new GameObject("Angler"); go.transform.SetParent(parent, false); var a = go.AddComponent<AvatarView>(); a.g = g; a.seed = palette * 1.7f; a.body = g.Spawn(storm ? "Storm" : Bodies[palette % Bodies.Length], go.transform).transform; foreach (var t in a.body.GetComponentsInChildren<Transform>()) { a.b[t.name] = t; a.bind[t.name] = t.localRotation; }
             if (!storm) foreach (var r in a.body.GetComponentsInChildren<SkinnedMeshRenderer>()) { var m = r.materials; foreach (var x in m) { if (x.name.StartsWith("M_JacketCloth")) x.SetColor("_BaseColor", Jackets[palette % Jackets.Length]); else if (x.name.StartsWith("M_VestCloth")) x.SetColor("_BaseColor", Vests[palette % Vests.Length]); else if (x.name.StartsWith("M_CapCloth")) x.SetColor("_BaseColor", Jackets[(palette * 3 + 2) % Jackets.Length]); else if (x.name.StartsWith("M_TrouserCloth")) x.SetColor("_BaseColor", Color.Lerp(new Color(.36f, .33f, .26f), Jackets[(palette + 5) % Jackets.Length], .35f)); } r.materials = m; }
+            if (custom && g.CustomBody != null) { var cb = Instantiate(g.CustomBody, go.transform, false); if (!go.AddComponent<BodyRetarget>().Bind(a.body, cb.GetComponentInChildren<Animator>())) Destroy(cb); }
             var rod = new GameObject("Rod"); rod.transform.SetParent(go.transform, false); a.Rod = rod.AddComponent<RodView>(); return a;
         }
 

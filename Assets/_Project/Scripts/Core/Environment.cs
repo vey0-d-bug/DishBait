@@ -27,6 +27,9 @@ namespace Leviathan.Core
         public float Hour => (float)(Seconds % SecondsPerDay / 3600.0);
         public int Day => (int)(Seconds / SecondsPerDay);
         public void SetHour(float hour) => Seconds = Day * SecondsPerDay + Mathf.Repeat(hour, 24f) * 3600.0;
+        /// <summary>Tidal current of a coastal sector, m/s. It turns every 6.2 hours, and is slack in between.</summary>
+        public Vector3 Tide(SectorId s) => TideAt(s, Seconds);
+        public static Vector3 TideAt(SectorId s, double Seconds) { if (!SectorInfo.IsSea(s)) return Vector3.zero; float k = Mathf.Sin((float)(Seconds / 3600.0 % 12.42 / 12.42 * 2 * Math.PI)); return Quaternion.Euler(0, 25, 0) * Vector3.forward * (k * (s == SectorId.JerseyReef ? 0.62f : 0.45f)); }
         public string Text { get { float h = Hour; int hh = (int)h, mm = (int)((h - hh) * 60); int d = hh % 12 == 0 ? 12 : hh % 12; return $"{d:00}:{mm:00} {(hh < 12 ? "AM" : "PM")}"; } }
 
         /// <summary>0..1 lunar phase, 0 = new moon, 0.5 = full moon.</summary>

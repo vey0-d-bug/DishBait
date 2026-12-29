@@ -91,7 +91,7 @@ namespace Leviathan.Net
                         gotWorld = true; if (changed) { Players.Clear(); Boats.Clear(); Fish.Clear(); SectorChanged?.Invoke(w.Sector); } Ready = Id != 0; break;
                     }
                 case Msg.Self:
-                    { r.ReadDouble(); Self = new SelfState { State = (AnglerState)r.ReadByte(), Charge = r.ReadSingle(), TensionN = r.ReadSingle(), BreakN = r.ReadSingle(), DragN = r.ReadSingle(), LineOut = r.ReadSingle(), LineDepth = r.ReadSingle(), Wear = r.ReadSingle(), DragSlip = r.ReadSingle(), LureSpeed = r.ReadSingle(), StateTime = r.ReadSingle(), Lure = r.V3(), Tip = r.V3(), Fish = r.ReadUInt32(), LureWet = r.ReadBoolean() }; break; }
+                    { r.ReadDouble(); Self = new SelfState { State = (AnglerState)r.ReadByte(), Charge = r.ReadSingle(), TensionN = r.ReadSingle(), BreakN = r.ReadSingle(), DragN = r.ReadSingle(), LineOut = r.ReadSingle(), LineDepth = r.ReadSingle(), Wear = r.ReadSingle(), DragSlip = r.ReadSingle(), LureSpeed = r.ReadSingle(), StateTime = r.ReadSingle(), Lure = r.V3(), Tip = r.V3(), Fish = r.ReadUInt32(), LureWet = r.ReadBoolean(), OnBottom = r.ReadBoolean(), Current = r.ReadSingle() }; break; }
                 case Msg.Players:
                     {
                         double t = r.ReadDouble(); int n = r.ReadByte();

@@ -23,7 +23,7 @@ namespace Leviathan.EditorTools
             Loop("SeaSwell", 24, (t, r, s) => { float w = .5f + .5f * Mathf.Sin(t * 2 * Mathf.PI / 8) * .8f + .2f * Slow(t, .5f, 8); return s.l[0].Do(r, 180 + 420 * w) * 1.7f * w + s.b[0].Do(r, 2600, .7f) * .16f * w * w * w; });
             Loop("RainFiberglass", 16, (t, r, s) => { float drop = r > .9985f ? 26 : r < -.9988f ? -26 : 0; return s.b[0].Do(drop, 1150, 5) * .9f + s.b[1].Do(r > .9993f ? 40 : 0, 420, 7) * .8f + s.b[2].Do(r, 5200, .6f) * .10f + s.l[0].Do(r, 700) * .08f; });
             Loop("RainWater", 16, (t, r, s) => s.b[0].Do(r, 3800, .6f) * .20f + s.b[1].Do(r > .997f ? 14 : 0, 2300, 9) * .5f + s.l[0].Do(r, 900) * .12f);
-            Loop("Hydrophone", 24, (t, r, s) => { float g = .6f + .4f * Slow(t, .2f, 9); return s.l[1].Do(s.l[0].Do(r, 130 + 60 * g), 160) * 5f * g + .05f * Mathf.Sin(2 * Mathf.PI * 41.25f * t) * g + s.b[0].Do(r > .9994f ? 40 : 0, 380 + 260 * Slow(t, 2.3f, 10), 24) * .5f; });
+            Loop("Hydrophone", 24, (t, r, s) => { float g = .6f + .4f * Slow(t, .2f, 9); return s.l[1].Do(s.l[0].Do(r, 130 + 60 * g), 160) * 5f * g + .05f * Mathf.Sin(2 * Mathf.PI * 41.25f * t) * g + s.b[0].Do(r > .9994f ? 40 : 0, 380 + 260 * Slow(t, 2.3f, 10), 5) * .10f; });
             Loop("BoatIdle", 8, (t, r, s) => { float f = 28; float x = 0; for (int k = 1; k < 14; k++) x += Mathf.Sin(2 * Mathf.PI * f * k * t + k * k) / k * (k % 3 == 0 ? 1.4f : .7f); return s.l[0].Do(x * .28f + r * .15f * (.5f + .5f * Mathf.Sin(2 * Mathf.PI * f * t)), 420); });
             Loop("LodgeRoom", 16, (t, r, s) => s.l[0].Do(r, 210) * .3f + s.b[0].Do(r > .9992f ? 30 : 0, 2600, 5) * .45f + s.b[1].Do(r > .9995f ? 40 : 0, 900, 4) * .5f);
             // One click per 1/40 of the loop: pitch then follows line speed.

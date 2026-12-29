@@ -22,15 +22,16 @@ def curve(xs, ys):
     return f
 
 FLAT = ('Halibut', 'Flounder')
+EYED = ('Trout', 'Flounder')   # species with eyes that turn
 BONES = [('Root', -1, (0, 0, .3))] + [(f'Spine{i}', i, (0, 0, .5 - s)) for i, s in enumerate([.22, .34, .45, .55, .65, .74, .82, .89])]
 def spine_weights(z):
     s = .5 - np.asarray(z); k = np.array([.16, .22, .34, .45, .55, .65, .74, .82, .89]); i = np.clip(np.searchsorted(k, s) - 1, 0, 7); t = smooth(0, 1, np.clip((s - k[i]) / (k[i + 1] - k[i]), 0, 1)); w = np.zeros((len(s), 4), F); b = np.zeros((len(s), 4), np.int32); w[:, 0], w[:, 1] = 1 - t, t; b[:, 0], b[:, 1] = i, i + 1; return w, b
 
 def fish(name, h, lod):
-    sp = SPECIES[name]; top, bot, wid = (curve(S0, sp[k]) for k in ('top', 'bot', 'wid')); m = Mesh(); m.bones = BONES; J = sp['jaw']; lev = name == 'Leviathan'
+    sp = SPECIES[name]; top, bot, wid = (curve(S0, sp[k]) for k in ('top', 'bot', 'wid')); m = Mesh(); m.bones = list(BONES); J = sp['jaw']; lev = name == 'Leviathan'
     hm = max(max(sp['top']), -min(sp['bot'])); f = Field((-max(sp['wid']) - .012, min(sp['bot']) - .012 - J * math.sin(math.radians(sp['gape'])) * .6, .5 - .905), (max(sp['wid']) + .012, max(sp['top']) + .012, .512), h)
     def body(x, y, z, extra=0):
-        s = .5 - z; w, t, b = wid(s) + extra, top(s) + extra, bot(s) - extra; cy, hy = (t + b) / 2, np.maximum((t - b) / 2, 1e-4); p = 2.25; k = ((np.abs(x) / w) ** p + (np.abs(y - cy) / hy) ** p) ** (1 / p); d = (k - 1) * np.minimum(w, hy) * 1.0; d = np.where(k > 1e-3, d, -np.minimum(w, hy)); return np.maximum(d, np.maximum(-s - extra, s - .9))
+        s = .5 - z; w, t, b = wid(s) * np.sqrt(np.clip(1 - np.clip((s - .82) / .083, 0, 1) ** 2, .02, 1)) + extra, top(s) + extra, bot(s) - extra; cy, hy = (t + b) / 2, np.maximum((t - b) / 2, 1e-4); p = 2.25; k = ((np.abs(x) / w) ** p + (np.abs(y - cy) / hy) ** p) ** (1 / p); d = (k - 1) * np.minimum(w, hy) * 1.0; d = np.where(k > 1e-3, d, -np.minimum(w, hy)); return np.maximum(d, np.maximum(-s - extra, s - .9 + .020 * np.clip(np.abs(y - cy) / hy, 0, 1.2) ** 2))
     ym = lambda s: (bot(np.zeros(1, F))[0] + top(np.zeros(1, F))[0]) / 2 - .10 * s - (.35 * s * s if not lev else 0)   # mouth line
     hz, hy_ = .5 - J, ym(J); a = math.radians(sp['gape']); ca, sa = math.cos(a), math.sin(a); x, y, z = f.p; s = .5 - z
     up = body(x, y, z); up = np.where(s < J * 1.12, smax(up, -(y - ym(s)), .0035), up)
@@ -57,7 +58,12 @@ def fish(name, h, lod):
     # Eyes: a cornea dome over an iris disc painted by the eye texture.
     eyes = [(1, es, ey, er), (-1, es, ey, er)] if name not in FLAT else [(1, es, ey, er), (1, es * .82, -ey * .35, er)]
     for sg, e_s, e_y, e_r in eyes:
-        X = float(wid(np.array([e_s], F))[0]) * math.sqrt(max(.1, 1 - ((e_y - float((top(np.array([e_s], F)) + bot(np.array([e_s], F)))[0]) / 2) / float((top(np.array([e_s], F)) - bot(np.array([e_s], F)))[0] / 2)) ** 2)); q = np.linspace(0, 1, 14); aa = np.linspace(0, 2 * np.pi, 33); A = q * 1.15; rr = np.sin(A) / math.sin(1.15); hx = (np.cos(A) - math.cos(1.15)) / (1 - math.cos(1.15)); P = np.stack([sg * (X - .0035 + hx[:, None] * e_r * .45 + aa[None] * 0), e_y + rr[:, None] * e_r * 1.04 * np.sin(aa)[None], .5 - e_s + rr[:, None] * e_r * 1.04 * np.cos(aa)[None]], -1).reshape(-1, 3); tt = orient(P, grid_tris(33, 14), (sg * (X - .03), e_y, .5 - e_s)); U = np.stack([.5 + .5 * rr[:, None] * np.cos(aa)[None], .5 + .5 * rr[:, None] * np.sin(aa)[None]], -1).reshape(-1, 2); add('FishEye' + ('Lev' if lev else ''), P, tt, U)
+        X = float(wid(np.array([e_s], F))[0]) * math.sqrt(max(.1, 1 - ((e_y - float((top(np.array([e_s], F)) + bot(np.array([e_s], F)))[0]) / 2) / float((top(np.array([e_s], F)) - bot(np.array([e_s], F)))[0] / 2)) ** 2)); 
+        if name in EYED:   # a ball that can turn on its own bone, under a clear cornea that stays with the head
+            R_ = e_r * 1.427; c = np.array([sg * (X - .0035 + e_r * .45 - R_), e_y, .5 - e_s]); side_ = 'EyeR' if sg > 0 and name not in FLAT or name in FLAT and e_y > 0 else 'EyeL'; k = len(m.bones); m.bones.append((side_, 0, tuple(c))); th = np.linspace(0, 1.75, 30 if lod == 0 else 10); aa = np.linspace(0, 2 * np.pi, 49 if lod == 0 else 17); rr = np.sin(th)[:, None]
+            P = np.stack([np.broadcast_to(sg * np.cos(th)[:, None], (len(th), len(aa))), rr * np.sin(aa)[None], rr * np.cos(aa)[None]], -1).reshape(-1, 3) * R_ + c; ur = np.where(th < 1.5, np.minimum(np.sin(th) / math.sin(.817), .985), .985)[:, None] * .5; U = np.stack([.5 + ur * np.cos(aa)[None], .5 + ur * np.sin(aa)[None]], -1).reshape(-1, 2); w1 = np.zeros((len(P), 4), F); w1[:, 0] = 1; b1 = np.zeros((len(P), 4), np.int32); b1[:, 0] = k; m.add('FishEye', P.astype(F), orient(P, grid_tris(len(aa), len(th)), c), U, None, w1, b1)
+            q = np.linspace(0, 1, 16); A = q * 1.15; r2 = np.sin(A)[:, None] / math.sin(1.15); hx = (np.cos(A) - math.cos(1.15)) / (1 - math.cos(1.15)); P = np.stack([np.broadcast_to(sg * (X - .0032 + hx[:, None] * e_r * .56), (16, len(aa))), e_y + r2 * e_r * 1.05 * np.sin(aa)[None], .5 - e_s + r2 * e_r * 1.05 * np.cos(aa)[None]], -1).reshape(-1, 3); add('FishCornea', P, orient(P, grid_tris(len(aa), 16), (sg * (X - .03), e_y, .5 - e_s)), np.zeros((len(P), 2))); continue
+        q = np.linspace(0, 1, 14); aa = np.linspace(0, 2 * np.pi, 33); A = q * 1.15; rr = np.sin(A) / math.sin(1.15); hx = (np.cos(A) - math.cos(1.15)) / (1 - math.cos(1.15)); P = np.stack([sg * (X - .0035 + hx[:, None] * e_r * .45 + aa[None] * 0), e_y + rr[:, None] * e_r * 1.04 * np.sin(aa)[None], .5 - e_s + rr[:, None] * e_r * 1.04 * np.cos(aa)[None]], -1).reshape(-1, 3); tt = orient(P, grid_tris(33, 14), (sg * (X - .03), e_y, .5 - e_s)); U = np.stack([.5 + .5 * rr[:, None] * np.cos(aa)[None], .5 + .5 * rr[:, None] * np.sin(aa)[None]], -1).reshape(-1, 2); add('FishEye' + ('Lev' if lev else ''), P, tt, U)
     # Fins. Each is a membrane of nu rays by nv steps, with its own strip of the texture.
     nu, nv = (120, 26) if lod == 0 else (30, 7); u, vv = np.linspace(0, 1, nu), np.linspace(0, 1, nv)
     def fin(cell, base, tipdir, length, rays, wave=.003, sidebend=None, rag=.012):
@@ -92,6 +98,7 @@ def fish(name, h, lod):
                 yq_, zq_ = float(ym(q)) - .0025 - hy_, .5 - q - hz; p = np.array([sg * X * .87, -zq_ * sa + yq_ * ca + hy_, zq_ * ca + yq_ * sa + hz]); vt, tt, ut, nt = tube(np.array([p, p + [0, L * .6, -.05 * L], p + [0, L, -L * .2]]), np.array([L * .2, L * .13, L * .02]), 7); add('FishTooth', vt, tt, ut, nt)
     if name in FLAT: 
         M = R('z', 90)   # the eyed side turns up
+        m.bones = [(n_, p_, tuple(np.array(c_) @ M[:3, :3].T)) for n_, p_, c_ in m.bones]
         for l in m.parts.values():
             for p in l: p[0] = (p[0] @ M[:3, :3].T).astype(F); p[1] = (p[1] @ M[:3, :3].T).astype(F)
     m.save(f'fish/{name}_LOD{lod}')

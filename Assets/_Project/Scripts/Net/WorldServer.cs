@@ -151,7 +151,7 @@ namespace Leviathan.Net
                 if (i.Aim.sqrMagnitude < 0.01f) i.Aim = Quaternion.Euler(0, p.Yaw, 0) * Vector3.forward;
                 Vector3 flat = new Vector3(i.Aim.x, 0, i.Aim.z).normalized, side = Vector3.Cross(Vector3.up, flat);
                 i.Butt = p.Pos + Vector3.up * 1.12f + flat * 0.32f + side * 0.16f;
-                p.Session.Wind = s.Weather.Now.WindVector * 0.6f;
+                p.Session.Wind = s.Weather.Now.WindVector * 0.6f; p.Session.Current = Clock.Tide(s.Id);
                 p.Session.Step(dt, i);
             }
             foreach (var s in Sectors) s.Eco.Step(dt, s.Weather.PressureTrend, s.Sessions);

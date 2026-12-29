@@ -29,17 +29,17 @@ namespace Leviathan.Core
     public sealed class PlayerProfile
     {
         public string Name = "Angler"; public int Credits = 250; public float Xp; public float ConservationRep; public Loadout Gear = Loadout.Starter;
-        public List<int> OwnedRods = new() { 0, 1 }, OwnedReels = new() { 0 }, OwnedLines = new() { 0, 1 }, OwnedLures = new() { 0, 1, 2, 3 };
+        public List<int> OwnedRods = new() { 0, 1 }, OwnedReels = new() { 0 }, OwnedLines = new() { 0, 1 }, OwnedLures = new() { 0, 1, 2, 3, 8 }, OwnedWeights = new() { 0, 1, 2, 3 }, OwnedLeaders = new() { 0, 1 };
         public List<CatchRecord> TrophyWall = new(), Logbook = new();
         public int Level => 1 + Mathf.FloorToInt(Mathf.Sqrt(Xp / 60f));
 
-        public List<int> Owned(int slot) => slot switch { 0 => OwnedRods, 1 => OwnedReels, 2 => OwnedLines, _ => OwnedLures };
-        public static int Price(int slot, int i) => slot switch { 0 => TackleCatalog.Rods[i].Price, 1 => TackleCatalog.Reels[i].Price, 2 => TackleCatalog.Lines[i].Price, _ => TackleCatalog.Lures[i].Price };
-        public static int CountOf(int slot) => slot switch { 0 => TackleCatalog.Rods.Length, 1 => TackleCatalog.Reels.Length, 2 => TackleCatalog.Lines.Length, _ => TackleCatalog.Lures.Length };
-        public bool Owns(Loadout g) => g.Valid && OwnedRods.Contains(g.Rod) && OwnedReels.Contains(g.Reel) && OwnedLines.Contains(g.Line) && OwnedLures.Contains(g.Lure);
+        public List<int> Owned(int slot) => slot switch { 0 => OwnedRods, 1 => OwnedReels, 2 => OwnedLines, 3 => OwnedLures, 4 => OwnedWeights, _ => OwnedLeaders };
+        public static int Price(int slot, int i) => slot switch { 0 => TackleCatalog.Rods[i].Price, 1 => TackleCatalog.Reels[i].Price, 2 => TackleCatalog.Lines[i].Price, 3 => TackleCatalog.Lures[i].Price, 4 => TackleCatalog.Weights[i].Price, _ => TackleCatalog.Leaders[i].Price };
+        public static int CountOf(int slot) => slot switch { 0 => TackleCatalog.Rods.Length, 1 => TackleCatalog.Reels.Length, 2 => TackleCatalog.Lines.Length, 3 => TackleCatalog.Lures.Length, 4 => TackleCatalog.Weights.Length, _ => TackleCatalog.Leaders.Length };
+        public bool Owns(Loadout g) => g.Valid && OwnedRods.Contains(g.Rod) && OwnedReels.Contains(g.Reel) && OwnedLines.Contains(g.Line) && OwnedLures.Contains(g.Lure) && OwnedWeights.Contains(g.Weight) && OwnedLeaders.Contains(g.Leader);
         public bool Buy(int slot, int i)
         {
-            if (slot < 0 || slot > 3 || i < 0 || i >= CountOf(slot) || Owned(slot).Contains(i) || Credits < Price(slot, i)) return false;
+            if (slot < 0 || slot > 5 || i < 0 || i >= CountOf(slot) || Owned(slot).Contains(i) || Credits < Price(slot, i)) return false;
             Credits -= Price(slot, i); Owned(slot).Add(i); return true;
         }
 

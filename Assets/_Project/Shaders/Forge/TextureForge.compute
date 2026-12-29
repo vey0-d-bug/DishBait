@@ -46,7 +46,7 @@ Surf Wood(float2 uv)
     float worn = 0.5 + 0.5 * F(uv, float2(4, 3), 5, 31); float t = saturate(0.45 * ring + 0.35 + 0.5 * fib); float3 c = lerp(_A.rgb, _B.rgb, t); c = lerp(c, _C.rgb, saturate(_P.z * (0.45 + 0.8 * worn + 0.3 * fib - 0.2))); c *= 1 + 0.22 * fib2; c = lerp(c, _A.rgb * 0.35, knot * 0.85); c = lerp(c, _A.rgb * 0.12, saturate(crack * 1.2));
     float moss = _P.w * S(0.05, 0.42, F(uv, float2(5, 5), 5, 41) + 0.12 * fib); c = lerp(c, _D.rgb * (0.7 + 0.6 * R1(H3(int3(uv * 900, 9)))), moss); float saw = _Q.w * (0.5 + 0.5 * sin(uv.y * 6.2831853 * 90 + 3 * w.x));
     o.h = 0.0011 * ring * 0.5 + 0.0009 * fib + 0.0004 * fib2 - 0.0045 * crack - 0.0012 * knot * (0.5 + 0.5 * sin(kd * 300)) + 0.0016 * moss * (0.5 + R1(H3(int3(uv * 700, 8)))) + 0.0002 * saw; float wet = _Q.z * S(0.02, 0.30, F(uv, float2(9, 3), 5, 51) - 0.14 * fib + 0.05 * ring);
-    o.sm = lerp(lerp(_Q.x, _Q.y, saturate(0.5 + 0.5 * fib + 0.3 * w.y)), 0.92, wet); c *= lerp(1, 0.72, wet); o.h = lerp(o.h, 0.0006, wet * 0.75); o.coat = wet; o.col = c; o.alpha = 1; o.ao = 1 - 0.7 * crack; return o;
+    o.sm = lerp(lerp(_Q.x, _Q.y, saturate(0.5 + 0.5 * fib + 0.3 * w.y)), 0.92, wet); c *= lerp(1, 0.88, wet); o.h = lerp(o.h, 0.0006, wet * 0.75); o.coat = wet; o.col = c; o.alpha = 1; o.ao = 1 - 0.7 * crack; return o;
 }
 Surf Bark(float2 uv)
 {

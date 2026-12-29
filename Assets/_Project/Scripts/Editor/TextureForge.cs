@@ -99,6 +99,7 @@ namespace Leviathan.EditorTools
             Add("ReefSteel", 2, 1.6f, C(.16f, .105f, .07f), C(.33f, .235f, .165f), C(.40f, .20f, .085f), C(.17f, .21f, .115f), V(.55f, .35f, .85f, .75f), z, 1.2f);
             Add("Sand", 6, 1.6f, C(.52f, .44f, .32f), C(.74f, .66f, .52f), C(.60f, .53f, .41f), z, z, z);
             Add("EyeFish", 19, .012f, C(.32f, .20f, .045f), C(.80f, .62f, .24f), C(.06f, .055f, .045f), C(.95f, .78f, .35f), V(.44f, 1, .55f), z, .3f, false);
+            Add("EyeHuman", 19, .015f, C(.16f, .20f, .19f), C(.42f, .46f, .40f), C(.80f, .74f, .69f), C(.36f, .24f, .12f), V(.26f, 0, 0), z, .15f, false);
             Add("EyeLeviathan", 19, .012f, C(.05f, .30f, .24f), C(.25f, .85f, .60f), C(.01f, .02f, .02f), C(.8f, 1f, .7f), V(.30f, 1, .2f), z, .3f, false);
             Add("EyeLure", 19, .006f, C(.80f, .70f, .18f), C(.95f, .88f, .45f), C(.05f, .05f, .05f), C(1f, .95f, .6f), V(.42f, 0, .6f), z, .2f, false);
             Vector4 bars = V(1, 0, 1);

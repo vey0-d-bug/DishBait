@@ -21,6 +21,9 @@ EditorBuildSettings:
     path: Assets/_Project/Scenes/ChinookRun.unity
     guid: a7314fe3cdd751649a02265bcfb42563
   - enabled: 1
+    path: Assets/_Project/Scenes/JerseyReef.unity
+    guid: 14387b82a1d8de94491b26b425c3620b
+  - enabled: 1
     path: Assets/_Project/Scenes/TackleCabin.unity
     guid: ecfd3228df81a43499b9c9cafc4d2cf7
   m_configObjects: {}

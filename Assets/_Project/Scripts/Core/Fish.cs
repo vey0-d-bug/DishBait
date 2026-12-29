@@ -134,14 +134,15 @@ namespace Leviathan.Core
         /// <summary>0..1 appeal of a lure to a fish, with fear of known tackle taken off.</summary>
         public float LureAppeal(Fish f, FishingSession s)
         {
-            var lure = s.Gear.LureDef; var line = s.Gear.LineDef;
+            var lure = s.Gear.LureDef;
             float light = Water.LightAt(-s.LurePos.y), murk = Water.Turbidity;
             float seen = lure.Flash * light * (1f - murk) + lure.Vibration * (0.35f + 0.65f * murk);
             float speed = s.LureSpeed, ideal = Mathf.Lerp(0.5f, 1.4f, f.Def.Aggression);
             float motion = Mathf.Exp(-Mathf.Pow((speed - ideal) / 0.9f, 2)) * 0.75f + 0.25f;
-            float spook = line.Visibility * light * (1f - murk) * f.Wariness * 0.6f;
+            float spook = s.Gear.Visibility * light * (1f - murk) * f.Wariness * 0.6f;
             float size = lure.SizeCm * 0.01f / (f.Length * 0.22f); float fit = Mathf.Exp(-Mathf.Pow(Mathf.Log(Mathf.Max(0.05f, size)), 2) * 0.25f);
             float a = f.Def.LureAffinity[lure.Type] * Mathf.Clamp01(0.35f + seen) * motion * fit - spook;
+            if (f.Def.Bottom) a *= s.OnBottom ? 1.25f : 0.12f; // flounder watch the sand, and rarely rise for a rig that floats above it
             return Mathf.Clamp01(a * (1f - f.FearOf(s.Gear.Lure, s.Gear.Line, Now)));
         }
 

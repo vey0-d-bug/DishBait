@@ -52,13 +52,16 @@ def build():
     for i in range(2):
         for l in range(3): conifer(f'Pine{i}', 200 + i, 25 + 3 * i, .46, .13, l, True)
     for i in range(6): rock(f'Boulder{i}', 300 + i, 72, 8 + i, (1, .62 + .05 * i, .84))
-    for i in range(8): rock(f'Pebble{i}', 400 + i, 9, 3, (1, .5 + .03 * (i % 4), .78), 'PebbleStone', .45)
+    for i in range(8): rock(f'Pebble{i}_LOD1', 400 + i, 4, 3, (1, .5 + .03 * (i % 4), .78), 'PebbleStone', .45); rock(f'Pebble{i}_LOD0', 400 + i, 9, 3, (1, .5 + .03 * (i % 4), .78), 'PebbleStone', .45)
     driftwood('Driftwood0', 1, 2.3, .085, 4); driftwood('Driftwood1', 2, 4.6, .15, 6); driftwood('Log0', 3, 7.5, .27, 4, 'DriftwoodMossy'); driftwood('Stick0', 4, 1.1, .02, 3)
     r = np.random.RandomState(9)
     for v in range(3):
+        for lod, sg in ((0, 4), (1, 1)):   # the far version keeps every blade, with fewer bends
+            q_ = np.random.RandomState(900 + v); m = Mesh()
+            for i in range(34): a, q = q_.rand() * 6.28, q_.rand() * .16; blade(m, 'Grass', (math.cos(a) * q, -.02, math.sin(a) * q), a + q_.normal(0, .8), q_.uniform(.14, .42), q_.uniform(.005, .010), q_.uniform(.15, .8), sg)
+            m.save(f'nature/Grass{v}_LOD{lod}')
         m = Mesh()
-        for i in range(34): a, q = r.rand() * 6.28, r.rand() * .16; blade(m, 'Grass', (math.cos(a) * q, -.02, math.sin(a) * q), a + r.normal(0, .8), r.uniform(.14, .42), r.uniform(.005, .010), r.uniform(.15, .8), 4)
-        m.save(f'nature/Grass{v}')
+        for i in range(0): a, q = r.rand() * 6.28, r.rand() * .16; blade(m, 'Grass', (math.cos(a) * q, -.02, math.sin(a) * q), a + r.normal(0, .8), r.uniform(.14, .42), r.uniform(.005, .010), r.uniform(.15, .8), 4)
         m = Mesh()
         for i in range(30):
             a, q = r.rand() * 6.28, r.rand() ** .6 * .34; blade(m, 'Reed', (math.cos(a) * q, -.45, math.sin(a) * q), r.rand() * 6.28, r.uniform(1.1, 2.25), r.uniform(.012, .022), r.uniform(.04, .42), 10, r.uniform(-.8, .8))

@@ -52,7 +52,13 @@ def baitcaster():
     m = Mesh()   # offshore two-speed reel
     addlathe(m, 'BoatReelGold', [(0, -.034), (.034, -.034), (.0375, -.031), (.0375, -.026), (.0335, -.0245), (.0335, -.0235), (0, -.0235)], R('z', 90), 72, uvscale=.03); addlathe(m, 'BoatReelGold', [(0, .0235), (.0335, .0235), (.0335, .0245), (.0375, .026), (.0375, .033), (.033, .038), (.016, .040), (0, .040)], R('z', 90), 72, uvscale=.03); addlathe(m, 'LineBraid', [(.026, -.0235), (.0272, 0), (.026, .0235)], R('z', 90), 64, crease=179, uvscale=.01)
     for a in (40, 140, 215, 325): c, s = math.cos(math.radians(a)), math.sin(math.radians(a)); cyl(m, 'Steel', (-.026, .0345 * s, .0345 * c), (.026, .0345 * s, .0345 * c), .0026)
-    addbox(m, 'BoatReelGold', (.028, .004, .058), (0, -.042, 0), bevel=.0015); addbox(m, 'BoatReelGold', (.030, .008, .012), (0, -.038, 0), bevel=.002); cyl(m, 'ReelDark', (-.049, 0, 0), (-.040, 0, 0), .012); P = bez([(-.047, 0, 0), (-.052, -.02, .01), (-.052, -.045, .028)], 16); v, t, u, n = tube(P, np.linspace(.0058, .0042, 16), 14, squash=.6, uvscale=.03); m.add('Chrome', v, t, u, n); addlathe(m, 'EvaFoam', [(0, 0), (.009, .001), (.0125, .010), (.013, .02), (.010, .031), (0, .034)], T(-.052, -.045, .028) @ R('z', 90), 40); addtube(m, 'ReelDark', bez([(.041, 0, 0), (.044, .02, .005), (.043, .038, .012)], 12), np.linspace(.0045, .003, 12), 12); m.save('tackle/BoatReel')
+    addbox(m, 'BoatReelGold', (.028, .004, .058), (0, -.042, 0), bevel=.0015); addbox(m, 'BoatReelGold', (.030, .008, .012), (0, -.038, 0), bevel=.002); cyl(m, 'ReelDark', (.040, 0, 0), (.0435, 0, 0), .0125, 48); addtube(m, 'ReelDark', bez([(-.035, 0, 0), (-.041, .02, .005), (-.040, .038, .012)], 12), np.linspace(.0045, .003, 12), 12); m.save('tackle/BoatReel')
+    m = Mesh()   # crank: turns about x at (.0435, 0, 0), with a star drag wheel, a counterweight and a round power knob
+    addlathe(m, 'ReelDark', [(0, 0), (.0085, 0), (.0095, .001), (.0095, .006), (.0085, .007), (0, .007)], R('z', -90), 48)
+    for k in range(5): a = k * math.tau / 5; c, s = math.cos(a), math.sin(a); addtube(m, 'BoatReelGold', bez([(.002, .006 * s, .006 * c), (.003, .018 * s, .018 * c), (.001, .027 * s, .027 * c)], 14), np.linspace(.0034, .0026, 14), 14); addlathe(m, 'BoatReelGold', [(0, -.003), (.0026, -.002), (.0034, 0), (.0026, .002), (0, .003)], T(.001, .027 * s, .027 * c) @ R('z', -90), 24)
+    P = bez([(.0085, -.020, 0), (.0095, 0, 0), (.0115, .032, 0), (.0135, .062, 0)], 40); v, t, u, n = tube(P, np.concatenate([np.linspace(.0072, .0066, 14), np.linspace(.0066, .0050, 26)]), 24, squash=.5, uvscale=.03); m.add('Chrome', v, t, u, n)
+    addlathe(m, 'Steel', [(0, 0), (.0052, 0), (.0052, .0035), (.0040, .0045), (0, .0045)], T(.0105, 0, 0) @ R('z', -90), 6); cyl(m, 'Steel', (.0125, .062, 0), (.0175, .062, 0), .0036, 32)
+    addlathe(m, 'EvaFoam', [(0, 0), (.0070, 0), (.0110, .003), (.0150, .010), (.0162, .017), (.0150, .024), (.0110, .030), (.0060, .0325), (0, .033)], T(.0165, .062, 0) @ R('z', -90), 64); addlathe(m, 'Steel', [(0, 0), (.0045, 0), (.0045, .001), (0, .0014)], T(.0492, .062, 0) @ R('z', -90), 32); m.save('tackle/BoatCrank')
 
 def rod_parts():
     """Handles run along +z from the butt at 0. The blank leaves at z = end."""
@@ -100,6 +106,16 @@ def lures():
     m = Mesh(); f = Field((-.045, -.05, -.17), (.045, .05, .14), .0012); d = shad(f.p, .26, .024, .034); v, t, n = surface(f, d); m.add('RigSquid', v, t, np.stack([.5 - v[:, 2] / .26, .5 + v[:, 1] / .08], 1), n); h = Mesh(); hook(h, (0, 0, 0), .07, 90, treble=False); m.merge(h, T(0, .01, .05) @ R('x', 90)); [addlathe(m, 'GlowGreen', [(0, .002), (.005, .0016), (.008, 0)], T(s * .017, .006, .10) @ R('z', -90 * s), 24) for s in (-1, 1)]; m.save('tackle/LureRig')
     m = Mesh(); addlathe(m, 'BobberWhite', [(.0128, -.0005), (.0122, -.006), (.0095, -.0115), (.005, -.0145), (.0016, -.0155)], None, 48, uvscale=.03); addlathe(m, 'BobberRed', [(.0015, .0158), (.005, .0145), (.0095, .0112), (.0122, .006), (.0128, .0)], None, 48, uvscale=.03); addlathe(m, 'BlackRubber', [(.01295, -.0008), (.01305, 0), (.01295, .0008)], None, 48); addtube(m, 'BobberRed', [(0, .0155, 0), (0, .033, 0)], [.0014, .0011], 12); addtube(m, 'Steel', [(0, -.015, 0), (0, -.022, 0)], .0009, 8); m.save('tackle/Bobber')
 
+def bottom_rigs():
+    r = np.random.RandomState(12); m = Mesh(); addlathe(m, 'BobberWhite', [(0, .016), (.009, .0135), (.0150, .002), (.0120, -.010), (.0045, -.0165), (0, -.017)], R('x', 90), 36); [addlathe(m, 'LureEye', [(0, .0014), (.0024, .0011), (.0042, 0)], T(s * .0138, .002, .003) @ R('z', -90 * s), 24, uvscale=.0084) for s in (-1, 1)]; h = Mesh(); hook(h, (0, 0, 0), .046, 90, treble=False); m.merge(h, T(0, 0, -.012) @ R('x', 90))
+    for i in range(420): a = r.rand() * 6.28; d = np.array([math.cos(a), math.sin(a)]) * r.uniform(.4, 1); L = r.uniform(.055, .095); addtube(m, 'BucktailWhite' if i % 4 else 'BucktailGreen', bez([(d[0] * .005, d[1] * .005, -.014), (d[0] * .015, d[1] * .015, -.014 - L * .5), (d[0] * .021, d[1] * .021 - .005, -.014 - L)], 6), [.00028, .00026, .00024, .0002, .00012, .00005], 4, caps=False)
+    ring(m, 'HookSteel', (0, .0155, .004), (1, 0, 0), .003, .0007); m.save('tackle/LureBucktail')
+    m = Mesh()   # two baited hooks on short leaders above the sinker loop
+    addtube(m, 'LineClear', bez([(0, .06, 0), (0, 0, 0), (0, -.10, 0), (0, -.24, 0)], 20), .0005, 6)
+    for y, s in ((.0, 1), (-.12, -1)):
+        addtube(m, 'LineClear', bez([(0, y, 0), (s * .03, y + .006, 0), (s * .055, y - .012, 0)], 12), .0004, 6); h = Mesh(); hook(h, (0, 0, 0), .026, 0 if s > 0 else 180, treble=False); m.merge(h, T(s * .055, y - .014, 0)); v, t, u, n = tube(bez([(s * .055, y - .030, 0), (s * .062, y - .06, .006), (s * .050, y - .10, -.004), (s * .058, y - .135, .002)], 24), .0065 * np.array([.3, .8] + [1] * 14 + [.9, .8, .7, .6, .5, .4, .3, .12]), 12, squash=.35); m.add('RigSquid', v, t, u * 8, n)
+    m.save('tackle/LureHiLo'); m = Mesh(); addlathe(m, 'LeadSinker', [(0, -.040), (.010, -.039), (.0155, -.030), (.0165, -.018), (.0120, .004), (.0060, .018), (.0042, .024), (0, .025)], None, 6, crease=20); ring(m, 'BrassWorn', (0, .030, 0), (1, 0, 0), .0055, .0011, 24, 8); m.save('tackle/Sinker')
+
 def props():
     def spool(name, R_, w, core, mat, body, lmat):
         m = Mesh(); addlathe(m, body, [(core * .55, 0), (R_ - .001, 0), (R_, .0008), (R_, .003), (R_ - .001, .0038), (core, .0045), (core, w - .0045), (R_ - .001, w - .0038), (R_, w - .003), (R_, w - .0008), (R_ - .001, w), (core * .55, w), (core * .55, 0)], None, 72, uvscale=.05); z = np.linspace(.0045, w - .0045, 60); r = R_ * .88 + .00035 * np.abs(np.sin(np.arange(60) * math.pi / 2)) + .0006 * noise(np.arange(60) * .3, np.zeros(60)); addlathe(m, lmat, list(zip(r, z)), None, 72, crease=179, uvscale=.01)
@@ -145,4 +161,4 @@ def props():
 
 def blade(m, mat, base, a, H, W, bend):
     from nature import blade as b; b(m, mat, base, a, H, W, bend, 5)
-def build(): spinning(); baitcaster(); rod_parts(); lures(); props()
+def build(): spinning(); baitcaster(); rod_parts(); lures(); bottom_rigs(); props()

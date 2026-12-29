@@ -30,7 +30,15 @@ namespace Leviathan.EditorTools
             m.RecalculateBounds(); m.RecalculateTangents(); d.Mesh = m; return d;
         }
 
-        static void SaveMesh(Data d, string path) { Directory.CreateDirectory(Path.GetDirectoryName(path)); if (AssetDatabase.LoadAssetAtPath<Mesh>(path) != null) AssetDatabase.DeleteAsset(path); d.Mesh.UploadMeshData(false); AssetDatabase.CreateAsset(d.Mesh, path); }
+        /// <summary>
+        /// Big static models get extra index lists for distance. The full model is untouched and used up close; the renderer picks
+        /// a simpler one only when the difference is around a pixel. Landscape tiles are left alone so their edges cannot open up.
+        /// </summary>
+        static void DistanceDetail(Data d, string path)
+        {
+            if (d.Bones != null || path.Contains("/terrain/")) return; long tris = 0; for (int i = 0; i < d.Mesh.subMeshCount; i++) tris += d.Mesh.GetIndexCount(i) / 3; if (tris > 15000) MeshLodUtility.GenerateMeshLods(d.Mesh);
+        }
+        static void SaveMesh(Data d, string path) { DistanceDetail(d, path); Directory.CreateDirectory(Path.GetDirectoryName(path)); if (AssetDatabase.LoadAssetAtPath<Mesh>(path) != null) AssetDatabase.DeleteAsset(path); d.Mesh.UploadMeshData(false); AssetDatabase.CreateAsset(d.Mesh, path); }
 
         public static GameObject Make(Data d, string name, bool skinned, Transform[] shared = null)
         {
@@ -48,10 +56,10 @@ namespace Leviathan.EditorTools
             {
                 foreach (var g in groups)
                 {
-                    string rel = g.Key[(Raw.Length + 1)..], name = Path.GetFileName(rel); string stamp = $"Library/LvnForge/mesh_{rel.Replace('/', '_')}.txt"; string key = string.Join("|", g.Select(f => new FileInfo(f).Length + ":" + File.GetLastWriteTimeUtc(f).Ticks)) + "|v4"; string prefab = $"{Prefabs}/{name}.prefab"; if (File.Exists(stamp) && File.ReadAllText(stamp) == key && File.Exists(prefab)) continue; n++;
+                    string rel = g.Key[(Raw.Length + 1)..], name = Path.GetFileName(rel); string stamp = $"Library/LvnForge/mesh_{rel.Replace('/', '_')}.txt"; string key = string.Join("|", g.Select(f => new FileInfo(f).Length + ":" + File.GetLastWriteTimeUtc(f).Ticks)) + "|v6"; string prefab = $"{Prefabs}/{name}.prefab"; if (File.Exists(stamp) && File.ReadAllText(stamp) == key && File.Exists(prefab)) continue; n++;
                     var lods = g.OrderBy(f => f).ToArray(); var root = new GameObject(name); var parts = new List<GameObject>(); Transform[] skeleton = null; // all detail levels hang on one skeleton
                     foreach (var f in lods) { var d = Read(f); SaveMesh(d, $"{Dir}/{f[(Raw.Length + 1)..^4]}.asset"); var go = Make(d, Path.GetFileNameWithoutExtension(f), d.Bones != null, skeleton); if (d.Bones != null) skeleton ??= go.GetComponentInChildren<SkinnedMeshRenderer>().sharedMesh != null ? go.GetComponentInChildren<SkinnedMeshRenderer>().bones : null; go.transform.SetParent(root.transform, false); parts.Add(go); }
-                    if (parts.Count > 1) { var lg = root.AddComponent<LODGroup>(); bool fish = rel.StartsWith("fish"); float[] cut = fish ? new[] { .12f, .004f } : rel.StartsWith("people") ? new[] { .42f, .004f } : new[] { .30f, .085f, .006f }; lg.SetLODs(parts.Select((p, i) => new LOD(cut[Mathf.Min(i, cut.Length - 1)], p.GetComponentsInChildren<Renderer>())).ToArray()); lg.RecalculateBounds(); }
+                    if (parts.Count > 1) { var lg = root.AddComponent<LODGroup>(); bool fish = rel.StartsWith("fish"); float[] cut = fish ? new[] { .12f, .004f } : rel.StartsWith("people") ? new[] { .95f, .26f, .003f } : rel.StartsWith("nature/Grass") || rel.StartsWith("nature/Pebble") ? new[] { .12f, .002f } : new[] { .55f, .12f, .006f }; lg.SetLODs(parts.Select((p, i) => new LOD(cut[Mathf.Min(i, cut.Length - 1)], p.GetComponentsInChildren<Renderer>())).ToArray()); lg.RecalculateBounds(); }
                     PrefabUtility.SaveAsPrefabAsset(root, prefab); UnityEngine.Object.DestroyImmediate(root); File.WriteAllText(stamp, key);
                 }
             }

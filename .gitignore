@@ -40,3 +40,8 @@ __pycache__/
 /Assets/StreamingAssets.meta
 /Assets/_Project/Scenes/
 /Assets/_Project/Scenes.meta
+
+# Personal body scans never go into this public repository.
+/MyScan/
+/Assets/_Private/
+/Assets/_Private.meta

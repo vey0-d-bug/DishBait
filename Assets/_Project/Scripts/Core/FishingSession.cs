@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Leviathan.Core
 {
     public enum AnglerState : byte { Idle, ChargingCast, Flight, LureInWater, BiteAlert, HookSet, Fighting, TrophyReveal }
-    public enum SessionEvent : byte { CastStarted, CastReleased, Splash, Nibble, Bite, Strike, HookedUp, MissedStrike, LineSnapped, HookThrown, Landed, Retrieved, Kept, Released, Snagged }
+    public enum SessionEvent : byte { CastStarted, CastReleased, Splash, Nibble, Bite, Strike, HookedUp, MissedStrike, LineSnapped, HookThrown, Landed, Retrieved, Kept, Released, Snagged, Hung, Freed, RigLost }
 
     [Serializable]
     public struct AnglerInput
@@ -32,11 +32,19 @@ namespace Leviathan.Core
         public bool LureWet { get; private set; }
         public float LineOut { get; private set; }
         public float TensionN { get; private set; }
-        public float Wear { get; private set; }
+        /// <summary>Wear of whichever part is worse off, main line or leader.</summary>
+        public float Wear => Mathf.Max(MainWear, LeaderWear);
+        public float MainWear { get; private set; }
+        public float LeaderWear { get; private set; }
+        /// <summary>The rig is caught on a wreck.</summary>
+        public bool Stuck { get; private set; }
         public float DragSetting { get; private set; } = 0.55f;
         public float DragN => Stats.MaxDragN * DragSetting;
         public float DragKg => DragN / 9.81f;
-        public float BreakN => Stats.BreakN * (1f - 0.85f * Wear);
+        float MainBreakN => Stats.BreakN * (1f - 0.85f * MainWear);
+        float LeaderBreakN => Gear.LeaderDef.Line == null ? float.MaxValue : Gear.LeaderDef.Line.BreakKg * 9.81f * (1f - 0.85f * LeaderWear);
+        /// <summary>The weakest part sets the limit.</summary>
+        public float BreakN => Mathf.Min(MainBreakN, LeaderBreakN);
         public float Tension => Mathf.Clamp01(TensionN / BreakN);
         public float DragSlip { get; private set; }           // m/s of line leaving the spool
         public float LineDepth => Mathf.Max(0, -LurePos.y);
@@ -51,24 +59,27 @@ namespace Leviathan.Core
         public readonly Vector3[] RodCurve = new Vector3[RodFlex.Segments + 1];
         public Func<float, float, float> Surface;             // water height at x, z
         public Vector3 Wind;
+        /// <summary>Tidal current at the lure, m/s.</summary>
+        public Vector3 Current;
+        public bool OnBottom { get; private set; }
         public event Action<FishingSession, SessionEvent> Raised;
 
         /// <summary>The line parts above this share of its breaking load.</summary>
         public const float SnapTension = 0.95f;
         public const float StrikeWindow = 1.15f;
 
-        Ecosystem eco; readonly Rng rng; bool castWas; float overload, burst, burstTimer, biteQuality, jumpTimer; Vector3 runDir;
+        Ecosystem eco; readonly Rng rng; bool castWas, strikeWas; Vector3 stuckAt; float stuckHold, rubTimer, overload, burst, burstTimer, biteQuality, jumpTimer; Vector3 runDir;
 
         public FishingSession(uint id, string name, Ecosystem e, Loadout gear, ulong seed) { Id = id; AnglerName = name; eco = e; rng = new Rng(seed ^ id * 7919UL); Equip(gear); }
 
-        public bool Equip(Loadout g) { if (!g.Valid || State != AnglerState.Idle) return false; if (g.Line != Gear.Line || Stats.BreakN == 0) Wear = 0; Gear = g; Stats = new GearStats(g); return true; }
+        public bool Equip(Loadout g) { if (!g.Valid || State != AnglerState.Idle) return false; if (g.Line != Gear.Line || Stats.BreakN == 0) MainWear = 0; if (g.Leader != Gear.Leader) LeaderWear = 0; Gear = g; Stats = new GearStats(g); return true; }
         public void MoveTo(Ecosystem e) { Abort(); eco = e; }
         public Ecosystem Eco => eco;
 
         public void Abort()
         {
             if (Hooked != null) { var f = Hooked; Unhook(); if (f.HookedBy.Count == 0) eco.OnThrewHook(f, this); }
-            Set(AnglerState.Idle); LineOut = 0; TensionN = 0; LureWet = false; DragSlip = 0;
+            Set(AnglerState.Idle); LineOut = 0; TensionN = 0; LureWet = false; DragSlip = 0; OnBottom = false; Stuck = false;
         }
 
         void Set(AnglerState s) { State = s; StateTime = 0; }
@@ -88,7 +99,7 @@ namespace Leviathan.Core
             RodDir = Vector3.Slerp(RodDir, dir, 1f - Mathf.Exp(-dt * (State == AnglerState.Flight ? 16f : 6f)));
             Vector3 load = Vector3.zero;
             if (State >= AnglerState.LureInWater && State != AnglerState.TrophyReveal) { Vector3 to = LurePos - RodTip; if (to.sqrMagnitude > 1e-4f) load = to.normalized * TensionN; }
-            else if (State is AnglerState.Idle or AnglerState.ChargingCast) load = Vector3.down * (Gear.LureDef.MassG * 0.00981f);
+            else if (State is AnglerState.Idle or AnglerState.ChargingCast) load = Vector3.down * (Gear.RigGrams * 0.00981f);
             TipLoad = load;
             RodFlex.Solve(Gear.RodDef, Butt, RodDir, load, RodCurve);
             RodTip = RodCurve[RodFlex.Segments];
@@ -124,7 +135,7 @@ namespace Leviathan.Core
                 case AnglerState.TrophyReveal:
                     TensionN = 0; LurePos = Butt + flat * 0.7f; break;
             }
-            castWas = input.Cast;
+            castWas = input.Cast; strikeWas = input.Strike;
         }
 
         Vector3 Away() { Vector3 d = LurePos - RodTip; d.y = 0; return d.sqrMagnitude < 0.01f ? Vector3.forward : d.normalized; }
@@ -150,8 +161,11 @@ namespace Leviathan.Core
 
         void Work(float dt, in AnglerInput input)
         {
-            var lure = Gear.LureDef; Vector3 p = LurePos; float level = Level(p.x, p.z);
+            if (Stuck) { Hang(dt, input); return; }
+            var lure = Gear.LureDef; Vector3 p = LurePos, old = p; float level = Level(p.x, p.z);
             Vector3 to = RodTip - p; float dist = to.magnitude; Vector3 pull = to / Mathf.Max(0.01f, dist);
+            // The slanted part of the line under water is what the current pushes on.
+            float flow = Current.magnitude, depth = Mathf.Max(0, level - p.y), wetLine = dist * Mathf.Clamp01(depth / Mathf.Max(0.1f, RodTip.y - p.y)), push = BottomRig.LineDragN(wetLine, flow, Gear.LineDef);
             bool reeling = input.Cast; Vector3 v;
             if (reeling)
             {
@@ -159,30 +173,60 @@ namespace Leviathan.Core
                 LineOut = Mathf.Max(0.5f, LineOut - speed * dt);
                 Vector3 flat = new Vector3(pull.x, 0, pull.z).normalized;
                 // A crankbait dives when pulled. A sinking lure climbs toward the rod.
-                float run = -lure.RunDepth + level; float vy = lure.Type is LureType.Crankbait or LureType.Fly ? Mathf.Clamp((run - p.y) * 0.9f, -0.8f, 0.6f) : speed * 0.35f * Mathf.Clamp01(pull.y * 2f);
+                float run = -lure.RunDepth * BottomRig.DiveFactor(Gear.LineDef) + level; float vy = lure.Type is LureType.Crankbait or LureType.Fly ? Mathf.Clamp((run - p.y) * 0.9f, -0.8f, 0.6f) : speed * 0.35f * Mathf.Clamp01(pull.y * 2f);
                 v = flat * speed + Vector3.up * vy;
-                TensionN = Mathf.Lerp(TensionN, 1.2f + lure.MassG * 0.012f + 1.5f * lure.Vibration, 1f - Mathf.Exp(-dt * 6f));
+                TensionN = Mathf.Lerp(TensionN, 1.2f + lure.MassG * 0.012f + 1.5f * lure.Vibration + 0.6f * push, 1f - Mathf.Exp(-dt * 6f));
             }
             else
             {
-                float sink = lure.Type == LureType.Crankbait ? 0.12f : lure.Type == LureType.Fly ? -0.05f : Mathf.Clamp(0.22f * Mathf.Sqrt(lure.MassG), 0.3f, 2.2f);
-                if (lure.Type != LureType.Fly && -p.y > lure.MaxDepth) sink = 0;
-                v = Vector3.down * sink; LineOut = Mathf.Max(LineOut, dist);
-                TensionN = Mathf.Lerp(TensionN, 0.4f + lure.MassG * 0.004f, 1f - Mathf.Exp(-dt * 3f));
+                bool weighted = Gear.Weight > 0; float sink = weighted ? BottomRig.SinkSpeed(Gear.RigGrams) : lure.Type == LureType.Crankbait ? 0.12f : lure.Type == LureType.Fly ? -0.05f : BottomRig.SinkSpeed(lure.MassG);
+                if (!weighted && lure.Type != LureType.Fly && -p.y > lure.MaxDepth) sink = 0;
+                // Too light for the tide: the rig is carried along, and the pull of the line lifts it off the sand.
+                float hold = BottomRig.Hold(Gear.RigGrams, wetLine, flow, Gear.LineDef); sink = Mathf.Lerp(sink * hold - 0.9f * flow * (1f - hold) * Mathf.Clamp01((level - p.y) / 8f), sink, hold * hold);
+                v = Vector3.down * sink + Current * (1f - (OnBottom ? hold : 0.35f * hold)); LineOut = Mathf.Max(LineOut, dist);
+                TensionN = Mathf.Lerp(TensionN, 0.4f + lure.MassG * 0.004f + 0.5f * push, 1f - Mathf.Exp(-dt * 3f));
             }
             LureVel = Vector3.Lerp(LureVel, v, 1f - Mathf.Exp(-dt * 5f)); LureSpeed = LureVel.magnitude;
             p += LureVel * dt; if (p.y > level - 0.02f) p.y = level - 0.02f;
-            float bed = eco.Bed.HeightAt(p.x, p.z);
+            float bed = eco.Bed.HeightAt(p.x, p.z); OnBottom = p.y < bed + 0.35f;
             if (p.y < bed + 0.05f)
             {
                 p.y = bed + 0.05f; AddWear(LureSpeed * dt * 0.0006f);
                 if (reeling && rng.Chance(dt * 0.004f)) { AddWear(0.06f); Raise(SessionEvent.Snagged); }
             }
-            LurePos = p;
+            float wreck = Wrecks.Distance(Sector, eco.Bed, p);
+            if (wreck < 0.08f)
+            {
+                // Steel is solid: slide along it if there is a way, otherwise rest against it.
+                Vector3 slide = new(p.x, old.y, p.z), drop = new(old.x, p.y, old.z); float moved = LureVel.magnitude * dt; p = Wrecks.Distance(Sector, eco.Bed, slide) >= 0.08f ? slide : Wrecks.Distance(Sector, eco.Bed, drop) >= 0.08f ? drop : Wrecks.Distance(Sector, eco.Bed, old) >= 0f ? old : old + Vector3.up * 0.6f * dt;
+                AddWear(0.004f * moved + 0.0004f * dt); if (rng.Chance(0.10f * moved + 0.012f * dt)) { LurePos = stuckAt = p; Stuck = true; stuckHold = rng.Range(25f, 190f); LureVel = Vector3.zero; Raise(SessionEvent.Hung); return; }
+            }
+            LurePos = p; Rub(dt, LureSpeed);
             if (dist < 2.2f || bed > level - 0.1f) { Set(AnglerState.Idle); LureWet = false; Raise(SessionEvent.Retrieved); }
         }
 
-        public void AddWear(float a) => Wear = Mathf.Clamp01(Wear + a * (1.15f - Gear.LineDef.AbrasionResistance));
+        /// <summary>Wear next to the hook. A leader takes it for the main line.</summary>
+        public void AddWear(float a) { if (Gear.LeaderDef.Line != null) LeaderWear = Mathf.Clamp01(LeaderWear + a * (1.15f - Gear.LeaderDef.Line.AbrasionResistance)); else AddMainWear(a); }
+        void AddMainWear(float a) => MainWear = Mathf.Clamp01(MainWear + a * (1.15f - Gear.LineDef.AbrasionResistance));
+
+        /// <summary>Line lying across a wreck saws on the steel, more the faster it runs and the harder it is pulled. Looked at ten times a second.</summary>
+        void Rub(float dt, float speed)
+        {
+            rubTimer += dt; if (Sector != SectorId.JerseyReef || rubTimer < 0.1f) return; float span = rubTimer; rubTimer = 0;
+            float len = Vector3.Distance(LurePos, RodTip), bite = span * (0.004f + 0.012f * speed) * (0.4f + 1.6f * Tension);
+            for (int i = 1; i <= 12; i++) { float at = Mathf.Min(len, i * 0.75f); if (Wrecks.Distance(Sector, eco.Bed, Vector3.Lerp(LurePos, RodTip, at / Mathf.Max(0.1f, len))) > 0.06f) continue; if (at <= Gear.LeaderDef.Length) AddWear(bite); else AddMainWear(bite); return; }
+        }
+
+        /// <summary>Caught on steel. Reeling loads the line, a pump of the rod may shake the hook loose, and too much pull costs the rig.</summary>
+        void Hang(float dt, in AnglerInput input)
+        {
+            LurePos = stuckAt; LureVel = Vector3.zero; LureSpeed = 0; float dist = Vector3.Distance(RodTip, stuckAt); DragSlip = 0;
+            if (input.Cast) LineOut = Mathf.Max(0.5f, LineOut - Stats.RetrieveSpeed * 0.35f * dt); float lineK = Stats.BreakN / (Gear.LineDef.StretchPercent * 0.01f * Mathf.Max(3f, dist)), rodK = Mathf.Max(12f, Stats.Stiffness * 3f), stiff = lineK * rodK / (lineK + rodK), t = Mathf.Max(0, stiff * (dist - LineOut));
+            if (t > DragN) { float slip = (t - DragN) / stiff; LineOut += slip; DragSlip = slip / dt; t = DragN; }
+            TensionN = Mathf.Lerp(TensionN, t, 1f - Mathf.Exp(-dt * 20f)); AddWear(0.0008f * dt * (1f + 4f * Tension));
+            if (TensionN > BreakN * SnapTension) { Stuck = false; BrokenRig++; if (LeaderBreakN < MainBreakN) LeaderWear = 0; else MainWear = LeaderWear = 0; Set(AnglerState.Idle); LureWet = false; TensionN = 0; Raise(SessionEvent.RigLost); return; }
+            bool pump = input.Strike && !strikeWas; if (TensionN > stuckHold || pump && rng.Chance(0.28f)) { Stuck = false; LurePos = stuckAt + ((RodTip - stuckAt).normalized + Vector3.up).normalized * 0.35f; LineOut = Mathf.Max(LineOut, dist); Raise(SessionEvent.Freed); }
+        }
 
         /// <summary>Called by a striking fish. Returns false when the lure is not free to take.</summary>
         public bool OnFishStrike(Fish f)
@@ -236,7 +280,7 @@ namespace Leviathan.Core
                     runDir = (away * rng.Range(0.2f, 1f) + side + Vector3.down * rng.Range(0f, f.Def.DepthMin > 6 ? 0.8f : 0.3f)).normalized;
                 }
                 float power = f.ThrustN * burst * Mathf.Lerp(0.12f, 1f, f.Stamina) * (1f - 0.6f * f.Lactate), total = 0;
-                Vector3 force = runDir * power;
+                Vector3 force = runDir * power + Current * (BottomRig.LineDragN(dist * 0.5f, Current.magnitude, Gear.LineDef) / Mathf.Max(0.05f, Current.magnitude));
                 foreach (var s in f.HookedBy) { Vector3 d = s.RodTip - f.Pos; float m = s == this ? t : s.TensionN; total += m; if (d.sqrMagnitude > 1e-4f) force += d.normalized * m; }
                 float area = 0.06f * Mathf.Pow(f.Kg, 2f / 3f) * 0.12f, sp = f.Vel.magnitude;
                 Vector3 drag = -f.Vel * (0.5f * 1000f * 0.9f * area * sp + 2f);
@@ -251,6 +295,7 @@ namespace Leviathan.Core
             }
             LurePos = f.Pos + Ecosystem.Forward(f) * f.Length * 0.45f;
             if (eco.Bed.HeightAt(f.Pos.x, f.Pos.z) > f.Pos.y - 0.6f) AddWear(0.0025f * dt * (1f + f.Vel.magnitude));
+            Rub(dt, f.Vel.magnitude);
 
             if (TensionN > BreakN * SnapTension) { overload += dt; if (overload > 0.12f) { Snap(); return; } } else overload = Mathf.Max(0, overload - dt * 2f);
             if (TensionN < BreakN * 0.02f) { SlackTime += dt; if (SlackTime > 1.2f && rng.Chance(dt * 0.35f * SlackTime * (1.3f - Gear.LureDef.HookSharpness))) { Lose(SessionEvent.HookThrown); return; } } else SlackTime = Mathf.Max(0, SlackTime - dt * 3f);
@@ -261,10 +306,10 @@ namespace Leviathan.Core
 
         void Snap()
         {
-            var f = Hooked; Unhook(); BrokenRig++;
+            var f = Hooked; if (LeaderBreakN < MainBreakN) LeaderWear = 0; else MainWear = LeaderWear = 0; Unhook(); BrokenRig++;
             Raise(SessionEvent.LineSnapped);
             if (f.HookedBy.Count == 0) LastBounty = eco.OnLineSnapped(f, this, AnglerName);
-            Set(AnglerState.Idle); LureWet = false; TensionN = 0; Wear = 0;
+            Set(AnglerState.Idle); LureWet = false; TensionN = 0;
         }
         public Bounty LastBounty { get; private set; }
 

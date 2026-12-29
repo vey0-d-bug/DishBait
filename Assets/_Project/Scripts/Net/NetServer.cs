@@ -25,8 +25,13 @@ namespace Leviathan.Net
         public NetServer(WorldServer world, int port = Wire.DefaultPort, bool lan = false)
         {
             World = world; mw = new BinaryWriter(ms, Encoding.UTF8); var ip = lan ? IPAddress.Any : IPAddress.Loopback;
-            listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { Blocking = false }; listener.Bind(new IPEndPoint(ip, port)); listener.Listen(32); Port = ((IPEndPoint)listener.LocalEndPoint).Port;
-            udp = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp) { Blocking = false }; udp.Bind(new IPEndPoint(ip, Port));
+            // Port 0 lets the system choose, but it only checks TCP: the same number can be reserved for UDP, so choose again then.
+            for (int attempt = 0; ; attempt++)
+            {
+                listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp) { Blocking = false }; udp = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp) { Blocking = false };
+                try { listener.Bind(new IPEndPoint(ip, port)); Port = ((IPEndPoint)listener.LocalEndPoint).Port; udp.Bind(new IPEndPoint(ip, Port)); listener.Listen(32); break; }
+                catch (SocketException) when (port == 0 && attempt < 200) { listener.Dispose(); udp.Dispose(); }
+            }
             if (Environment.OSVersion.Platform == PlatformID.Win32NT) udp.IOControl(-1744830452, new byte[4], null); // a closed client port must not break receives
             World.Caught += (r, t) => All(Msg.Feed, w => { w.Put(r); w.Write(t); });
             World.Announce += s => All(Msg.Announce, w => w.Write(s));
@@ -154,7 +159,7 @@ namespace Leviathan.Net
                 w.Write(s.Water.SurfaceTemp); w.Write(s.Water.DeepTemp); w.Write(s.Water.ThermoclineDepth); w.Write(s.Water.Turbidity); w.Write(s.Water.Hatch); w.Write(World.Clock.Solunar); w.Write(s.Water.OxygenAt(0.5f)); w.Write((ushort)World.Players.Count);
             });
             var q = me.Session;
-            Emit(c, Msg.Self, w => { w.Write(t); w.Write((byte)q.State); w.Write(q.Charge); w.Write(q.TensionN); w.Write(q.BreakN); w.Write(q.DragN); w.Write(q.LineOut); w.Write(q.LineDepth); w.Write(q.Wear); w.Write(q.DragSlip); w.Write(q.LureSpeed); w.Write(q.StateTime); w.Put(q.LurePos); w.Put(q.RodTip); w.Write(q.Hooked?.Id ?? 0); w.Write(q.LureWet); });
+            Emit(c, Msg.Self, w => { w.Write(t); w.Write((byte)q.State); w.Write(q.Charge); w.Write(q.TensionN); w.Write(q.BreakN); w.Write(q.DragN); w.Write(q.LineOut); w.Write(q.LineDepth); w.Write(q.Wear); w.Write(q.DragSlip); w.Write(q.LureSpeed); w.Write(q.StateTime); w.Put(q.LurePos); w.Put(q.RodTip); w.Write(q.Hooked?.Id ?? 0); w.Write(q.LureWet); w.Write(q.OnBottom); w.Write(q.Current.magnitude); });
             near.Clear(); foreach (var p in World.Players.Values) if (p.Sector == me.Sector) near.Add(p); near.Sort((a, b) => (a.Pos - me.Pos).sqrMagnitude.CompareTo((b.Pos - me.Pos).sqrMagnitude));
             for (int start = 0; start < near.Count || start == 0; start += 13)
             {

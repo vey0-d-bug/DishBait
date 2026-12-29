@@ -150,6 +150,30 @@ namespace Leviathan.Tests
     {
         [Test] public void GearChangesTheNumbers() { var light = new GearStats(new Loadout(0, 0, 0, 1)); var heavy = new GearStats(Loadout.Offshore); Assert.Greater(heavy.BreakN, light.BreakN * 5); Assert.Greater(heavy.Stiffness, light.Stiffness * 5); Assert.Greater(new GearStats(new Loadout(1, 0, 2, 0)).Stealth, new GearStats(new Loadout(1, 0, 1, 0)).Stealth); Assert.Greater(new GearStats(new Loadout(1, 0, 1, 0)).Sensitivity, new GearStats(new Loadout(1, 0, 0, 0)).Sensitivity); }
         [Test] public void OverweightLuresCastBadly() => Assert.Less(new GearStats(new Loadout(0, 0, 0, 6)).CastSpeed, new GearStats(new Loadout(0, 0, 0, 0)).CastSpeed * 0.6f);
+        [Test] public void HeavierSinkersFallFasterAndHoldInMoreCurrent() { Assert.Greater(BottomRig.SinkSpeed(170), BottomRig.SinkSpeed(28) * 1.8f); var braid = TackleCatalog.Lines[1]; Assert.Less(BottomRig.Hold(28, 25, .6f, braid), .5f); Assert.AreEqual(1f, BottomRig.Hold(230, 25, .6f, braid)); Assert.Greater(BottomRig.HoldGrams(25, .6f, TackleCatalog.Lines[3]), BottomRig.HoldGrams(25, .6f, braid)); }
+        [Test] public void ALightRigDriftsOffTheBottomAndAHeavyOneStays()
+        {
+            (float drift, float share) Run(int weight) { var e = TestWorld.Eco(SectorId.JerseyReef, 25, 0.01f); e.Fish.Clear(); var s = TestWorld.Session(e, new Loadout(2, 1, 1, 8, weight)); s.Current = Vector3.right * .6f; for (int i = 0; i < 40; i++) s.Step(1 / 60f, TestWorld.In(true)); for (int i = 0; i < 900 && s.State != AnglerState.LureInWater; i++) s.Step(1 / 60f, TestWorld.In()); float x0 = s.LurePos.x; int on = 0; for (int i = 0; i < 60 * 60; i++) { s.Step(1 / 60f, TestWorld.In()); if (s.OnBottom) on++; } return (Mathf.Abs(s.LurePos.x - x0), on / 3600f); }
+            var light = Run(0); var heavy = Run(6); Assert.Greater(light.drift, heavy.drift * 1.5f); Assert.Greater(heavy.share, .6f); Assert.Less(light.share, heavy.share);
+        }
+        [Test] public void ALeaderHidesBraidAndTakesTheWear()
+        {
+            var bare = new Loadout(1, 0, 1, 0); var led = new Loadout(1, 0, 1, 0, 0, 1); Assert.Greater(new GearStats(led).Stealth, new GearStats(bare).Stealth + .3f); var s = TestWorld.Session(TestWorld.Eco(pop: 0.02f), led); s.AddWear(.5f); Assert.Greater(s.LeaderWear, 0); Assert.AreEqual(0, s.MainWear);
+            var t = TestWorld.Session(TestWorld.Eco(pop: 0.02f), bare); t.AddWear(.5f); Assert.Greater(t.MainWear, s.LeaderWear); Assert.Less(s.BreakN, 9.01f * 9.81f);
+        }
+        [Test] public void CurrentPushesHarderOnThickLine() { var thin = TackleCatalog.Lines[1]; var thick = TackleCatalog.Lines[3]; Assert.AreEqual(2.1f, BottomRig.LineDragN(25, .6f, thick) / BottomRig.LineDragN(25, .6f, thin), .01f); Assert.AreEqual(4f, BottomRig.LineDragN(25, 1f, thin) / BottomRig.LineDragN(25, .5f, thin), .01f); Assert.Greater(BottomRig.DiveFactor(thin), BottomRig.DiveFactor(thick)); }
+        [Test] public void WrecksStopTheRigAndCanHoldIt()
+        {
+            var e = TestWorld.Eco(SectorId.JerseyReef, 25, 0.01f); e.Fish.Clear(); var w = WorldLayout.Reef[1]; float bed = e.Bed.HeightAt(w.x, w.z); Assert.Less(Wrecks.Distance(SectorId.JerseyReef, e.Bed, new Vector3(w.x, bed + 1, w.z)), 0); Assert.Greater(Wrecks.Distance(SectorId.JerseyReef, e.Bed, new Vector3(w.x, bed + 12, w.z)), 5);
+            var probe = new FishingSession(99, "P", e, new Loadout(2, 1, 1, 8, 6, 2), 3); AnglerInput Throw(bool c) => new() { Cast = c, Aim = Vector3.forward, Butt = new Vector3(w.x, 2.5f, w.z - 30), RodLift = .5f }; for (int i = 0; i < 14; i++) probe.Step(1 / 60f, Throw(true)); for (int i = 0; i < 600 && probe.State != AnglerState.LureInWater; i++) probe.Step(1 / 60f, Throw(false)); Assert.AreEqual(AnglerState.LureInWater, probe.State); float reach = probe.LurePos.z - (w.z - 30);
+            int hung = 0, over = 0; for (uint k = 0; k < 8; k++)
+            {
+                var s = new FishingSession(k, "T", e, new Loadout(2, 1, 1, 8, 6, 2), k * 97 + 5) { Current = Vector3.right * .35f }; bool was = false, done = false; s.Raised += (_, x) => { was |= x == SessionEvent.Hung; done |= x is SessionEvent.Freed or SessionEvent.RigLost; }; AnglerInput In(bool c, bool k2) => new() { Cast = c, Strike = k2, Aim = Vector3.forward, Butt = new Vector3(w.x, 2.5f, w.z - reach), RodLift = .5f };
+                for (int i = 0; i < 14; i++) s.Step(1 / 60f, In(true, false)); for (int i = 0; i < 60 * 240 && !done; i++) { s.Step(1 / 60f, In(!s.Stuck && s.StateTime > 25 && s.State == AnglerState.LureInWater, s.Stuck && i % 40 < 3)); if (s.State == AnglerState.LureInWater) Assert.Greater(Wrecks.Distance(SectorId.JerseyReef, e.Bed, s.LurePos), -.6f); }
+                if (was) { hung++; if (done) over++; }
+            }
+            Assert.Greater(hung, 0); Assert.AreEqual(hung, over);
+        }
         [Test] public void GearIsLockedWhileFishing() { var s = TestWorld.Session(TestWorld.Eco(pop: 0.02f)); s.Step(0.1f, TestWorld.In(true)); Assert.IsFalse(s.Equip(Loadout.Offshore)); Assert.AreEqual(Loadout.Starter, s.Gear); }
         [Test] public void SellingLowersThePriceAndItRecovers() { var m = new FishMarket(1); float p = m.PricePerKg(SpeciesId.GiantFjordCod); for (int i = 0; i < 6; i++) m.Sell(SpeciesId.GiantFjordCod, 15); float low = m.PricePerKg(SpeciesId.GiantFjordCod); Assert.Less(low, p * 0.85f); for (int i = 0; i < 900; i++) m.Step(1); Assert.Greater(m.PricePerKg(SpeciesId.GiantFjordCod), low * 1.1f); }
         [Test] public void KeepPaysAndReleaseEarnsReputation()

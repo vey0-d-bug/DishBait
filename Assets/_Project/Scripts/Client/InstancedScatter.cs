@@ -22,7 +22,7 @@ namespace Leviathan.Client
             var cam = Camera.main; if (cam == null) return; GeometryUtility.CalculateFrustumPlanes(cam, planes); Vector3 e = cam.transform.position;
             foreach (var c in cells)
             {
-                float d = Mathf.Sqrt(c.B.SqrDistance(e)); if (d > MaxDistance) continue; bool seen = GeometryUtility.TestPlanesAABB(planes, c.B); bool cast = Shadows && d < 160; if (!seen && !(cast && d < 40)) continue; var mesh = Lods[Lods.Length > 1 && d > LodDistance ? 1 : 0];
+                float d = Mathf.Sqrt(c.B.SqrDistance(e)); if (d > MaxDistance) continue; bool seen = GeometryUtility.TestPlanesAABB(planes, c.B); bool cast = Shadows && d < (CellSize > 50 ? 160 : 26); if (!seen && !(cast && d < 40)) continue; var mesh = Lods[Lods.Length > 1 && d > LodDistance ? 1 : 0];
                 foreach (var b in c.Batches) for (int s = 0; s < mesh.subMeshCount; s++) { if (mesh.subMeshCount > 1 && d > 420 && Materials[s].name == "M_Bark") continue; var rp = new RenderParams(Materials[s]) { worldBounds = c.B, shadowCastingMode = cast ? ShadowCastingMode.On : ShadowCastingMode.Off, receiveShadows = true, layer = gameObject.layer }; Graphics.RenderMeshInstanced(rp, mesh, s, b); }
             }
         }

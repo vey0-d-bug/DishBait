@@ -9,6 +9,8 @@ namespace Leviathan.Client
     public sealed class GameAssets : ScriptableObject
     {
         public GameObject[] Prefabs; public Material[] Materials; public AudioClip[] Clips; public ComputeShader Ripples; public Shader Composite; public Material WaterDecal; public PanelSettings Panel; public Font Font; public Texture2D SoftParticle;
+        /// <summary>Optional: a rigged humanoid used for the local player. Kept in Assets/_Private, never in the repository.</summary>
+        public GameObject CustomBody;
         Dictionary<string, GameObject> p; Dictionary<string, Material> m; Dictionary<string, AudioClip> c;
         static Dictionary<string, T> Map<T>(T[] a, string prefix) where T : UnityEngine.Object { var d = new Dictionary<string, T>(); foreach (var x in a) if (x != null) d[prefix.Length > 0 && x.name.StartsWith(prefix) ? x.name[prefix.Length..] : x.name] = x; return d; }
         public GameObject Prefab(string n) => (p ??= Map(Prefabs, "")).TryGetValue(n, out var g) ? g : throw new ArgumentException("no prefab " + n);
