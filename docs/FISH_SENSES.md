@@ -21,7 +21,7 @@ Each change of mind posts one `FishDiagnosticTrace` with the signal, the thresho
 
 ## Joining it to the game
 
-1. Create `new FishModule(context)`, where `context` is an `IFishContext`, and call `Step` for the Meso, FishBrain, Macro and Frame loops. The host calls `Populate` for the 300 fish.
+1. Create `new FishModule(context)`, where `context` is an `IFishContext`, and call `Step` for the loops that `Loops` names: Meso, Macro and Frame. There is no FishBrain call any more: a fish still thinks up to 20 times a second, but inside Meso, a third of them on each tick. Step the water first. The host calls `Populate` for the 300 fish.
 2. For each player's rod, ask `TryGetHookedFish(anglerId, out body)` and give `body` to the tackle module.
 3. Online: poll `TryTakeMouthing` on the host. When it reports a fish, `Pack` it for that player, send the bytes (1,040 today, reliable), and `Unpack` them there. Send it back the same way when the fight ends. Until the packet arrives nobody steps that fish, so send it at once.
 4. A changed `Session.WorldNumber` clears everything. Populate again after it.
@@ -77,6 +77,8 @@ Run `Tools/fishtests/run.sh` (.NET 8, no Unity needed). The sea in these tests i
 31 of 40 is for a bait that passes within half a metre of a resting fish. It is not a catch rate.
 
 Cost on the cloud machine, compiled by .NET: 304 fish take 0.1 to 0.3 ms per 60 Hz tick, worst tick 1.1 ms, against a budget of 2.0 ms. While .NET is still compiling the code in the first seconds, one or two ticks took 2 to 5 ms. Burst compiles ahead of time, but only `Spine.Run` uses Burst, so check the first seconds in Unity. A hooked fish adds 0.2 to 0.5 ms on the PC that runs it. This includes the test sea's cheap answers, not the real water's. It isn't a measurement on the gaming PC.
+
+With 300 fish round 24 baits, 99 % of ticks stay under 1.3 ms (2.6 to 3.0 ms before the thinking was spread out), and the average stays at 0.7 ms.
 
 The 304 fish were timed both around one player and split around eight players 700 m apart.
 

@@ -97,7 +97,7 @@ namespace Leviathan.Tests.FishSim
             {
                 Now = tick / (double)SimRates.MesoHz; const float meso = 1f / SimRates.MesoHz;
                 if (tick % (SimRates.MesoHz / SimRates.MacroHz) == 0) Fish.Step(SimLoops.Macro, Now, 1f / SimRates.MacroHz); if (tick % (SimRates.MesoHz / SimRates.OdorHz) == 0) StepOdor(1f / SimRates.OdorHz);
-                Fish.Step(SimLoops.Meso, Now, meso); if (tick % (SimRates.MesoHz / SimRates.FishBrainMaxHz) == 0) Fish.Step(SimLoops.FishBrain, Now, 1f / SimRates.FishBrainMaxHz);
+                Fish.Step(SimLoops.Meso, Now, meso);
                 for (int k = 0; k < SimRates.MicroPerMeso; k++) foreach (var l in Lines) Micro(l.Key, l.Value, Now + k / (double)SimRates.MicroHz, 1f / SimRates.MicroHz);
                 if (until != null && until()) { tick++; return; }
             }
