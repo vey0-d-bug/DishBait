@@ -106,3 +106,19 @@ buyer | Board | | {top_angler} brought me that {top_fish}. {top_kg}, and argued 
 mechanic | Board | !i_lead | {top_angler} won't stop talking about that {top_fish}. Please beat it.
 tackle | Board | | {top_kg}, and I tied that leader myself.
 bench | Board | i_lead | Your name looks good up there, {player}.
+# When there is nothing to report. The live model is not asked then.
+* | Lost | !just_lost | Nothing lost lately? Then you're not fishing hard enough.
+guide | Lost | !just_lost | You haven't lost one that I know of. Keep it that way.
+skipper | Lost | !just_lost | Lost what? You haven't lost anything today.
+bench | Lost | !just_lost | You've not lost one yet. You will. We all do.
+guide | Board | !top_fish | Nobody's on the board yet. Weigh something in and it's yours.
+skipper | Board | !top_fish | Empty board. Says it all.
+buyer | Board | !top_fish | Nothing on the board and nothing on my scales. Off you go.
+bench | Board | !top_fish | An empty board is a hopeful thing.
+guide | Bounty | !bounty_name | No bounties today. Good day to fish for fun.
+skipper | Bounty | !bounty_name | No bounties. Nobody's lost one worth paying for.
+tackle | Bounty | !bounty_name | Nothing posted. Use the time to check your knots.
+guide | MyCatch | !my_fish | I haven't seen you weigh one in yet. Go on, surprise me.
+skipper | MyCatch | !my_fish | What catch?
+buyer | MyCatch | !my_fish | My scales are empty, and I'm looking at you.
+bench | MyCatch | !my_fish | No fish yet? Then you've still got the best part ahead.

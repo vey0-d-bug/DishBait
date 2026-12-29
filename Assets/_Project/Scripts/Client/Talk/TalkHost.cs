@@ -20,13 +20,17 @@ namespace Leviathan.Client
     {
         const string Setting = "talk.live"; const int FreeCardMb = 4096; public const float Reach = 3f;
         App app; MarinaTalk talk; LocalModel model; bool starting, tried, justLost, busy; int visit; float pollT; SectorId trip = SectorId.JerseyReef; string log; Townsfolk.Resident near;
+        /// <summary>Where the model runs. The graphics card answers faster, the processor leaves the frame rate alone.</summary>
+        public static bool OnCard { get => PlayerPrefs.GetInt("talk.card", 1) == 1; set => PlayerPrefs.SetInt("talk.card", value ? 1 : 0); }
+        /// <summary>For the test: what to talk about instead of the real world.</summary>
+        public Func<TalkInput, TalkInput> Pretend;
         public static bool Live { get => PlayerPrefs.GetInt(Setting, 1) == 1; set => PlayerPrefs.SetInt(Setting, value ? 1 : 0); }
         public Townsfolk.Resident Near => near; public bool Ready => model != null && model.Ready; public bool Busy => busy; public Spoken Last { get; private set; } public string Why { get; private set; } = "not started";
 
         public void Init(App a)
         {
             app = a; string p = Path.Combine(Application.streamingAssetsPath, "Talk", "lines.txt"); if (!File.Exists(p)) { Debug.LogWarning("[LVN] marina talk: no written lines, so nobody talks"); enabled = false; return; }
-            talk = new MarinaTalk(new ScriptedTalk(File.ReadAllText(p), Environment.TickCount)); log = Path.Combine(Application.persistentDataPath, "marina_talk.log");
+            talk = new MarinaTalk(new ScriptedTalk(File.ReadAllText(p), Environment.TickCount)); talk.Refused = (who, t, why, line) => Write($"refused          {who.Name,-5} {t,-8} [{why}] {line}"); log = Path.Combine(Application.persistentDataPath, "marina_talk.log");
         }
 
         /// <summary>The app passes these on, because the connection changes when friends' games merge.</summary>
@@ -42,7 +46,7 @@ namespace Leviathan.Client
         }
 
         Townsfolk.Resident with; Persona who;
-        void Open() { with = near; who = Persona.At(with.Index, with.Pose); with.Facing = app.Player.Pos; app.Hud.ShowTalk(who.Name, t => _ = Ask(t)); _ = Ask(Topic.Hello); }
+        void Open() { with = near; who = Persona.At(with.Index, with.Pose); with.Facing = app.Player.Pos; app.Hud.ShowTalk(who.Name, t => _ = Ask(t), justLost); _ = Ask(Topic.Hello); }
         public void Close() { if (with != null) with.Facing = null; with = null; app.Hud.HideTalk(); }
 
         /// <summary>One question and its answer. Resumes on the main thread.</summary>
@@ -51,14 +55,14 @@ namespace Leviathan.Client
             if (busy || who == null) return; busy = true; var speaker = who; var w = app.Net.World; var clock = Stopwatch.StartNew();
             try
             {
-                var f = TalkFacts.From(new TalkInput { Player = app.Net.Name, Hour = (float)(w.ClockSeconds % 86400 / 3600), Weather = w.Weather, Solunar = w.Solunar, Market = app.Net.Market, Now = w.ClockSeconds, Feed = app.Net.Feed.ToArray(), Board = app.Net.Board.ToArray(), Bounties = app.Net.Bounties.ToArray(), JustLost = justLost, Trip = trip });
+                var about = new TalkInput { Player = app.Net.Name, Hour = (float)(w.ClockSeconds % 86400 / 3600), Weather = w.Weather, Solunar = w.Solunar, Market = app.Net.Market, Now = w.ClockSeconds, Feed = app.Net.Feed.ToArray(), Board = app.Net.Board.ToArray(), Bounties = app.Net.Bounties.ToArray(), JustLost = justLost, Trip = trip }; if (Pretend != null) about = Pretend(about); var f = TalkFacts.From(about);
                 var said = await talk.Say(speaker, topic, f); if (this == null) return; Last = said; Write($"{(said.Live ? "live   " : "written")} {clock.ElapsedMilliseconds,5} ms  {speaker.Name,-5} {topic,-8} {(said.Why != null ? "[" + said.Why + "] " : "")}{said.Text}"); if (app.Hud.TalkOpen && who == speaker) app.Hud.TalkSays(speaker.Name, said.Text);
             }
             catch (Exception e) { Debug.LogException(e); }
             finally { busy = false; }
         }
 
-        void Write(string s) { try { File.AppendAllText(log, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {s}\n"); } catch (IOException) { } }
+        void Write(string s) { lock (talk) try { File.AppendAllText(log, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {s}\n"); } catch (IOException) { } }
 
         // ---- The helper program.
         static string Folder() => new[] { Environment.GetEnvironmentVariable("LEVIATHAN_TALK"), Path.Combine(Path.GetDirectoryName(Application.dataPath) ?? ".", "Talk"), @"C:\dev\leviathan-talk" }.FirstOrDefault(d => !string.IsNullOrEmpty(d) && File.Exists(Path.Combine(d, "llama", "llama-server.exe")) && File.Exists(Path.Combine(d, "models", ModelFile)));
@@ -66,13 +70,13 @@ namespace Leviathan.Client
 
         async void StartModel()
         {
-            starting = tried = true; int mine = ++visit; string dir = Folder(); if (dir == null) { starting = false; Why = "no model on this PC"; Debug.Log("[LVN] marina talk: " + Why + ", using the written lines"); return; }
+            starting = tried = true; int mine = ++visit; bool card = OnCard; talk.Patience = card ? 1.5f : 2.5f; string dir = Folder(); if (dir == null) { starting = false; Why = "no model on this PC"; Debug.Log("[LVN] marina talk: " + Why + ", using the written lines"); return; }
             var (m, why) = await Task.Run(() =>
             {
                 try
                 {
-                    int free = CardFree(); if (free < FreeCardMb) return ((LocalModel)null, $"{free} MB of graphics memory free, {FreeCardMb} needed"); var l = new TcpListener(IPAddress.Loopback, 0); l.Start(); int port = ((IPEndPoint)l.LocalEndpoint).Port; l.Stop();
-                    return (LocalModel.Launch(Path.Combine(dir, "llama", "llama-server.exe"), Path.Combine(dir, "models", ModelFile), port, 99), (string)null);
+                    int free = card ? CardFree() : FreeCardMb; if (free < FreeCardMb) return ((LocalModel)null, $"{free} MB of graphics memory free, {FreeCardMb} needed"); var l = new TcpListener(IPAddress.Loopback, 0); l.Start(); int port = ((IPEndPoint)l.LocalEndpoint).Port; l.Stop();
+                    return (LocalModel.Launch(Path.Combine(dir, "llama", "llama-server.exe"), Path.Combine(dir, "models", ModelFile), port, card ? 99 : 0), (string)null);
                 }
                 catch (Exception e) { return (null, e.GetType().Name + ": " + e.Message); }
             });
@@ -88,6 +92,10 @@ namespace Leviathan.Client
             try { using var p = Process.Start(new ProcessStartInfo("nvidia-smi", "--query-gpu=memory.free --format=csv,noheader,nounits") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true }); string s = p.StandardOutput.ReadToEnd(); p.WaitForExit(3000); return int.TryParse(s.Split('\n')[0].Trim(), out int mb) ? mb : 0; }
             catch (System.ComponentModel.Win32Exception) { return 0; }
         }
+        /// <summary>Stops the helper, so that the next visit or frame starts it again with new settings.</summary>
+        public void Restart() { StopModel(); tried = false; }
+        /// <summary>Speaks as one of the six characters, whoever stands nearby. For the test.</summary>
+        public void Become(Persona p) => who = p;
         void OnApplicationQuit() => StopModel(); void OnDestroy() => StopModel();
     }
 }

@@ -42,16 +42,22 @@ namespace Leviathan.Talk
     /// <summary>Asks the model, checks what it says, and uses a written line when it is off, late, broken or wrong.</summary>
     public sealed class MarinaTalk
     {
-        readonly ScriptedTalk script; public LocalModel Model; public float Patience = 1.5f; public int Tries = 3; readonly SemaphoreSlim one = new(1, 1); readonly Queue<string> recent = new();
+        readonly ScriptedTalk script; public LocalModel Model; public float Patience = 1.5f; public int Tries = 3; readonly SemaphoreSlim one = new(1, 1); readonly Queue<string> recent = new(); /// <summary>Every refused try, with its tags still in it, for the log. Can be called from another thread.</summary>
+        public Action<Persona, Topic, string, string> Refused;
         public MarinaTalk(ScriptedTalk s) { script = s; }
         /// <summary>Nobody says the same thing twice in a row, or leans on one pet phrase.</summary>
-        string Stale(string line) => recent.Contains(line) ? "said already" : line.Contains("old days") && recent.Any(x => x.Contains("old days")) ? "pet phrase" : null;
+        string Stale(string line)
+        {
+            if (recent.Contains(line)) return "said already"; if (line.Contains("old days") && recent.Any(x => x.Contains("old days"))) return "pet phrase";
+            string First(string x) { string w = x.TrimStart().Split(' ')[0].TrimEnd(',', '.', '!', '?'); return w.StartsWith("{") || w is "Morning" or "Evening" or "Hey" or "Well" or "I" or "I'm" or "The" or "That" or "That's" or "It" or "It's" or "There" or "There's" or "You" or "Your" ? null : w; }
+            string f = First(line); return f != null && recent.Skip(Math.Max(0, recent.Count - 3)).Any(x => First(x) == f) ? "same opening" : null;
+        }
         public async Task<Spoken> Say(Persona who, Topic topic, TalkFacts f)
         {
             string why = "model off"; var m = Model;
-            if (m != null && m.Ready && one.Wait(0)) try
+            if (m != null && !f.Something(topic)) why = "nothing to say"; else if (m != null && m.Ready && one.Wait(0)) try
             {
-                using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(Patience)); for (int k = 0; k < Tries; k++) { List<(Topic, string)> like; lock (script) like = script.Examples(who, topic, f); string line = await m.Line(who, topic, f, like, stop.Token).ConfigureAwait(false); why = TalkCheck.RefuseLive(line, topic, f) ?? Stale(line); if (why == null) { recent.Enqueue(line); if (recent.Count > 12) recent.Dequeue(); return new Spoken(f.Fill(line), true, null); } }
+                using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(Patience)); for (int k = 0; k < Tries; k++) { List<(Topic, string)> like; lock (script) like = script.Examples(who, topic, f); string line = await m.Line(who, topic, f, like, stop.Token).ConfigureAwait(false); why = TalkCheck.RefuseLive(line, topic, f) ?? Stale(line); if (why == null) { recent.Enqueue(line); if (recent.Count > 12) recent.Dequeue(); return new Spoken(f.Fill(line), true, null); } Refused?.Invoke(who, topic, why, line); }
             }
             catch (OperationCanceledException) { why = "too slow"; } catch (Exception e) when (e is HttpRequestException or ArgumentException or System.IO.IOException or ObjectDisposedException) { why = "model error: " + e.GetType().Name; }
             finally { one.Release(); }

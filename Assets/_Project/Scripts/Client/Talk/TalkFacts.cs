@@ -69,18 +69,21 @@ namespace Leviathan.Talk
                 for (int n = 1; n < w.Length; n++) line = System.Text.RegularExpressions.Regex.Replace(line, System.Text.RegularExpressions.Regex.Escape(tag) + @"\s+" + System.Text.RegularExpressions.Regex.Escape(string.Join(" ", w.Skip(n))) + @"\b", tag, I);
                 string extra = k.EndsWith("_price") ? "per kilo(gram)?|each kilo|/kg" : k.EndsWith("_kg") ? "kilograms?|kilos?|kg" : k == "air" ? "temperature" : null; if (extra != null) line = System.Text.RegularExpressions.Regex.Replace(line, System.Text.RegularExpressions.Regex.Escape(tag) + @"\s*\b(" + extra + @")\b", tag, I);
                 if (k == "wind_from") line = System.Text.RegularExpressions.Regex.Replace(line, @"\b(from|out of)\s+\{wind_from\}", "$1 the {wind_from}", I); if (k == "tip_depth") line = System.Text.RegularExpressions.Regex.Replace(line, @"\bthe\s+\{tip_depth\}", tag, I);
+                if (k == "wind") line = System.Text.RegularExpressions.Regex.Replace(line, @"(?<=\w\s)(that|this|those|these)\s+\{wind\}", "$1 wind, {wind}", I).Replace("those wind", "that wind").Replace("these wind", "this wind"); else if (v.StartsWith("the ")) line = System.Text.RegularExpressions.Regex.Replace(line, @"\b(that|this)\s+(the\s+)?" + System.Text.RegularExpressions.Regex.Escape(tag), tag, I);
                 if (PlayerMade(k) || v.StartsWith("the ")) line = System.Text.RegularExpressions.Regex.Replace(line, @"\b(the|a|an)\s+" + System.Text.RegularExpressions.Regex.Escape(tag), tag, I);
                 else if (k is "wind" or "air" || k.EndsWith("_price") || k == "bounty_reward") line = System.Text.RegularExpressions.Regex.Replace(line, @"\b(a|an)\s+" + System.Text.RegularExpressions.Regex.Escape(tag), tag, I);
             }
             return System.Text.RegularExpressions.Regex.Replace(line, @"(^|[.!?]\s+)\{player\}\s+(?=(I|I'm|I'd|you|you're|bring|get|keep|don't|stay|come|check|watch|the|that|your|what|how|have|try|go)\b)", "$1{player}, ", I);
         }
+        /// <summary>True when there is something real to say about a topic. When there isn't, a model invents it, so a written line is used.</summary>
+        public bool Something(Topic t) => t switch { Topic.Lost => Has("just_lost"), Topic.Board => Has("top_fish"), Topic.Bounty => Has("bounty_name"), Topic.MyCatch => Has("my_fish"), Topic.Market => Has("high_fish") || Has("low_fish"), _ => true };
         /// <summary>The moment in plain words, for the model.</summary>
         public string Scene(Topic t)
         {
             var b = new List<string>(); b.Add("It is " + (Has("night") ? "night" : Has("morning") ? "morning" : Has("afternoon") ? "afternoon" : "evening") + (Has("storm") ? " in a dangerous storm" : Has("rain") ? " and raining" : Has("mist") ? " and misty" : Has("clear") ? " with a clear sky" : Has("cloudy") ? " and cloudy" : "") + ".");
             if (t == Topic.Biting) { b.Add(Has("bite_good") ? "The fish are feeding well." : Has("bite_slow") ? "The fishing is slow." : "The fishing is fair."); if (Has("tip_fish")) b.Add("{tip_fish} " + (Has("tip_bottom") ? "lie on the bottom." : Has("tip_dark") ? "stay deep, in the dark." : "come up shallow.")); }
             if (t == Topic.MyCatch) b.Add(!Has("my_fish") ? "The player has caught nothing lately." : (Has("my_trophy") ? "The player's fish was a trophy. " : "") + (Has("my_released") ? "The player let the fish go, so it can't be sold." : "The player sold the fish."));
-            if (t == Topic.Lost) b.Add(Has("just_lost") ? "The player hooked a fish and it got away." : "The player has not lost a fish."); if (t == Topic.Board && Has("i_lead")) b.Add("The player is leading the board."); if (t == Topic.Bounty && !Has("bounty_name")) b.Add("There are no bounties."); return string.Join(" ", b);
+            if (t == Topic.Lost) b.Add(Has("just_lost") ? "The player hooked a fish and it got away." : "The player has not lost a fish."); if (t == Topic.Board && Has("i_lead")) b.Add("The player is leading the board."); if (t == Topic.Bounty && !Has("bounty_name")) b.Add("There are no bounties."); if (t == Topic.Board) b.Add("The board is for players. You are not on it."); return string.Join(" ", b);
         }
     }
 }
