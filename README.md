@@ -32,6 +32,7 @@ The game starts muted. Turn the sound on in the `Esc` menu, or start it with `-s
 |---|---|
 | Mouse | Look and aim |
 | Hold and release left button | Cast. With the lure in the water, hold to reel |
+| Left button with a conventional reel | Drops the rig straight down. Hold to reel it back up |
 | Right button | Strike. During a fight, hold to pump the rod. When hung up, tap to shake the rig loose |
 | Mouse wheel, or `R` and `Shift`+`R` | Drag up and down |
 | `W` `A` `S` `D` | Walk, also on deck |
@@ -47,6 +48,8 @@ The game starts muted. Turn the sound on in the `Esc` menu, or start it with `-s
 
 ### Bottom fishing in short
 
+- The Jersey boat lends you a 7 ft boat rod with a conventional reel. Your own rod is back in hand when you leave.
+- One click lets the rig down. When the sinker lands, the boat's drift drags it along the sand.
 - The tide pushes on your line, and a thick line catches more of it. The tackle bench shows how many ounces hold bottom right now.
 - Too light and the rig lifts off the sand, away from the flounder. Too heavy and you feel fewer bites.
 - Braid is strong and easy to see. A fluoro leader hides it and takes the wear near the hook.
@@ -98,6 +101,7 @@ The newer rod, reel, lure, rig, trout and flounder come from a separate set of B
 | `Tools/edittests.sh EditMode` | Simulation, tackle, sea, boats, economy, server rules |
 | `Tools/edittests.sh PlayMode` | Two clients and a server staying in step |
 | `Tools/menutest.sh` | Every menu, with real key presses and clicks |
+| `Tools/motiontest.sh` | Drops a rig and fights a fluke, and measures the drawn motion on every frame |
 | `Tools/shots.sh all 2560 1440 <folder>` | Renders the audit views and measures frame rates |
 
 Measurements and known problems are in [docs/BUILD_REPORT.md](docs/BUILD_REPORT.md).

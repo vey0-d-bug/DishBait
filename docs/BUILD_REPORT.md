@@ -18,11 +18,20 @@
 | Check | Result |
 |---|---|
 | Compile errors | 0 |
-| Player build | Succeeded, 6,580 MB |
+| Player build | Succeeded, 6,684 MB |
 | Scene and prefab check | 13,297 objects in 7 scenes: no missing scripts, prefabs, meshes or materials, and no broken shaders |
-| EditMode tests | 57 of 57 passed |
-| PlayMode tests, two clients and a server | 4 of 4 passed, on an earlier build the same night |
-| Menu test, real keys and clicks | 31 of 31 passed |
+| EditMode tests | 62 of 62 passed |
+| PlayMode tests, two clients and a server | 4 of 4 passed |
+| Menu test, real keys and clicks | 50 of 50 passed, on the build before this one |
+
+## Measured in the simulation
+
+| What | Result |
+|---|---|
+| Hooked 2.4 kg summer flounder, 150 s of fighting | Fastest tail beat 3.0 per second, was 7.0. Hardest jolt 0.7 g, was 5.6 g on heavier tackle. Resting 27% of the time, was 2% |
+| Boat in a storm sea, 18 m/s of wind | Hardest kick 0.17 g, was 2.36 g |
+| Jersey Shore reef | Wrecks in 77 to 78 ft, deepest point 120 ft |
+| Drift rig, 6 oz | On the bottom in 81 ft after 11 s, and it stayed there while the boat drifted 27 m |
 
 ## Frame rates at 2560 x 1440
 
