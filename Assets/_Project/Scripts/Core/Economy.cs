@@ -1,0 +1,69 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+
+namespace Leviathan.Core
+{
+    /// <summary>Commodity prices: each sale pushes a species down, time and noise bring it back.</summary>
+    public sealed class FishMarket
+    {
+        readonly float[] demand = new float[Species.All.Length]; readonly float[] trend = new float[Species.All.Length]; readonly Rng rng;
+        public FishMarket(ulong seed) { rng = new Rng(seed); for (int i = 0; i < demand.Length; i++) demand[i] = rng.Range(0.9f, 1.15f); }
+        public float Demand(SpeciesId s) => demand[(int)s];
+        public float Trend(SpeciesId s) => trend[(int)s];
+        public void SetDemand(SpeciesId s, float d, float t) { demand[(int)s] = d; trend[(int)s] = t; }
+        public float PricePerKg(SpeciesId s) => Species.Get(s).BasePrice * demand[(int)s];
+        /// <summary>Bigger fish of a species are worth more per kilo.</summary>
+        public int Quote(SpeciesId s, float kg) { var d = Species.Get(s); return Mathf.Max(1, Mathf.RoundToInt(kg * PricePerKg(s) * Mathf.Lerp(0.85f, 1.9f, Mathf.Clamp01(kg / d.TrophyKg)))); }
+        public int Sell(SpeciesId s, float kg) { int c = Quote(s, kg); var d = Species.Get(s); demand[(int)s] = Mathf.Max(0.35f, demand[(int)s] * (1f - 0.05f * Mathf.Clamp(kg / d.TypicalKg, 0.1f, 4f))); return c; }
+        public void Step(float dt)
+        {
+            for (int i = 0; i < demand.Length; i++) { float b = demand[i]; demand[i] = Mathf.Clamp(b + (1f - b) * dt * 0.004f + rng.Gaussian() * 0.004f * Mathf.Sqrt(dt), 0.3f, 1.9f); trend[i] = Mathf.Lerp(trend[i], (demand[i] - b) / Mathf.Max(1e-4f, dt), 1f - Mathf.Exp(-dt / 20f)); }
+        }
+    }
+
+    [Serializable] public sealed class CatchRecord { public string Angler; public SpeciesId Species; public float Kg, LengthM; public SectorId Sector; public double When; public bool Kept; public int Value; public string FishName; }
+
+    [Serializable]
+    public sealed class PlayerProfile
+    {
+        public string Name = "Angler"; public int Credits = 250; public float Xp; public float ConservationRep; public Loadout Gear = Loadout.Starter;
+        public List<int> OwnedRods = new() { 0, 1 }, OwnedReels = new() { 0 }, OwnedLines = new() { 0, 1 }, OwnedLures = new() { 0, 1, 2, 3 };
+        public List<CatchRecord> TrophyWall = new(), Logbook = new();
+        public int Level => 1 + Mathf.FloorToInt(Mathf.Sqrt(Xp / 60f));
+
+        public List<int> Owned(int slot) => slot switch { 0 => OwnedRods, 1 => OwnedReels, 2 => OwnedLines, _ => OwnedLures };
+        public static int Price(int slot, int i) => slot switch { 0 => TackleCatalog.Rods[i].Price, 1 => TackleCatalog.Reels[i].Price, 2 => TackleCatalog.Lines[i].Price, _ => TackleCatalog.Lures[i].Price };
+        public static int CountOf(int slot) => slot switch { 0 => TackleCatalog.Rods.Length, 1 => TackleCatalog.Reels.Length, 2 => TackleCatalog.Lines.Length, _ => TackleCatalog.Lures.Length };
+        public bool Owns(Loadout g) => g.Valid && OwnedRods.Contains(g.Rod) && OwnedReels.Contains(g.Reel) && OwnedLines.Contains(g.Line) && OwnedLures.Contains(g.Lure);
+        public bool Buy(int slot, int i)
+        {
+            if (slot < 0 || slot > 3 || i < 0 || i >= CountOf(slot) || Owned(slot).Contains(i) || Credits < Price(slot, i)) return false;
+            Credits -= Price(slot, i); Owned(slot).Add(i); return true;
+        }
+
+        /// <summary>Books a landed fish. Keeping sells it, or hangs a trophy on the wall. Releasing earns reputation.</summary>
+        public CatchRecord Book(Fish f, SectorId sector, bool keep, int bounty, FishMarket market, double now)
+        {
+            var r = new CatchRecord { Angler = Name, Species = f.Def.Id, Kg = f.Kg, LengthM = f.Length, Sector = sector, When = now, Kept = keep, FishName = f.Name };
+            Xp += 8f + 30f * f.Kg / f.Def.TypicalKg;
+            if (keep) { r.Value = market.Sell(f.Def.Id, f.Kg); if (f.IsTrophy) TrophyWall.Add(r); }
+            else { ConservationRep += 1f + 4f * Mathf.Clamp(f.Kg / f.Def.TrophyKg, 0, 3); Xp += 10f; }
+            Credits += r.Value + bounty; Logbook.Add(r); if (Logbook.Count > 200) Logbook.RemoveAt(0); return r;
+        }
+
+        public void Save(string path) { Directory.CreateDirectory(Path.GetDirectoryName(path)); string tmp = path + ".tmp"; File.WriteAllText(tmp, JsonUtility.ToJson(this, true)); if (File.Exists(path)) File.Replace(tmp, path, path + ".bak"); else File.Move(tmp, path); }
+        public static PlayerProfile Load(string path) { try { if (File.Exists(path)) { var p = JsonUtility.FromJson<PlayerProfile>(File.ReadAllText(path)); if (p != null && p.Gear.Valid) return p; } } catch (Exception e) when (e is IOException or ArgumentException) { Debug.LogWarning($"Save {path} could not be read: {e.Message}"); } return null; }
+    }
+
+    /// <summary>Heaviest catches weighed in at Timberline Marina.</summary>
+    public sealed class Leaderboard
+    {
+        public readonly List<CatchRecord> Top = new(); public const int Size = 10;
+        /// <summary>Returns the rank from 1, or 0 when the catch is not on the board.</summary>
+        public int Submit(CatchRecord r) { int i = Top.FindIndex(x => Score(r) > Score(x)); if (i < 0) i = Top.Count; if (i >= Size) return 0; Top.Insert(i, r); if (Top.Count > Size) Top.RemoveAt(Size); return i + 1; }
+        /// <summary>Weight against the species' trophy weight, so that a big grayling can beat an average cod.</summary>
+        public static float Score(CatchRecord r) => r.Kg / Species.Get(r.Species).TrophyKg;
+    }
+}

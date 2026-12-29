@@ -1,0 +1,178 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using Leviathan.Core;
+using UnityEngine;
+
+namespace Leviathan.Net
+{
+    public sealed class ServerBoat
+    {
+        public ushort Id; public BoatBody Body; public uint Pilot; public Vector3 Waypoint; public float WaypointTimer;
+        public Vector3 DeckToWorld(Vector3 local) => Body.Pos + Body.Rot * local;
+    }
+
+    public sealed class ServerPlayer
+    {
+        public uint Id; public PlayerProfile Profile; public bool IsBot; public FishingSession Session; public AnglerBot Bot;
+        public SectorId Sector; public Vector3 Pos; public float Yaw; public bool Moving; public short BoatId = -1; public Vector3 DeckPos;
+        public AnglerInput Input; public ushort Party; public byte Palette; public float Throttle, Steer; public string Token; public bool Dirty = true;
+        /// <summary>Strike presses that arrived between two server steps. They are used once.</summary>
+        public bool StrikeLatch; public float DragLatch;
+        public string Name => Profile.Name;
+    }
+
+    public sealed class SectorSim
+    {
+        public SectorId Id; public Bathymetry Bed; public Hydrology Water; public WeatherSim Weather; public Ecosystem Eco; public OceanFft Sea;
+        public readonly List<ServerBoat> Boats = new(); public readonly List<FishingSession> Sessions = new();
+        public float Surface(float x, float z) => Sea != null ? Sea.HeightAt(x, z) : 0f;
+    }
+
+    /// <summary>The whole game world. Knows nothing about sockets, so tests can run it directly.</summary>
+    public sealed class WorldServer
+    {
+        public readonly WorldClock Clock; public readonly SectorSim[] Sectors = new SectorSim[SectorInfo.Count];
+        public readonly Dictionary<uint, ServerPlayer> Players = new();
+        public readonly FishMarket Market; public readonly Leaderboard Board = new();
+        public readonly List<CatchRecord> Feed = new(); public readonly uint SeaSeed; public double SimTime { get; private set; }
+        public event Action<CatchRecord, bool> Caught; public event Action<ServerPlayer, SessionEvent> PlayerEvent; public event Action<string> Announce; public event Action<SectorId, Vector3, uint> Lightning; public event Action<Bounty> BountyPosted;
+        readonly Rng rng; uint nextPlayer = 1; double lastGrowth;
+
+        public WorldServer(Func<SectorId, Bathymetry> loadBed, ulong seed = 20261228, float startHour = 7.7f, float population = 1f)
+        {
+            rng = new Rng(seed); Clock = new WorldClock(startHour); Market = new FishMarket(seed + 1); SeaSeed = (uint)(seed & 0xFFFFFF) + 7;
+            WeatherPreset[] start = { WeatherPreset.GoldenDawn, WeatherPreset.BlueHour, WeatherPreset.Cat4Storm, WeatherPreset.GoldenDawn };
+            for (int i = 0; i < Sectors.Length; i++)
+            {
+                var id = (SectorId)i; var s = Sectors[i] = new SectorSim { Id = id, Bed = loadBed(id), Water = new Hydrology(id), Weather = new WeatherSim(start[i], seed + 10 + (ulong)i) };
+                s.Eco = new Ecosystem(id, s.Bed, s.Water, seed + 100 + (ulong)i, (uint)(1 + i * 1000000), population);
+                s.Weather.Lightning += (p, sd) => Lightning?.Invoke(id, p, sd);
+                if (id != SectorId.NordicFjord) continue;
+                s.Eco.Home = new Vector2(40, 90); s.Eco.HomeRadius = 330;
+                RebuildSea(s);
+                for (int b = 0; b < WorldLayout.FjordBoats.Length; b++)
+                {
+                    var spot = WorldLayout.FjordBoats[b];
+                    s.Boats.Add(new ServerBoat { Id = (ushort)b, Body = new BoatBody(WorldLayout.BoatMass, WorldLayout.BoatLength, WorldLayout.BoatBeam, WorldLayout.BoatThrust) { Pos = spot.Pos, Rot = Quaternion.Euler(0, spot.Yaw, 0) }, Waypoint = spot.Pos });
+                }
+            }
+        }
+
+        public static WorldServer FromStreamingAssets(string root, float population = 1f) => new(id => Bathymetry.Load(Path.Combine(root, "World", SectorInfo.HeightFiles[(int)id])), population: population);
+
+        void RebuildSea(SectorSim s) { var w = WeatherState.Of(s.Weather.Preset); s.Sea = new OceanFft(SeaSeed, w.WindSpeed, w.WindDirection); s.Sea.Evaluate(SimTime); }
+
+        public ServerPlayer Join(PlayerProfile profile, SectorId sector, bool bot = false, string token = null)
+        {
+            var p = new ServerPlayer { Id = nextPlayer++, Profile = profile, IsBot = bot, Token = token, Palette = (byte)rng.Int(0, 8) };
+            string baseName = Clean(profile.Name); profile.Name = baseName; int n = 2;
+            while (NameTaken(profile.Name)) profile.Name = $"{baseName}_{n++}";
+            p.Session = new FishingSession(p.Id, p.Name, Sectors[(int)sector].Eco, profile.Gear, rng.Next());
+            p.Session.Raised += (s, e) => OnSession(p, e);
+            Players[p.Id] = p; Place(p, sector); return p;
+        }
+
+        static string Clean(string s) { var b = new System.Text.StringBuilder(); foreach (char c in s ?? "") if ((char.IsLetterOrDigit(c) || c is '_' or '-') && b.Length < 16) b.Append(c); return b.Length == 0 ? "Angler" : b.ToString(); }
+        bool NameTaken(string n) { foreach (var o in Players.Values) if (string.Equals(o.Name, n, StringComparison.OrdinalIgnoreCase)) return true; return false; }
+
+        public void Leave(uint id) { if (!Players.Remove(id, out var p)) return; Sectors[(int)p.Sector].Sessions.Remove(p.Session); p.Session.Abort(); foreach (var b in Sectors[(int)SectorId.NordicFjord].Boats) if (b.Pilot == id) b.Pilot = 0; }
+
+        public void Place(ServerPlayer p, SectorId sector, WorldLayout.Spot? at = null)
+        {
+            Sectors[(int)p.Sector].Sessions.Remove(p.Session);
+            foreach (var b in Sectors[(int)SectorId.NordicFjord].Boats) if (b.Pilot == p.Id) b.Pilot = 0;
+            p.Sector = sector; var s = Sectors[(int)sector]; p.Session.MoveTo(s.Eco); p.Session.Surface = s.Sea != null ? s.Surface : null; s.Sessions.Add(p.Session);
+            var spot = at ?? WorldLayout.Spawn[(int)sector]; p.Pos = spot.Pos; p.Yaw = spot.Yaw; p.BoatId = -1;
+            if (sector == SectorId.NordicFjord) { int boat = p.IsBot ? 1 + (int)(p.Id % (uint)(s.Boats.Count - 1)) : 0; int aboard = 0; foreach (var o in Players.Values) if (o != p && o.Sector == sector && o.BoatId == boat) aboard++; p.BoatId = (short)boat; p.DeckPos = WorldLayout.BoatDeckSpots[aboard % WorldLayout.BoatDeckSpots.Length]; if (s.Boats[boat].Pilot == 0) s.Boats[boat].Pilot = p.Id; }
+            p.Input = new AnglerInput { Aim = Quaternion.Euler(0, p.Yaw, 0) * Vector3.forward }; p.Dirty = true;
+        }
+
+        public void SetWeather(SectorId sector, WeatherPreset w) { var s = Sectors[(int)sector]; if (s.Weather.Preset == w) return; s.Weather.SetPreset(w); if (s.Sea != null) RebuildSea(s); }
+
+        public bool SetGear(ServerPlayer p, Loadout g) { if (!p.Profile.Owns(g)) return false; if (p.Session.State != AnglerState.Idle) p.Session.Abort(); if (!p.Session.Equip(g)) return false; p.Profile.Gear = g; p.Dirty = true; return true; }
+
+        /// <summary>Moves a player on foot. The server checks speed and ground, the client only asks.</summary>
+        public void MoveRequest(ServerPlayer p, Vector3 pos, float yaw, float dt)
+        {
+            p.Yaw = yaw; if (p.BoatId >= 0)
+            {
+                Vector3 l = pos; Vector3 st = Vector3.ClampMagnitude(l - p.DeckPos, 5.5f * dt + 0.05f); p.Moving = st.sqrMagnitude > 1e-5f; Vector3 d = p.DeckPos + st;
+                p.DeckPos = new Vector3(Mathf.Clamp(d.x, -1.15f, 1.15f), WorldLayout.BoatDeckSpots[0].y, Mathf.Clamp(d.z, -3.7f, 2.6f)); return;
+            }
+            Vector3 step = pos - p.Pos; float up = Mathf.Clamp(step.y, -8f * dt - 0.05f, 4f * dt + 0.05f); step.y = 0; step = Vector3.ClampMagnitude(step, 6.5f * dt + 0.05f);
+            Vector3 q = p.Pos + step; q.y = p.Pos.y + up; float ground = Sectors[(int)p.Sector].Bed.HeightAt(q.x, q.z);
+            if (q.y < ground - 0.35f) q.y = ground; if (q.y < -1.1f) return; // no walking into deep water
+            p.Moving = step.sqrMagnitude > 1e-5f; p.Pos = q;
+        }
+
+        /// <summary>Lets an angler near a boss fight put a hook into the same fish.</summary>
+        public bool AssistBoss(ServerPlayer p)
+        {
+            if (p.Session.State is not (AnglerState.Idle or AnglerState.LureInWater)) return false;
+            foreach (var f in Sectors[(int)p.Sector].Eco.Fish)
+                if (f.Def.IsBoss && f.HookedBy.Count > 0 && Vector3.Distance(f.Pos, p.Pos) < 120f) { p.Session.ForceHook(f, Vector3.Distance(p.Session.RodTip, f.Pos)); return true; }
+            return false;
+        }
+
+        public CatchRecord ResolveCatch(ServerPlayer p, bool keep)
+        {
+            if (p.Session.State != AnglerState.TrophyReveal) return null;
+            var f = p.Session.Resolve(keep, out int bounty); if (f == null) return null;
+            var r = p.Profile.Book(f, p.Sector, keep, bounty, Market, Clock.Seconds); p.Dirty = true;
+            Feed.Add(r); if (Feed.Count > 32) Feed.RemoveAt(0);
+            bool trophy = f.IsTrophy; Caught?.Invoke(r, trophy);
+            if (trophy) Announce?.Invoke(f.Def.IsBoss ? $"{p.Name} and crew have beaten THE LEVIATHAN! {r.Kg:0} kg" : $"TROPHY! {p.Name} landed {(f.Name != null ? f.Name + ", a" : "a")} {r.Kg:0.0} kg {f.Def.Name}");
+            int rank = Board.Submit(r); if (rank == 1 && Feed.Count > 1) Announce?.Invoke($"{p.Name} leads the Timberline leaderboard with a {r.Kg:0.0} kg {f.Def.Name}");
+            return r;
+        }
+
+        void OnSession(ServerPlayer p, SessionEvent e)
+        {
+            PlayerEvent?.Invoke(p, e);
+            if (e == SessionEvent.LineSnapped && p.Session.LastBounty != null) { BountyPosted?.Invoke(p.Session.LastBounty); Announce?.Invoke($"BOUNTY {p.Session.LastBounty.Reward} cr: {p.Session.LastBounty.FishName}, {p.Session.LastBounty.Kg:0.0} kg, broke off {p.Name}"); }
+        }
+
+        public void Step(float dt)
+        {
+            SimTime += dt; Clock.Step(dt); Market.Step(dt);
+            foreach (var s in Sectors)
+            {
+                s.Weather.Step(dt); s.Water.Step(dt, Clock, s.Weather.Now); s.Eco.Now = Clock.Seconds; s.Eco.Solunar = Clock.Solunar;
+                if (s.Sea != null) { s.Sea.Evaluate(SimTime); foreach (var b in s.Boats) StepBoat(s, b, dt); }
+            }
+            foreach (var p in Players.Values)
+            {
+                p.Bot?.Step(this, p, dt); // may travel, so the sector is read afterwards
+                var s = Sectors[(int)p.Sector];
+                if (p.BoatId >= 0) p.Pos = s.Boats[p.BoatId].DeckToWorld(p.DeckPos);
+                var i = p.Input; i.Strike |= p.StrikeLatch; i.DragDelta += p.DragLatch; p.StrikeLatch = false; p.DragLatch = 0;
+                if (i.Aim.sqrMagnitude < 0.01f) i.Aim = Quaternion.Euler(0, p.Yaw, 0) * Vector3.forward;
+                Vector3 flat = new Vector3(i.Aim.x, 0, i.Aim.z).normalized, side = Vector3.Cross(Vector3.up, flat);
+                i.Butt = p.Pos + Vector3.up * 1.12f + flat * 0.32f + side * 0.16f;
+                p.Session.Wind = s.Weather.Now.WindVector * 0.6f;
+                p.Session.Step(dt, i);
+            }
+            foreach (var s in Sectors) s.Eco.Step(dt, s.Weather.PressureTrend, s.Sessions);
+            if (Clock.Seconds - lastGrowth > WorldClock.SecondsPerDay / 24) { float days = lastGrowth == 0 ? 0 : (float)((Clock.Seconds - lastGrowth) / WorldClock.SecondsPerDay); lastGrowth = Clock.Seconds; foreach (var s in Sectors) s.Eco.GrowDays(days); }
+        }
+
+        void StepBoat(SectorSim s, ServerBoat b, float dt)
+        {
+            float throttle = 0, steer = 0; Players.TryGetValue(b.Pilot, out var pilot);
+            if (pilot != null && !pilot.IsBot) { throttle = pilot.Throttle; steer = pilot.Steer; }
+            else if (b.Id != 0)
+            {
+                bool fishing = false; foreach (var p in Players.Values) if (p.Sector == s.Id && p.BoatId == b.Id && p.Session.State is not (AnglerState.Idle or AnglerState.ChargingCast)) fishing = true;
+                b.WaypointTimer -= dt; Vector3 to = b.Waypoint - b.Body.Pos; to.y = 0;
+                if (b.WaypointTimer <= 0 || to.magnitude < 12f) { b.WaypointTimer = rng.Range(60f, 150f); var home = WorldLayout.FjordBoats[b.Id].Pos; for (int k = 0; k < 12; k++) { var c = home + new Vector3(rng.Range(-70, 70), 0, rng.Range(-70, 70)); if (s.Bed.DepthAt(c.x, c.z) > 15f) { b.Waypoint = c; break; } } }
+                Vector3 fwd = b.Body.Rot * Vector3.forward; float err = Vector3.SignedAngle(new Vector3(fwd.x, 0, fwd.z), to, Vector3.up);
+                steer = Mathf.Clamp(err / 40f, -1, 1); throttle = fishing ? 0.12f : Mathf.Lerp(0.55f, 0.2f, Mathf.Abs(steer));
+            }
+            b.Body.Throttle = throttle; b.Body.Steer = steer; b.Body.Step(dt, s.Surface);
+            // The player boat drifts with a sea anchor, so an unattended one does not wander into the cliffs.
+            if (Mathf.Abs(throttle) < 0.01f) { Vector3 v = b.Body.Vel; float k = Mathf.Exp(-dt * 0.8f); b.Body.Vel = new Vector3(v.x * k, v.y, v.z * k); }
+            if (s.Bed.DepthAt(b.Body.Pos.x, b.Body.Pos.z) < 3f) { Vector3 n = s.Bed.NormalAt(b.Body.Pos.x, b.Body.Pos.z); n.y = 0; b.Body.Vel += n.normalized * dt * 6f; }
+        }
+    }
+}
