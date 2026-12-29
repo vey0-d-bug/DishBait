@@ -4,6 +4,8 @@ A fishing game for Windows PC, built in Unity 7 with the High Definition Render 
 
 Every model, texture, landscape and sound is made by code in this repository or by our own Blender scripts. There are no bought or downloaded assets.
 
+![Jersey Shore: the drift rod in hand](docs/screenshots/11_jersey_drift_outfit.png)
+
 ## Places
 
 | Place | What to fish for |
@@ -68,6 +70,20 @@ Ray-traced global illumination, reflections, ambient occlusion and sun shadows; 
 | `-oldmodels` | Shows the first versions of the rod, reel, lure, rig, trout and flounder |
 
 DLSS Ray Reconstruction, DLSS 5 and live path tracing are **not** in this build.
+
+## Pictures
+
+All of these are 3840 x 2160, straight from the game, with ray tracing on and DLSS off.
+
+| | |
+|---|---|
+| ![Alpine lake](docs/screenshots/01_alpine_lake_hero.png) Alpine lake | ![First-person casting](docs/screenshots/02_first_person_casting.png) First-person casting |
+| ![Underwater bite](docs/screenshots/03_underwater_fish_bite.png) Underwater bite | ![Marina at dusk](docs/screenshots/04_mmo_hub_dock.png) Marina at dusk |
+| ![Tackle bench](docs/screenshots/05_tackle_gear_workbench.png) Tackle bench | ![Storm at sea](docs/screenshots/06_stormy_deep_sea.png) Storm at sea |
+| ![Trophy catch](docs/screenshots/07_trophy_catch_showcase.png) Trophy catch | ![Lake with gauges](docs/screenshots/08_fishing_mmo_hud.png) Lake with gauges |
+| ![Jersey Shore](docs/screenshots/09_jersey_shore_reef.png) Jersey Shore | ![Subway car reef](docs/screenshots/10_subway_car_reef.png) Subway car reef |
+
+They are compared with the reference pictures and scored in [docs/VISUAL_AUDIT.md](docs/VISUAL_AUDIT.md).
 
 ## How it is made
 

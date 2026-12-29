@@ -65,6 +65,8 @@ Ray tracing was on, and each view was measured after it settled. Repeat runs dif
 
 The gain comes from refreshing the sun's shadow maps in turns. DLSS has not been measured again since.
 
+At 3840 x 2160 without DLSS, most views run at 30 to 47 fps, and the trophy view at 10 fps.
+
 ## What takes the time
 
 GPU time per frame on the river, the slowest place, before those changes:
@@ -80,6 +82,8 @@ GPU time per frame on the river, the slowest place, before those changes:
 ## Known problems
 
 - The river trophy view runs at 27 fps and the marina at 49 fps at 1440p without DLSS.
+- The pictures do not reach the target of 8.5 out of 10 against the references. They score 5.6 to 6.4; see [VISUAL_AUDIT.md](VISUAL_AUDIT.md).
+- Ripples close to the camera can break into a jagged zigzag.
 - A little sea foam can show on the deck in the fjord storm.
 - The sound mix is not finished, so the game starts muted.
 - The boats' motion passes its tests, but nobody has confirmed yet that it feels right.
