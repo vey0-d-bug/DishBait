@@ -19,7 +19,7 @@ namespace Leviathan.Client
 
         void LateUpdate()
         {
-            var cam = Camera.main; if (cam == null) return; GeometryUtility.CalculateFrustumPlanes(cam, planes); Vector3 e = cam.transform.position;
+            if (!Views.TryCover(out var view)) return; Views.Sides(view, planes); Vector3 e = view.Position;
             foreach (var c in cells)
             {
                 float d = Mathf.Sqrt(c.B.SqrDistance(e)); if (d > MaxDistance) continue; bool seen = GeometryUtility.TestPlanesAABB(planes, c.B); bool cast = Shadows && d < (CellSize > 50 ? 160 : 26); if (!seen && !(cast && d < 40)) continue; var mesh = Lods[Lods.Length > 1 && d > LodDistance ? 1 : 0];
