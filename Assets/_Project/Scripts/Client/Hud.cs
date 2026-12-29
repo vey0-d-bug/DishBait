@@ -41,7 +41,7 @@ namespace Leviathan.Client
         static void Put(VisualElement e, float l, float t) { e.style.position = Position.Absolute; e.style.left = l; e.style.top = t; }
         static void PutR(VisualElement e, float r, float t) { e.style.position = Position.Absolute; e.style.right = r; e.style.top = t; }
         static void PutC(VisualElement e, float t) { e.style.position = Position.Absolute; e.style.left = 0; e.style.right = 0; e.style.top = t; }
-        static string Boat(BoatView b) => b == null ? "" : (b.Tied ? "|[T] Cast off" : b.FriendNear ? "|[T] Tie up" : "") + (b.Anchor is Core.AnchorState.Up or Core.AnchorState.Rising ? "|[X] Anchor|[Arrows] Drive" : "|[X] Haul Anchor");
+        static string Boat(BoatView b) => b == null ? "" : (b.Tied ? "|[T] Cast off" : b.FriendNear ? "|[T] Tie up" : "") + (b.Anchor is Core.AnchorState.Up or Core.AnchorState.Rising ? "|[X] Anchor|[Arrows] Drive" : "|[X] Haul Anchor") + "|[B] Stereo";
         static readonly string[] Points = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" }; float driftT;
         /// <summary>How the boat moves over the ground, under the compass.</summary>
         void Drift(BoatView b) { if (Time.time < driftT) return; driftT = Time.time + .4f; string s = ""; if (b != null) { Vector3 v = b.Over; float kn = new Vector2(v.x, v.z).magnitude * 1.94384f; s = b.Anchor switch { Core.AnchorState.Falling => "ANCHOR GOING DOWN", Core.AnchorState.Holding => "AT ANCHOR", Core.AnchorState.Rising => "HAULING ANCHOR", _ => kn < .1f ? "LYING STILL" : $"{(Mathf.Abs(app.Player.Controls.Throttle) > .1f || kn > 3 ? "UNDER WAY" : "DRIFTING")} {kn:0.0} kt {Points[Mathf.RoundToInt(Mathf.Repeat(Mathf.Atan2(v.x, v.z) * Mathf.Rad2Deg, 360) / 45) % 8]}" }; } drift.text = s; }

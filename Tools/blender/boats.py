@@ -106,4 +106,31 @@ def skiff():
     for sg in (-1, 1): addtube(m, 'BenchWood', [(sg * .30, .34, -1.6), (sg * .42, .36, .9)], .021, 12); addbox(m, 'BenchWood', (.13, .014, .55), (sg * .44, .36, 1.15), R('y', 4 * sg), bevel=.006)
     m.save('boats/Rowboat')
 
-def build(): console(False); console(True); bass(); skiff()
+def stereo():
+    """Boat stereo, in the boat's own space: two speaker cans clamped to the back legs of the T-top, facing the cockpit, and a head unit on the electronics box."""
+    m = Mesh(); y = 2.55
+    for sx in (-1, 1):
+        M = T(sx * .66, y, -.86) @ R('y', 180 + sx * 8) @ R('x', 14)   # +z of the can points aft and a little down
+        def on(prof, mat, sides=56, k=M): addlathe(m, mat, prof, k @ R('x', 90), sides)
+        # Can: a bullet that closes behind, open in front, with a trim ring. Lathe profiles run radius, height; height is toward the listener.
+        a = np.linspace(0, 1, 14); on([(.098 * math.sin(q * math.pi / 2), -.150 + .070 * (1 - math.cos(q * math.pi / 2))) for q in a] + [(.101, -.03), (.102, .045), (.100, .056)], 'GelcoatWhite'); on([(.100, .054), (.106, .056), (.108, .063), (.105, .070), (.097, .072), (.092, .066), (.090, .056)], 'StainlessSteel')
+        # Behind the grille: rubber surround, cone, dome tweeter on its bridge.
+        on([(.091, .057), (.088, .060), (.082, .064), (.076, .060), (.073, .054)], 'BlackRubber'); on([(.074, .055), (.050, .036), (.030, .022), (.026, .020)], 'EvaFoam'); on([(.027, .020), (.025, .034), (.020, .040), (.015, .046), (.008, .050), (0, .051)], 'StainlessSteel', 36)
+        # Grille: rings on six spokes, bowed outward.
+        bow = lambda r: .072 + .012 * (1 - (r / .095) ** 2)
+        for r in (.018, .034, .050, .066, .082): t = np.linspace(0, 2 * np.pi, 49); P = np.stack([r * np.cos(t), r * np.sin(t), 0 * t + bow(r)], 1) @ M[:3, :3].T + M[:3, 3]; addtube(m, 'StainlessSteel', P, .0014, 6, caps=False)
+        for k in range(6): t = k * math.pi / 3 + .26; r = np.linspace(.004, .094, 9); P = np.stack([r * math.cos(t), r * math.sin(t), bow(r) - .0012], 1) @ M[:3, :3].T + M[:3, 3]; addtube(m, 'StainlessSteel', P, .0018, 6)
+        on([(.0085, .082), (.0080, .0855), (.0050, .0870), (0, .0875)], 'StainlessSteel', 28)
+        # Clamp round the T-top leg, which passes here, with an arm to the can and two cap screws.
+        q = min(np.linspace(0, 1, 400), key=lambda t: abs((1 - t) ** 2 * .62 + 2 * t * (1 - t) * 2.2 + t * t * 2.87 - y)); leg = np.array([sx * ((1 - q) ** 2 * .56 + 2 * q * (1 - q) * .60 + q * q * .78), y, -((1 - q) ** 2 * .52 + 2 * q * (1 - q) * .55 + q * q * .72)]); d = norm(2 * (1 - q) * np.array([sx * .04, 1.58, -.03]) + 2 * q * np.array([sx * .18, .67, -.17]))
+        K = look(leg, d) @ R('x', 90); addlathe(m, 'BlackRubber', [(.0235, -.034), (.0265, -.034), (.0265, .034), (.0235, .034)], K, 32); addlathe(m, 'StainlessSteel', [(.026, -.028), (.036, -.028), (.038, -.025), (.038, .025), (.036, .028), (.026, .028)], K, 32); back = M[:3, 3] + M[:3, :3] @ np.array([0, 0, -.095]); addtube(m, 'StainlessSteel', [leg, (leg + back) / 2 + [0, .004, 0], back], [.017, .015, .017], 18)
+        for e in (-.016, .016): addlathe(m, 'BlackRubber', [(.0055, 0), (.0055, .004), (.004, .006), (0, .006)], T(*(leg + d * e + np.array([sx * .037, 0, 0]))) @ R('z', -90 * sx), 16)
+        w = [back + [0, -.02, 0], back + [sx * -.01, -.05, .03], leg + [sx * -.02, .06, .02], leg + d * .16 + [0, 0, .024], leg + d * .30 + [0, 0, .024]]; addtube(m, 'BlackRubber', w, .0032, 8)
+    # Lathe profiles run from the bottom up, so that their faces look outward.
+    # Head unit, set into the back of the electronics box under the roof.
+    z = -.800; h = 2.812; x = .27; addbox(m, 'BlackRubber', (.200, .076, .016), (x, h, z - .004), bevel=.006, seg=4); addbox(m, 'ScreenGlow', (.092, .044, .003), (x - .018, h, z - .0125), bevel=.0008, grain=1)
+    N = T(x + .068, h, z - .012) @ R('x', -90); addlathe(m, 'StainlessSteel', [(.0175, 0), (.0175, .002), (.0165, .015), (.0145, .017), (0, .017)], N, 40); addlathe(m, 'BlackRubber', [(.0225, 0), (.0215, .001), (.0175, .001)], N, 40)
+    for i in range(3): addbox(m, 'StainlessSteel', (.013, .010, .004), (x - .083, h + .018 - .018 * i, z - .013), bevel=.0015)
+    m.save('boats/Stereo')
+
+def build(): stereo(); console(False); console(True); bass(); skiff()
