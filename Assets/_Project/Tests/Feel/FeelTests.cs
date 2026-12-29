@@ -159,5 +159,48 @@ namespace Leviathan.Tests
             var v = new ViewList(); RenderView At(float x) => new() { ViewId = 1, Position = new float3(x, 2, 0), Width = 100, Height = 100 }; byte Cut(float x, uint world) { v.Set(new[] { At(x) }, world); var o = new RenderView[2]; Assert.That(v.CopyViews(o), Is.EqualTo(1)); return o[0].Cut; } Assert.That(Cut(0, 1), Is.EqualTo(1)); Assert.That(Cut(.1f, 1), Is.Zero); Assert.That(Cut(50, 1), Is.EqualTo(1)); Assert.That(Cut(50, 1), Is.Zero); Assert.That(Cut(50, 2), Is.EqualTo(1));
         }
         [Test] public void SonarKnobsStartOnAutomaticAndStepThroughRanges() { var k = SonarKnobs.Start; Assert.That(k.RangeM, Is.Zero); k = SonarKnobs.Range(k, 1); Assert.That(k.RangeM, Is.EqualTo(10)); for (int i = 0; i < 20; i++) k = SonarKnobs.Range(k, 1); Assert.That(k.RangeM, Is.EqualTo(100)); for (int i = 0; i < 20; i++) k = SonarKnobs.Range(k, -1); Assert.That(k.RangeM, Is.Zero); }
+
+        // ---- the spool. Contracts version 3 has no spool fields, so these tests hand the reading over themselves, by the time of the frame.
+        static TouchReader Reel(Func<double, SpoolState> at) => new() { Spool = (in TactileTelemetryFrame f) => at(f.Time) }; static TactileTelemetryFrame At(int i) => new() { Time = i / 240.0 };
+        static float[] Ear(SoundSynth s, float rpm, int steps, GearFeel gear) { var o = new List<float>(); var b = new float[400]; for (int i = 0; i < steps; i++) { s.Render(default, new TouchLevels { SpoolRpm = rpm }, gear, 0, 0, 0, false, b); for (int k = 0; k < 400; k += 2) o.Add(b[k]); } return o.ToArray(); }
+        [Test] public void TheWhineFollowsTheSpool()
+        {
+            foreach (float rpm in new[] { 1100f, 6000f, 15000f }) { double want = rpm / 60 * GearFeel.Default.WhinePerTurn; var x = Ear(new SoundSynth(), rpm, 72, GearFeel.Default).Skip(4800).ToArray(); Assert.That(Loudest(x, want * .5, want * 1.5), Is.EqualTo(want).Within(want * .03)); }
+            double R(float rpm, GearFeel g) => Rms(Ear(new SoundSynth(), rpm, 72, g).Skip(4800)); var gear = GearFeel.Default; Assert.That(R(1100, gear), Is.GreaterThan(.005)); Assert.That(R(15000, gear), Is.GreaterThan(R(1100, gear) * 2)); Assert.That(R(-1100, gear), Is.InRange(1e-4, R(1100, gear) * .6), "quieter coming in"); Assert.That(R(0, gear), Is.Zero); gear.WhinePerTurn = 0; Assert.That(R(9000, gear), Is.Zero, "a spinning reel's spool stands still");
+            var s = new SoundSynth(); Ear(s, 9000, 48, GearFeel.Default); Assert.That(Rms(Ear(s, 0, 48, GearFeel.Default).Skip(4800)), Is.LessThan(1e-4), "it ends with the spool");
+        }
+        [Test] public void TheWhineGlidesWithoutClicks()
+        {
+            var s = new SoundSynth(); var b = new float[400]; var x = new List<float>(); for (int i = 0; i < 240; i++) { s.Render(default, new TouchLevels { SpoolRpm = i * 40 }, GearFeel.Default, 0, 0, 0, false, b); for (int k = 0; k < 400; k += 2) x.Add(b[k]); }
+            double top = 2 * Math.PI * 9600 / 60.0 * 12 * 2 / 48000, jump = 0; for (int i = 1; i < x.Count; i++) jump = Math.Max(jump, Math.Abs(x[i] - x[i - 1])); Assert.That(jump, Is.LessThan(x.Max(Math.Abs) * top * 1.1), "no step is steeper than the tone itself");
+        }
+        [Test] public void LooseLineIsFeltBuildingUpAndHasNoLimitOfItsOwn()
+        {
+            var c = Read(Reel(t => new SpoolState { LooseTurns = (float)t * 5 }), 481, At); Assert.That(c.All(q => q.Kind == CueKind.LooseCoil)); Assert.That(c.Count, Is.EqualTo(20).Within(1)); for (int i = 1; i < c.Count; i++) Assert.That(c[i].Strength, Is.GreaterThanOrEqualTo(c[i - 1].Strength));
+            Assert.That(Read(Reel(t => new SpoolState { LooseTurns = 2.5f + .2f * (float)Math.Sin(t * 90) }), 960, At).Count, Is.LessThan(2), "trembling coils don't tick for ever"); Assert.That(Read(Reel(_ => default), 480, At), Is.Empty);
+        }
+        [Test] public void AKnotJoltsOnceThenEveryTurnPickedOutTicks()
+        {
+            var c = Read(Reel(t => new SpoolState { TangleTurns = t < .5 ? 0 : Math.Max(0, 6.2f - ((float)t - .5f) * 2.5f) }), 960, At); Assert.That(c.Select(q => q.Kind), Is.EqualTo(new[] { CueKind.Tangle }.Concat(Enumerable.Repeat(CueKind.TangleTurn, 6)).Append(CueKind.TangleFree)));
+            Assert.That(Read(Reel(_ => new SpoolState { TangleTurns = 4 }), 240, At), Is.Empty, "a knot that was there already is no news");
+        }
+        [Test] public void TheThumbFeelsBacklashComing()
+        {
+            TriggerEffect Left(float loose, float tangle, bool free = true) { var f = new TriggerFeel(); for (int i = 0; i < 60; i++) f.Step(new TouchLevels { LooseTurns = loose, TangleTurns = tangle }, GearFeel.Default, free, 1 / 240f); return f.Left; }
+            Assert.That(Left(0, 0), Is.EqualTo(TriggerEffect.Resist(3, 2))); Assert.That(Left(0, 0, false).Mode, Is.EqualTo(TriggerEffect.Off)); var a = Left(1, 0); var b = Left(4, 0); Assert.That(a.Mode, Is.EqualTo(TriggerEffect.Vibration)); Assert.That(b.Strength, Is.GreaterThan(a.Strength)); Assert.That(b.Hz, Is.GreaterThan(a.Hz)); Assert.That(Left(50, 0).Strength, Is.EqualTo(8)); Assert.That(Left(3, 5), Is.EqualTo(TriggerEffect.Resist(0, 8)));
+            var n = new TriggerFeel(); int changes = 0; var last = n.Left; for (int i = 0; i < 2400; i++) { n.Step(new TouchLevels { LooseTurns = 3 + .2f * (float)Math.Sin(i * .3) }, GearFeel.Default, true, 1 / 240f); if (!n.Left.Equals(last)) { changes++; last = n.Left; } } Assert.That(changes, Is.LessThan(5));
+        }
+        [Test] public void BacklashReachesHandsMotorsMeterAndReplayAndANewWorldEndsIt()
+        {
+            var t = new TestTrip { Cast = 1 }; var m = t.Module; m.Touch.Spool = Backlash; float hands = 0, high = 0, low = 0, loose = 0; m.ToHands = b => { hands = Math.Max(hands, b.Max(Math.Abs)); }; t.EachMicro = () => { high = Math.Max(high, m.Motors.High); low = Math.Max(low, m.Motors.Low); loose = Math.Max(loose, m.Line.Loose); }; t.Run(3, .5f, q => new float3(q, 2 - q * 2, 0));
+            Assert.That(hands, Is.GreaterThan(.3)); Assert.That(high, Is.GreaterThan(.3)); Assert.That(low, Is.GreaterThan(.5)); Assert.That(loose, Is.GreaterThan(4)); Assert.That(m.Line.Tangle, Is.GreaterThan(0)); Assert.That(m.Triggers.Left, Is.EqualTo(TriggerEffect.Resist(0, 8)));
+            var sheet = new RecordedSheet(); LineMeterSheet.Draw(sheet, m.Line); Assert.That(sheet.Texts.Any(x => x.Text.StartsWith("Knotted"))); m.Touch.Spool = null; t.World.World = 2; t.Run(.05f, .5f, _ => new float3(0, 1, 0)); Assert.That(m.Triggers.Left.Mode, Is.EqualTo(TriggerEffect.Off)); Assert.That(m.Line.Tangle, Is.Zero);
+            var u = new TestTrip { Cast = 1 }; u.Module.Touch.Spool = Backlash; u.Run(5.5f, .5f, q => new float3(q, 2 - q * 2, 0)); u.Home(); var felt = u.Module.Replay.Felt.Select(f => ReplaySheet.Felt(f)).ToArray(); Assert.That(felt, Does.Contain("line knotted on the spool")); Assert.That(felt, Does.Contain("the spool came free"));
+        }
+        /// <summary>A cast that goes wrong, for tests and the sound sample: the spool runs up, line comes loose from 0.8 s, knots at 2 s, and is picked out.</summary>
+        public static SpoolState Backlash(in TactileTelemetryFrame f)
+        {
+            float t = (float)f.Time; if (t < 2) return new SpoolState { Rpm = 11000 * Math.Min(1, t / .25f) * (1 - .25f * Math.Max(0, t - .25f)), LooseTurns = Math.Max(0, t - .8f) * 5 }; return new SpoolState { TangleTurns = Math.Max(0, 6 - (t - 2) * 2.5f) };
+        }
     }
 }

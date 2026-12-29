@@ -4,7 +4,8 @@ Workstream 05 of ADR-001, Milestone 1. Assembly `Leviathan.Feel` in `Assets/_Pro
 
 ## What it does
 
-- Reads the 240 Hz touch signal once and turns it into cues: knock, grain of the bottom, weed letting go, bite, line going slack, drag click. Vibration, rumble, sound, the rod tip and the line meter all use the same cues, so they can't disagree.
+- Reads the 240 Hz touch signal once and turns it into cues: knock, grain of the bottom, weed letting go, bite, line going slack, drag click, loose coils on the spool, a knot on the spool. Vibration, rumble, sound, the rod tip and the line meter all use the same cues, so they can't disagree.
+- The spool whines at a note that follows its real speed. Loose line on the spool ticks more strongly the more there is, and makes the left trigger shiver harder and faster. While the spool is knotted the left trigger stands firm, and each turn picked out ticks. The line meter shows the turns as a number.
 - After a cast, shows what each fish sensed. Every line of text comes from a `FishDiagnosticTrace`. When records were lost, or none were made, the replay says so. While a cast is open it is shown only when the session allows it (practice).
 - Clears everything when `Session.WorldNumber` changes.
 
@@ -22,6 +23,7 @@ Pad reel: right trigger reels, left trigger is the thumb, left shoulder lets lin
 1. Add `Leviathan.Feel` to the Client assembly's references.
 2. `var feel = new FeelModule(feedbackContext)`, register it as an `ISimModule` (micro and meso loops), then `FeelDevices.Create(feel)`.
 3. Each frame set `Angler`, `Gear`, `Ears`, `RodTip`, `RodRight` and `FreeSpool`. Set `FeelDevices.Pad` from `PlayerControls`, null for mouse and keyboard.
+   Connect the spool, once contracts version 4 is in: `feel.Touch.Spool = (in TactileTelemetryFrame f) => new SpoolState { Rpm = f.SpoolRpm, LooseTurns = f.LooseTurns, TangleTurns = f.TangleTurns };`. Until then it is null, and there is no whine and no backlash to feel. When a tangle starts is decided by the tackle simulation alone.
 4. Fill `ReelHands` from the mouse, or from `GamepadReel.Read(pad)`. `ControlShaper.Step` turns it into the `AnglerControlInput` for tackle.
 5. The host fills `AnglerRoster` with every angler (seats, poses, what fish can see of them). `ViewList` passes on the pictures that `Client/Views.cs` writes and marks a cut after a world swap or a jump.
 6. `SonarKnobs.Start` and `SonarKnobs.Range` fill `SonarSettings`. Ghost rejection has no control, because nothing uses it until Milestone 2.
@@ -57,5 +59,6 @@ Tests of the C# code and of the controller messages pass. The Unity-facing files
 ## Limits
 
 - How timber, weed and steel feel is our estimate. Silt, sand, gravel, cobble and bedrock follow the design documents.
-- No whine from a baitcaster's brakes and no backlash in the trigger: the contracts carry no spool speed.
+- Twelve notes of whine per turn of the spool, and how strongly loose line is felt, are our estimates too. `GearFeel.WhinePerTurn` is 0 for spinning reels.
+- Whine and backlash wait for contracts version 4. They are tested with made-up spool values, not yet with the tackle simulation's.
 - The replay draws paths, senses and the fish's window to the surface. Scent clouds, pressure rings and the thermocline are not drawn.

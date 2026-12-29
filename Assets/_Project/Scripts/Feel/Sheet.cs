@@ -33,7 +33,7 @@ namespace Leviathan.Feel
     {
         public const float W = 1240, H = 680; const uint Ink = 0xEDF5F7FF, Dim = 0xB2C7CFFF, Faint = 0x6F8791FF, Amber = 0xFFA040FF, Bed = 0x4A3E2EFF, Sea = 0x0D2B38C0;
         public static uint Color(SenseChannel s) => s switch { SenseChannel.Sight => 0xFFD75EFF, SenseChannel.LateralLine => 0x5EC8FFFF, SenseChannel.Hearing => 0xC79BFFFF, SenseChannel.Smell => 0x7FE08AFF, SenseChannel.Taste => 0xFF9AA8FF, SenseChannel.Touch => 0xFF8A4CFF, _ => 0xB2C7CFFF };
-        public static string Felt(in FeltCue c) => c.Kind switch { CueKind.Bite => "tug", CueKind.SlackDrop => "line went slack", CueKind.WeedPop => "tore free of weed", _ => c.Substrate == SubstrateId.ArtificialReef ? "knock on steel" : "knock on " + c.Substrate.ToString().ToLowerInvariant() };
+        public static string Felt(in FeltCue c) => c.Kind switch { CueKind.Bite => "tug", CueKind.SlackDrop => "line went slack", CueKind.WeedPop => "tore free of weed", CueKind.Tangle => "line knotted on the spool", CueKind.TangleFree => "the spool came free", _ => c.Substrate == SubstrateId.ArtificialReef ? "knock on steel" : "knock on " + c.Substrate.ToString().ToLowerInvariant() };
 
         /// <summary>selected = place in the story's list. time = where the player looks at, in simulation seconds.</summary>
         public static void Draw(ISheet s, CastRecord c, CastStory story, int selected, double time, bool feet)
@@ -137,8 +137,8 @@ namespace Leviathan.Feel
         public static void Draw(ISheet s, LineTrace t)
         {
             Span<float2> area = stackalloc float2[LineTrace.Length * 2], mark = stackalloc float2[2]; float X(int age) => W - 4 - age * (W - 8) / (LineTrace.Length - 1f); float Y(float n) => H - 6 - Math.Clamp(n / t.FullScale, 0, 1) * (H - 34);
-            for (int i = 0; i < LineTrace.Length; i++) { t.Get(i, out float lo, out float hi, out var cue, out float k); area[i] = new float2(X(i), Y(hi) - .8f); area[LineTrace.Length * 2 - 1 - i] = new float2(X(i), Y(lo) + .8f); if (cue != null) { bool take = cue is CueKind.Bite or CueKind.SlackDrop; mark[0] = new(X(i), H - 4); mark[1] = new(X(i), H - 8 - 30 * k); s.Line(mark, 2, take ? 0xFFA040FFu : 0x7FD0E0C0u); } }
-            s.Area(area, 0xDCEFF4FF); s.Text($"Line  {t.FullScale:0} N", new float2(8, 4), 140, 14, 0xB2C7CFFF);
+            for (int i = 0; i < LineTrace.Length; i++) { t.Get(i, out float lo, out float hi, out var cue, out float k); area[i] = new float2(X(i), Y(hi) - .8f); area[LineTrace.Length * 2 - 1 - i] = new float2(X(i), Y(lo) + .8f); if (cue != null) { bool take = cue is CueKind.Bite or CueKind.SlackDrop or CueKind.LooseCoil or CueKind.Tangle; mark[0] = new(X(i), H - 4); mark[1] = new(X(i), H - 8 - 30 * k); s.Line(mark, 2, take ? 0xFFA040FFu : 0x7FD0E0C0u); } }
+            s.Area(area, 0xDCEFF4FF); s.Text($"Line  {t.FullScale:0} N", new float2(8, 4), 140, 14, 0xB2C7CFFF); if (t.Tangle > 0 || t.Loose >= .5f) s.Text(t.Tangle > 0 ? $"Knotted: {t.Tangle:0.0} turns" : $"Loose on the spool: {t.Loose:0.0} turns", new float2(110, 4), W - 118, 14, 0xFFA040FF, true, 2);
         }
     }
 }

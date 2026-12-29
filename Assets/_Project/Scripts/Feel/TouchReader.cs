@@ -14,8 +14,10 @@ namespace Leviathan.Feel
         public float RodSensitivity;
         /// <summary>Clicks of the drag in one turn of the spool.</summary>
         public float DragClicksPerTurn;
+        /// <summary>Notes of the whine in one turn of the spool, from bearings and brake. 0 for a spinning reel, whose spool stands still. 12 is our own estimate.</summary>
+        public int WhinePerTurn;
         /// <summary>The bottom rod of the Jersey reef: 0.20 mm braid.</summary>
-        public static GearFeel Default => new() { Line = LineKind.Braid, LineDiameterMm = .20f, LineDensity = .97f, StretchPercent = 3.5f, RodSensitivity = .85f, DragClicksPerTurn = 30 };
+        public static GearFeel Default => new() { Line = LineKind.Braid, LineDiameterMm = .20f, LineDensity = .97f, StretchPercent = 3.5f, RodSensitivity = .85f, DragClicksPerTurn = 30, WhinePerTurn = 12 };
         /// <summary>Share of a sharp knock that arrives. Stretch swallows it: braid passes nearly everything, wet mono less than half.</summary>
         public readonly float Passes => Math.Clamp(RodSensitivity, .1f, 1) * (float)Math.Exp(-Math.Max(0, StretchPercent) / 28f);
         /// <summary>Highest frequency that still arrives, Hz.</summary>
@@ -24,7 +26,7 @@ namespace Leviathan.Feel
         public readonly float MassPerMetre => LineDensity * 1000f * (float)Math.PI * .25f * LineDiameterMm * LineDiameterMm * 1e-6f;
     }
 
-    public enum CueKind : byte { Knock, Grain, WeedPop, Bite, SlackDrop, DragClick }
+    public enum CueKind : byte { Knock, Grain, WeedPop, Bite, SlackDrop, DragClick, LooseCoil, Tangle, TangleTurn, TangleFree }
 
     /// <summary>One thing the hand should notice. Haptics, rumble, sound, rod-tip shake and the line meter are all made from these, so no player gets more than another.</summary>
     public struct Cue
@@ -39,10 +41,15 @@ namespace Leviathan.Feel
         public double Time;
     }
 
+    /// <summary>How the spool turns, as workstream 02 measured it. Rpm: plus = line going out, minus = coming in. LooseTurns: thrown loose because the spool outran the line. TangleTurns: still knotted; above 0 the spool gives no line.</summary>
+    public struct SpoolState { public float Rpm, LooseTurns, TangleTurns; }
+    /// <summary>Takes the spool out of a touch frame.</summary>
+    public delegate SpoolState SpoolReading(in TactileTelemetryFrame f);
+
     /// <summary>What goes on all the time, between cues.</summary>
     public struct TouchLevels
     {
-        public float TensionN, DragLoad, DragRpm, RubStrength, RubHz, WobbleHz, SlackSeconds;
+        public float TensionN, DragLoad, DragRpm, RubStrength, RubHz, WobbleHz, SlackSeconds, SpoolRpm, LooseTurns, TangleTurns;
         /// <summary>Rod-tip acceleration without gravity and slow swings, m/s2: across the rod and up.</summary>
         public float Across, Up;
     }
@@ -66,11 +73,13 @@ namespace Leviathan.Feel
         public const float FullBite = .15f;
         const float Dt = 1f / SimRates.MicroHz;
 
+        /// <summary>The one place that connects the spool. Contracts version 3 doesn't carry it, so this is null and there is no whine and no backlash to feel. With version 4: f => new SpoolState { Rpm = f.SpoolRpm, LooseTurns = f.LooseTurns, TangleTurns = f.TangleTurns }.</summary>
+        public SpoolReading Spool;
         public GearFeel Gear = GearFeel.Default; public TouchLevels Levels;
         readonly Cue[] cues = new Cue[64]; int count; public ReadOnlySpan<Cue> Cues => cues.AsSpan(0, count);
-        float lastBite, sinceBite = 1, sinceTouch = 1, mean, clicks, bumps, weedTension; bool slack; SubstrateId last; float3 slow; bool started; uint pattern = 1;
+        float lastBite, sinceBite = 1, sinceTouch = 1, mean, clicks, bumps, weedTension, coils, knots; bool slack; SubstrateId last; float3 slow; bool started; uint pattern = 1;
 
-        public void Clear() { count = 0; Levels = default; lastBite = 0; sinceBite = sinceTouch = 1; mean = clicks = bumps = weedTension = 0; slack = false; last = SubstrateId.None; slow = default; started = false; pattern = 1; }
+        public void Clear() { count = 0; Levels = default; lastBite = 0; sinceBite = sinceTouch = 1; mean = clicks = bumps = weedTension = coils = knots = 0; slack = false; last = SubstrateId.None; slow = default; started = false; pattern = 1; }
 
         /// <summary>Starts a new micro step. Several frames may follow when 02 ran ahead.</summary>
         public void Begin() => count = 0;
@@ -81,7 +90,7 @@ namespace Leviathan.Feel
         /// <summary>lureSpeed in m/s and wobble in Hz come from the lure telemetry. rodRight is the direction across the rod, in the world.</summary>
         public void Step(in TactileTelemetryFrame f, float lureSpeed, float wobbleHz, float3 rodRight)
         {
-            float pass = Gear.Passes; sinceBite += Dt; sinceTouch += Dt;
+            Reel(f, !started); float pass = Gear.Passes; sinceBite += Dt; sinceTouch += Dt;
             // Below about 20 Hz a grip can't show it, and the rod on screen already does.
             if (!started) { slow = f.RodTipAccel; mean = f.LineTensionN; started = true; } float k = 1 - (float)Math.Exp(-2 * Math.PI * 20 * Dt); slow = new float3(slow.x + (f.RodTipAccel.x - slow.x) * k, slow.y + (f.RodTipAccel.y - slow.y) * k, slow.z + (f.RodTipAccel.z - slow.z) * k);
             float ax = f.RodTipAccel.x - slow.x, ay = f.RodTipAccel.y - slow.y, az = f.RodTipAccel.z - slow.z; Levels.Across = ax * rodRight.x + ay * rodRight.y + az * rodRight.z; Levels.Up = ay;
@@ -97,6 +106,24 @@ namespace Leviathan.Feel
 
             float turn = Math.Abs(f.DragRpm) / 60f * Gear.DragClicksPerTurn * Dt; if (turn > 0) { float from = clicks; clicks += turn; for (int i = 1; i <= (int)clicks; i++) Add(CueKind.DragClick, SubstrateId.None, Math.Clamp(.25f + .5f * f.DragLoad, 0, 1), Math.Clamp((i - from) / turn, 0, .999f), 200, .004f, f.Time); clicks -= (int)clicks; }
         }
+
+        /// <summary>
+        /// Backlash. Loose coils tick against the frame, one for every half turn more, stronger the more there are; how many the spool stands is not ours to know.
+        /// Then the jolt of the knot, a tick for every turn picked out, and the spool coming free. The hand holds the reel itself, so line and rod take no share.
+        /// </summary>
+        void Reel(in TactileTelemetryFrame f, bool first)
+        {
+            var s = Spool != null ? Spool(f) : default; float loose = Math.Max(0, s.LooseTurns), tangle = Math.Max(0, s.TangleTurns); Levels.SpoolRpm = s.Rpm; Levels.LooseTurns = loose; Levels.TangleTurns = tangle;
+            if (first) { coils = (float)Math.Floor(loose * 2); knots = tangle; return; } // it was like this before we looked
+            if (tangle > 0 && knots <= 0) Add(CueKind.Tangle, SubstrateId.None, .9f, 0, 48, .030f, f.Time);
+            else if (tangle <= 0 && knots > 0) Add(CueKind.TangleFree, SubstrateId.None, .4f, 0, 170, .010f, f.Time);
+            else if (Math.Ceiling(tangle) < Math.Ceiling(knots)) Add(CueKind.TangleTurn, SubstrateId.None, .22f, 0, 130, .008f, f.Time);
+            knots = tangle; float n = loose * 2;
+            if (n >= coils + 1) { coils = (float)Math.Floor(n); if (tangle <= 0) Add(CueKind.LooseCoil, SubstrateId.None, .12f + .7f * Much(loose), 0, 150, .007f, f.Time); }
+            else if (n < coils - .5f) coils = (float)Math.Floor(n);
+        }
+        /// <summary>0..1: more loose line always feels like more, without a point where it is too much. That point belongs to 02.</summary>
+        public static float Much(float looseTurns) => 1 - (float)Math.Exp(-Math.Max(0, looseTurns) / 3);
 
         void Bottom(in TactileTelemetryFrame f, float speed, float pass)
         {

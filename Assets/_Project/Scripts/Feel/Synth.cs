@@ -90,7 +90,8 @@ namespace Leviathan.Feel
                     // Weightless: everything that hums stops, and the tick that follows stands alone.
                     case CueKind.SlackDrop: hush = 1; break;
                     case CueKind.Bite: knocks.Add(c.Hz, c.Decay, c.Strength * .95f, at); break;
-                    case CueKind.DragClick: knocks.Add(c.Hz, c.Decay, c.Strength * .45f, at, .35f, 1); break; // the reel sits nearer one hand
+                    case CueKind.DragClick: knocks.Add(c.Hz, c.Decay, c.Strength * .45f, at, .35f, 1); break; case CueKind.LooseCoil: case CueKind.TangleTurn: knocks.Add(c.Hz, c.Decay, c.Strength * .8f, at, 1, .35f, .2f); break; // the thumb is on the left trigger
+                    // the reel sits nearer one hand
                     default: knocks.Add(c.Hz, c.Decay, c.Strength * .9f, at); break;
                 }
             }
@@ -138,7 +139,7 @@ namespace Leviathan.Feel
         public void Clear() => x = y = vx = vy = 0;
         public void Step(ReadOnlySpan<Cue> cues, in TouchLevels t, float dt)
         {
-            foreach (var c in cues) { if (c.Kind == CueKind.DragClick) continue; float s = c.Strength * (c.Kind == CueKind.SlackDrop ? .35f : c.Kind == CueKind.Bite ? -.9f : -.45f); vy += s; vx += s * .25f; }
+            foreach (var c in cues) { if (c.Kind is CueKind.DragClick or CueKind.LooseCoil or CueKind.TangleTurn) continue; float s = c.Strength * (c.Kind == CueKind.SlackDrop ? .35f : c.Kind == CueKind.Bite ? -.9f : -.45f); vy += s; vx += s * .25f; }
             vx += (t.Across * .12f - 2 * Damping * W * vx - W * W * x) * dt; vy += (t.Up * .12f - 2 * Damping * W * vy - W * W * y) * dt; x += vx * dt; y += vy * dt;
         }
     }
@@ -149,13 +150,16 @@ namespace Leviathan.Feel
         public const int Length = 240; readonly float[] top = new float[Length], bottom = new float[Length]; readonly CueKind?[] mark = new CueKind?[Length]; readonly float[] size = new float[Length]; int at, steps; float peak = 5;
         /// <summary>Newtons at the top of the meter.</summary>
         public float FullScale => peak;
-        public void Clear() { Array.Clear(top, 0, Length); Array.Clear(bottom, 0, Length); Array.Clear(mark, 0, Length); at = steps = 0; peak = 5; }
+        /// <summary>Turns loose on the spool, and turns knotted.</summary>
+        public float Loose { get; private set; } public float Tangle { get; private set; }
+        public void Clear() { Array.Clear(top, 0, Length); Array.Clear(bottom, 0, Length); Array.Clear(mark, 0, Length); at = steps = 0; peak = 5; Loose = Tangle = 0; }
         /// <summary>age 0 = now.</summary>
         public void Get(int age, out float low, out float high, out CueKind? cue, out float strength) { int i = ((at - age) % Length + Length) % Length; low = bottom[i]; high = top[i]; cue = mark[i]; strength = size[i]; }
-        public void Step(ReadOnlySpan<Cue> cues, float tension)
+        public void Step(ReadOnlySpan<Cue> cues, in TouchLevels t)
         {
+            float tension = t.TensionN; Loose = t.LooseTurns; Tangle = t.TangleTurns;
             if (steps++ % SimRates.MicroPerMeso == 0) { at = (at + 1) % Length; top[at] = bottom[at] = tension; mark[at] = null; size[at] = 0; }
-            top[at] = Math.Max(top[at], tension); bottom[at] = Math.Min(bottom[at], tension); foreach (var c in cues) if (c.Kind != CueKind.DragClick && c.Kind != CueKind.Grain && c.Strength > size[at]) { mark[at] = c.Kind; size[at] = c.Strength; }
+            top[at] = Math.Max(top[at], tension); bottom[at] = Math.Min(bottom[at], tension); foreach (var c in cues) if (c.Kind is not (CueKind.DragClick or CueKind.Grain or CueKind.TangleTurn) && c.Strength > size[at]) { mark[at] = c.Kind; size[at] = c.Strength; }
             peak = Math.Max(5, Math.Max(tension * 1.2f, peak * .9995f));
         }
     }

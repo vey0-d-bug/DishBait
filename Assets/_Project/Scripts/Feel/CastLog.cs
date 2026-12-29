@@ -56,7 +56,7 @@ namespace Leviathan.Feel
             if (now.Path.Count > MostPoints) { int k = 0; for (int i = 0; i < now.Path.Count; i += 2) now.Path[k++] = now.Path[i]; now.Path.RemoveRange(k, now.Path.Count - k); }
         }
 
-        public void Feel(in Cue c) { if (now == null || c.Kind is CueKind.DragClick or CueKind.Grain || now.Felt.Count >= MostTraces) return; now.Felt.Add(new FeltCue { Time = c.Time, Kind = c.Kind, Substrate = c.Substrate, Strength = c.Strength }); }
+        public void Feel(in Cue c) { if (now == null || c.Kind is CueKind.DragClick or CueKind.Grain or CueKind.LooseCoil or CueKind.TangleTurn || now.Felt.Count >= MostTraces) return; now.Felt.Add(new FeltCue { Time = c.Time, Kind = c.Kind, Substrate = c.Substrate, Strength = c.Strength }); }
         /// <summary>Records the stream dropped before this module read them.</summary>
         public void Missed(int n) { if (n > 0 && now != null) { now.Lost += n; now.Version++; } }
 

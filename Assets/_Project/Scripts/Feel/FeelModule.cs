@@ -42,7 +42,7 @@ namespace Leviathan.Feel
         void Micro(float dt)
         {
             Touch.Begin(); int n = world.Touch.Read(ref touchAt, frames, out _); if (n == 0) Touch.Idle(); float speed = 0, wobble = 0; if (hasLure) { var v = lure.Velocity; speed = (float)Math.Sqrt(v.x * v.x + v.y * v.y + v.z * v.z); wobble = lure.WobbleHz; }
-            for (int i = 0; i < n; i++) Touch.Step(frames[i], speed, wobble, RodRight); var cues = Touch.Cues; ref var t = ref Touch.Levels; Steps++; if (ToHands != null) { Haptics.Render(cues, t, Gear, block); ToHands(block); } Motors.Step(cues, t, Gear, dt); Triggers.Step(t, Gear, FreeSpool, dt); Tip.Step(cues, t, dt); Line.Step(cues, t.TensionN); foreach (var c in cues) Casts.Feel(c);
+            for (int i = 0; i < n; i++) Touch.Step(frames[i], speed, wobble, RodRight); var cues = Touch.Cues; ref var t = ref Touch.Levels; Steps++; if (ToHands != null) { Haptics.Render(cues, t, Gear, block); ToHands(block); } Motors.Step(cues, t, Gear, dt); Triggers.Step(t, Gear, FreeSpool, dt); Tip.Step(cues, t, dt); Line.Step(cues, t); foreach (var c in cues) Casts.Feel(c);
             var wind = world.Weather.Wind; Sound.Render(cues, t, Gear, airLine, (float)Math.Sqrt(wind.x * wind.x + wind.z * wind.z), lineSpeed, Ears.UnderWater, block); ToEars.Write(block);
         }
 
