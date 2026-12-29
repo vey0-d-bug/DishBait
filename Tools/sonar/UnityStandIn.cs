@@ -10,11 +10,11 @@ namespace UnityEngine
 {
     public struct Vector4 { public float x, y, z, w; public Vector4(float x, float y, float z, float w) { this.x = x; this.y = y; this.z = z; this.w = w; } }
     public static class Debug { public static readonly List<string> Lines = new List<string>(); public static void Log(object o) => Lines.Add("log " + o); public static void LogWarning(object o) => Lines.Add("warning " + o); public static void LogError(object o) => Lines.Add("error " + o); }
-    public enum TextureWrapMode { Repeat, Clamp } public enum FilterMode { Point, Bilinear } public enum RenderTextureFormat { ARGB32, RFloat } public enum RenderTextureReadWrite { Linear } public enum TextureFormat { RFloat }
+    public enum TextureWrapMode { Repeat, Clamp } public enum FilterMode { Point, Bilinear } public enum RenderTextureFormat { ARGBHalf, RFloat } public enum RenderTextureReadWrite { Linear } public enum TextureFormat { RFloat, RGBAFloat }
     public abstract class Texture { public string name; public int width, height; public TextureWrapMode wrapMode; public FilterMode filterMode; internal Gpu.Image Image; }
     public sealed class RenderTexture : Texture
     {
-        public bool enableRandomWrite; readonly int channels; public RenderTexture(int w, int h, int depth, RenderTextureFormat f, RenderTextureReadWrite rw) { width = w; height = h; channels = f == RenderTextureFormat.ARGB32 ? 4 : 1; }
+        public bool enableRandomWrite; readonly int channels; public RenderTexture(int w, int h, int depth, RenderTextureFormat f, RenderTextureReadWrite rw) { width = w; height = h; channels = f == RenderTextureFormat.ARGBHalf ? 4 : 1; }
         public bool Create() { Image ??= new Gpu.Image(width, height, channels, false); return true; } public bool IsCreated() => Image != null; public void Release() { Image?.Free(); Image = null; } internal int Channels => channels;
     }
     public sealed class Texture2D : Texture
@@ -59,7 +59,7 @@ namespace UnityEngine.Rendering
     public static class AsyncGPUReadback
     {
         public static AsyncGPUReadbackRequest Request(GraphicsBuffer b, Action<AsyncGPUReadbackRequest> done) { var r = new AsyncGPUReadbackRequest { Data = b.Buffer.Map().ToArray() }; done(r); return r; }
-        public static AsyncGPUReadbackRequest Request(Texture t, int mip) => new AsyncGPUReadbackRequest { Data = t.Image.Read() };
+        public static AsyncGPUReadbackRequest Request(Texture t, int mip, TextureFormat f = TextureFormat.RFloat) => new AsyncGPUReadbackRequest { Data = t.Image.Read() };
     }
 }
 namespace UnityEditor

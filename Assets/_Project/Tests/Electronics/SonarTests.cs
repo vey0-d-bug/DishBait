@@ -51,13 +51,8 @@ namespace Leviathan.Tests
         public SonarFrameInfo Frame(SonarView v) { Assert.IsTrue(Sonar.TryGetFrame(v, out var f)); return f; }
         /// <summary>Echo between two distances from the transducer in dB, averaged over pings.</summary>
         public double Level(SonarView v, float from, float to, int pings) { double s = 0; foreach (var e in Echoes(v, 0, pings)) for (int b = 0; b < e.Length; b++) { float m = (b + 0.5f) * RowM; if (m >= from && m < to) s += e[b]; } return 10 * Math.Log10(s / pings + 1e-30); }
-        public float[] Pixels(SonarView v) { var r = AsyncGPUReadback.Request(Sonar.Picture(v), 0); r.WaitForCompletion();
-#if OUTSIDE_UNITY
-            return r.GetData<float>().ToArray();
-#else
-            return r.GetData<byte>().ToArray().Select(b => b / 255f).ToArray();
-#endif
-        }
+        /// <summary>The picture as the eye sees it, four numbers a pixel, bottom row first.</summary>
+        public float[] Pixels(SonarView v) { var r = AsyncGPUReadback.Request(Sonar.Picture(v), 0, TextureFormat.RGBAFloat); r.WaitForCompletion(); return r.GetData<float>().ToArray().Select(c => (float)Math.Max(0, 1.055 * Math.Pow(Math.Max(0, c), 1 / 2.4) - 0.055)).ToArray(); }
         public static AcousticSceneProxy Thing(uint shape, float3 at, float3 size, float impedance, float rough = 0.2f, float bladder = 0) => new AcousticSceneProxy { MeshId = shape, Position = at, Rotation = quaternion.identity, Scale = size, ImpedanceMRayl = impedance, Roughness = rough, SwimBladderRadius = bladder };
     }
 

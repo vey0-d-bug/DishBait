@@ -282,5 +282,5 @@ void Ink(inout float3 c, float d, float wide, float3 ink) { c = lerp(c, 0, satur
     for (int q = 1; q < 4; q++) { float y = _Height * (1 - q * 0.25); if (abs(px.y - y) < 0.5) colour = lerp(colour, ink, 0.16); Ink(colour, Number(px, float2(_Width - 12, y + 5), 9, _ShowM * q * 0.25 * scale, false, false, true), 1.1, ink); }
     Ink(colour, Number(px, float2(_Width - 12, 8), 9, _ShowM * scale, false, false, true), 1.1, ink);
     if (_Filled > 0 && unit.z > 0) { float deep = (unit.x + _Columns[_Newest].y) * scale; Ink(colour, Number(px, float2(22, _Height - 62), 21, deep, true, true, false), 2.4, ink); }
-    _Picture[id.xy] = float4(colour, 1);
+    _Picture[id.xy] = float4(pow(max(0, (colour + 0.055) / 1.055), 2.4), 1); // colours above are as the eye sees them, Unity wants plain light
 }

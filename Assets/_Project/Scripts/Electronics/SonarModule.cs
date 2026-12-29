@@ -85,7 +85,7 @@ namespace Leviathan.Electronics
 
         void Ping(View v, in BoatState state, double time)
         {
-            if (v.Picture == null) { v.Picture = Texture(Width, Height, RenderTextureFormat.ARGB32, v.Global); v.History = Texture(Width, Bins, RenderTextureFormat.RFloat, v.Global + " history"); }
+            if (v.Picture == null) { v.Picture = Texture(Width, Height, RenderTextureFormat.ARGBHalf, v.Global); v.History = Texture(Width, Bins, RenderTextureFormat.RFloat, v.Global + " history"); }
             if (!v.Picture.IsCreated() || !v.History.IsCreated()) { v.Picture.Create(); v.History.Create(); Forget(v); } // the graphics card was reset
             var set = ctx.Settings; bool fan = v.Kind == SonarView.DownScan; float kHz = fan ? (set.FrequencyKHz >= 300 && set.FrequencyKHz <= 1200 ? set.FrequencyKHz : 455) : (set.FrequencyKHz >= 40 && set.FrequencyKHz <= 260 ? set.FrequencyKHz : 200);
             if (v.Beam.KHz != kHz) v.Beam = new SonarBeam(fan, kHz); var beam = v.Beam; float range = Range(v, set); ping++; Shapes.Refresh();
