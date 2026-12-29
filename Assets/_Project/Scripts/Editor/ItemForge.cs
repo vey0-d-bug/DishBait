@@ -56,7 +56,7 @@ namespace Leviathan.EditorTools
             }
             foreach (var (item, name) in new[] { ("RainbowTrout", "Trout"), ("SummerFlounder", "Flounder") })
             {
-                var root = new GameObject("New" + name); var body = (GameObject)PrefabUtility.InstantiatePrefab(Fbx(item)); PrefabUtility.UnpackPrefabInstance(body, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction); if (body.TryGetComponent<Animator>(out var an)) UnityEngine.Object.DestroyImmediate(an); body.transform.SetParent(root.transform, false);
+                var root = new GameObject("New" + name); var body = (GameObject)PrefabUtility.InstantiatePrefab(Fbx(item)); PrefabUtility.UnpackPrefabInstance(body, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction); if (body.TryGetComponent<Animator>(out var an)) UnityEngine.Object.DestroyImmediate(an); foreach (var own in body.GetComponentsInChildren<LODGroup>()) UnityEngine.Object.DestroyImmediate(own); /* Unity adds one by itself for names ending in _LOD0 */ body.transform.SetParent(root.transform, false);
                 foreach (var sm in root.GetComponentsInChildren<SkinnedMeshRenderer>()) { Paint(item, sm); sm.quality = SkinQuality.Bone4; var b = sm.localBounds; b.Expand(b.size.magnitude * .3f); sm.localBounds = b; } var names = root.GetComponentsInChildren<SkinnedMeshRenderer>()[0].bones.Select(b => b.name).ToHashSet(); foreach (var n in new[] { "Root", "Spine0", "Spine7", "Jaw", "GillL", "GillR", "EyeL", "EyeR" }) if (!names.Contains(n)) throw new Exception($"{item} has no bone {n}");
                 Levels(root, Lod, new[] { .22f, .05f, .003f }); PrefabUtility.SaveAsPrefabAsset(root, $"{Dir}/New{name}.prefab"); UnityEngine.Object.DestroyImmediate(root); made++;
             }

@@ -17,8 +17,10 @@ namespace Leviathan.Client
         VolumeProfile prof; Fog fog; VolumetricClouds clouds; PhysicallyBasedSky sky; Exposure exposure; VisualEnvironment env; float wet = -1; float flashT = 99, flashPower; Vector3 flashPos; double waterStart = double.NaN; public float SunElevation { get; private set; } public float Night { get; private set; } public float Underwater { get; private set; }
         static readonly int SmoothMin = Shader.PropertyToID("_SmoothnessRemapMin");
 
-        void OnEnable() { Active = this; prof = Global.profile; prof.TryGet(out fog); prof.TryGet(out clouds); prof.TryGet(out exposure); prof.TryGet(out env); prof.TryGet(out sky); }
-        void OnDisable() { if (Active == this) Active = null; }
+        /// <summary>Every rig that is switched on, newest last. While the tackle cabin loads and unloads there can be two, and losing one must leave the other in charge.</summary>
+        static readonly List<SectorRig> on = new(); void OnEnable() { foreach (var r in on) if (r != null && r != this) r.Lights(false); /* one sun at a time */ on.Remove(this); on.Add(this); Active = this; Lights(true); prof = Global.profile; prof.TryGet(out fog); prof.TryGet(out clouds); prof.TryGet(out exposure); prof.TryGet(out env); prof.TryGet(out sky); }
+        void OnDisable() { on.Remove(this); Active = on.Count > 0 ? on[^1] : null; if (Active != null) Active.Lights(true); }
+        void Lights(bool lit) { if (Sun != null) Sun.enabled = lit; if (!lit && Moon != null) Moon.enabled = false; }
 
         public void Apply(in WorldState w, double renderTime, Vector3 cam, float dt)
         {
