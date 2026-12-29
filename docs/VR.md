@@ -5,10 +5,10 @@ There is no VR mode yet. This page says what is ready for one, the rules that ke
 ## Rules for everybody's code
 
 1. **Ask `Views`, never `Camera.main` or the window.** There may be two pictures, their edges may be lopsided, and their shape isn't the window's.
-2. **History belongs to a view number.** Anything kept from the last frame, such as motion, noise removal and DLSS, is found by `RenderView.ViewId`.
+2. **History belongs to a view number.** Anything kept from the last frame, such as motion, noise removal and DLSS, is found by `RenderView.ViewId`, which starts at 1.
 3. **Walking, looking and aiming are three directions.** The mouse may drive all three, but no code may work one out from another.
 4. **The body moves, the head is the player's.** Bob, sway, stagger, landing and boat tilt reach the camera through one function with a strength from 0 to 1. A headset uses 0.
-5. **Hands and rod hang off the body, not the camera.** The rod grip is a pose of its own, on the network too.
+5. **Hands and rod hang off the body, not the camera.** The rod grip is a pose of its own, on the network too: `AnglerPose.RodButt` and `RodRotation`. `SpaceFormulas` is the one way from hand to world.
 6. **Read devices in one place.** The rest of the game sees the controls struct, so a hand controller is one more way to fill it.
 7. **Information goes in the HUD texture, not in a full-screen effect.** The HUD is already a picture of its own and finds clicks through one function, so it can hang in the world. Lens rain, frosted glass, blur, vignette, grain and changes of field of view are for a monitor only.
 8. **One unit is one metre**, for everything a hand can reach.
@@ -21,7 +21,7 @@ There is no VR mode yet. This page says what is ready for one, the rules that ke
 | Part | State |
 |---|---|
 | Views | `Views.cs` and `ViewFormulas.cs`. Hiding, light, lightning and line width use them. Tested with a pretend headset; not run in Unity yet |
-| Shared contracts | `RenderView`, `AnglerPose` and `IViewSource`. This is a draft of version 2, not locked yet |
+| Shared contracts | `RenderView`, `AnglerPose`, `IViewSource` and `IAnglerSource`, locked as version 2. Changes go through the architecture thread |
 | Hand controllers | `AnglerControlInput` already takes a rod pose, crank speed and thumb pressure |
 | Fishing simulation | Never knew about a camera, so nothing changes |
 

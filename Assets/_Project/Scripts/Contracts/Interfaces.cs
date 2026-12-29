@@ -55,6 +55,12 @@ namespace Leviathan.Contracts
     /// <summary>Implemented by 03, for 06 and the network only.</summary>
     public interface IFishReadout { int CopyAgents(Span<FishAgentState> into); }
 
+    /// <summary>
+    /// Added in version 2. Implemented by 03, for the network only. Moves one fish to another PC with everything it is and remembers, so the fight can run where the angler is.
+    /// Pack returns the bytes used, or 0 if the fish is unknown or the span too small. From then on only the new PC moves the fish.
+    /// </summary>
+    public interface IFishHandover { int Pack(uint fishId, uint toPlayer, Span<byte> into); bool Unpack(ReadOnlySpan<byte> from); }
+
     /// <summary>Implemented by 01, 02 and 03. Fills the span and returns how many it wrote.</summary>
     public interface IAcousticProxySource { int WriteProxies(Span<AcousticSceneProxy> into); }
 
@@ -69,6 +75,9 @@ namespace Leviathan.Contracts
 
     /// <summary>Added in version 2. Implemented by 05. Every view of this frame; the two of a headset share one DisplayTime.</summary>
     public interface IViewSource { int CopyViews(Span<RenderView> into); }
+
+    /// <summary>Added in version 2. Implemented by 05. Every angler in the world, those run by other PCs included. TryGetPose is false when nobody has sent one.</summary>
+    public interface IAnglerSource { int CopySeats(Span<AnglerSeat> into); bool TryGetPose(uint anglerId, out AnglerPose pose); }
 
     /// <summary>Implemented by 06. TryGetSharedScene is false until path tracing is on, so sonar must also work without it.</summary>
     public interface IRenderReadout
@@ -92,6 +101,8 @@ namespace Leviathan.Contracts
         WeatherSample Weather { get; }
         IWaterField Water { get; }
         ISurfaceField Surface { get; }
+        /// <summary>Added in version 2. Check WorldNumber first in every Step.</summary>
+        WorldSession Session { get; }
     }
 
     /// <summary>Handed to 01.</summary>
@@ -100,6 +111,8 @@ namespace Leviathan.Contracts
         IEventStream<OdorPuffEmit> Odors { get; }
         IEventSink<AcousticImpulseEvent> Sounds { get; }
         int CopyBoats(Span<BoatState> into);
+        /// <summary>Added in version 2. Check WorldNumber first in every Step.</summary>
+        WorldSession Session { get; }
     }
 
     /// <summary>Handed to 02.</summary>
@@ -110,6 +123,8 @@ namespace Leviathan.Contracts
         IEventSink<AcousticImpulseEvent> Sounds { get; }
         IEventSink<OdorPuffEmit> Odors { get; }
         IEventSink<TactileTelemetryFrame> Touch { get; }
+        /// <summary>Added in version 2. 02 simulates the anglers whose Player is Session.LocalPlayer and only draws the others.</summary>
+        IAnglerSource Anglers { get; }
     }
 
     /// <summary>Handed to 03. No player input and no sonar: a fish only knows what its senses report. It may not read AcousticImpulseEvent.Source.</summary>
@@ -135,6 +150,8 @@ namespace Leviathan.Contracts
         IEventSink<AcousticImpulseEvent> Sounds { get; }
         bool TryGetSharedScene(out SharedBvhInfo info);
         SonarSettings Settings { get; }
+        /// <summary>Added in version 2. The boat this PC's player stands on, the only one whose sonar is drawn. 0xFFFFFFFF = on foot, no sonar.</summary>
+        uint LocalBoat { get; }
     }
 
     /// <summary>Handed to 05.</summary>
@@ -153,6 +170,12 @@ namespace Leviathan.Contracts
         bool LiveSimLensAllowed { get; }
         /// <summary>UX-3. False in tournaments.</summary>
         bool ReplayAllowed { get; }
+        /// <summary>Added in version 2: the schema always named 05 as a reader, but nothing handed it over. False when nothing is on the hook.</summary>
+        bool TryGetFight(uint anglerId, out HookedFishForceBridge fight);
+        /// <summary>Added in version 2.</summary>
+        int CopyBoats(Span<BoatState> into);
+        /// <summary>Added in version 2.</summary>
+        int CopyMoorings(Span<BoatMooring> into);
     }
 
     /// <summary>Handed to 06. It draws the world and decides nothing in it.</summary>
@@ -166,5 +189,9 @@ namespace Leviathan.Contracts
         int CopyBoats(Span<BoatState> into);
         /// <summary>Added in version 2.</summary>
         IViewSource Views { get; }
+        /// <summary>Added in version 2.</summary>
+        IAnglerSource Anglers { get; }
+        /// <summary>Added in version 2.</summary>
+        int CopyMoorings(Span<BoatMooring> into);
     }
 }

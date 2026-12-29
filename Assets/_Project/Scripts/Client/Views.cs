@@ -27,7 +27,7 @@ namespace Leviathan.Client
 
         public static RenderView Of(Camera c)
         {
-            var t = c.transform; var v = new RenderView { ViewId = 0, Kind = ViewKind.Screen, Position = t.position, Rotation = t.rotation, NearPlane = c.nearClipPlane, Width = c.pixelWidth, Height = c.pixelHeight, DisplayTime = Time.timeAsDouble };
+            var t = c.transform; var v = new RenderView { ViewId = 1, Kind = ViewKind.Screen, Position = t.position, Rotation = t.rotation, NearPlane = c.nearClipPlane, Width = c.pixelWidth, Height = c.pixelHeight, DisplayTime = Time.timeAsDouble };
             ViewFormulas.SetSymmetric(ref v, c.fieldOfView * Mathf.Deg2Rad); return v;
         }
 

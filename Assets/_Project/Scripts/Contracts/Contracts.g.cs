@@ -245,6 +245,17 @@ namespace Leviathan.Contracts
         PathTracedMax = 3,
     }
 
+    /// <summary>Added in version 2.</summary>
+    public enum AnchorState : byte
+    {
+        Stowed = 0,
+        Lowering = 1,
+        Holding = 2,
+        /// <summary>On the bottom but slipping.</summary>
+        Dragging = 3,
+        Raising = 4,
+    }
+
     /// <summary>Added in version 2. What a view is drawn for.</summary>
     public enum ViewKind : byte
     {
@@ -254,7 +265,7 @@ namespace Leviathan.Contracts
         RightEye = 2,
     }
 
-    /// <summary>Producer 01. Readers 02, 03, 04, 06. Answer to WaterColumnQuery(pos).</summary>
+    /// <summary>Producer 01. Readers 02, 03, 04, 05, 06. Answer to WaterColumnQuery(pos).</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct WaterColumnSample
     {
@@ -290,7 +301,7 @@ namespace Leviathan.Contracts
         public const int SizeInBytes = 36;
     }
 
-    /// <summary>Producer 01. Readers 02, 04, 06. Answer to SurfaceHeightQuery(x, z, t). The visible waves are this same function, not a copy.</summary>
+    /// <summary>Producer 01. Readers 02, 03, 04, 05, 06. Answer to SurfaceHeightQuery(x, z, t). The visible waves are this same function, not a copy.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct SurfaceSample
     {
@@ -300,7 +311,7 @@ namespace Leviathan.Contracts
         public const int SizeInBytes = 28;
     }
 
-    /// <summary>Producer 01. Readers 03. Scent at a point.</summary>
+    /// <summary>Producer 01. Readers 03, 05. Scent at a point.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct OdorSample
     {
@@ -331,7 +342,7 @@ namespace Leviathan.Contracts
         public const int SizeInBytes = 40;
     }
 
-    /// <summary>Producer 01. Readers 04, 06. Uploaded once per server tick, so sonar and path tracing read exactly what the simulation reads. Absorption and scattering are the only stored light properties: sight range and daylight at depth are both worked out from them.</summary>
+    /// <summary>Producer 01. Readers 02, 03, 04, 05, 06. Uploaded once per server tick, so sonar and path tracing read exactly what the simulation reads. Absorption and scattering are the only stored light properties: sight range and daylight at depth are both worked out from them.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct WaterGpuConstants
     {
@@ -417,7 +428,7 @@ namespace Leviathan.Contracts
         public const int SizeInBytes = 72;
     }
 
-    /// <summary>Producer 02. Readers 03, 06. Added by ADR-001. What stays the same between two casts. A fish can't judge a lure from motion alone: it needs size, colour and scent.</summary>
+    /// <summary>Producer 02. Readers 03, 05, 06. Added by ADR-001. What stays the same between two casts. A fish can't judge a lure from motion alone: it needs size, colour and scent.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct RigDescriptor
     {
@@ -477,7 +488,7 @@ namespace Leviathan.Contracts
         public const int SizeInBytes = 48;
     }
 
-    /// <summary>Producer 03. Readers 02. Fish half of HookedFishForceBridge.</summary>
+    /// <summary>Producer 03. Readers 02, 05. Fish half of HookedFishForceBridge.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct FishToTackle
     {
@@ -498,7 +509,7 @@ namespace Leviathan.Contracts
         public const int SizeInBytes = 72;
     }
 
-    /// <summary>Producer 02. Readers 03. Tackle half of HookedFishForceBridge.</summary>
+    /// <summary>Producer 02. Readers 03, 05. Tackle half of HookedFishForceBridge.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct TackleToFish
     {
@@ -514,7 +525,7 @@ namespace Leviathan.Contracts
         public const int SizeInBytes = 40;
     }
 
-    /// <summary>Producer 02+03. Readers 05. The two-way contract of docs/00, split so every field has one writer. Each side reads the other's value from the previous micro step, so neither waits.</summary>
+    /// <summary>Producer 02+03. Readers 05, network. The two-way contract of docs/00, split so every field has one writer. Each side reads the other's value from the previous micro step, so neither waits.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct HookedFishForceBridge
     {
@@ -535,7 +546,9 @@ namespace Leviathan.Contracts
         public float TailBeatHz;
         public ushort Species;
         public FishActivity Activity;
-        public const int SizeInBytes = 56;
+        /// <summary>Added in version 2. Whose PC moves this fish. 0 = the host, which hands a fish over at the first mouthing and gets it back when it is off or landed.</summary>
+        public uint RunByPlayer;
+        public const int SizeInBytes = 60;
     }
 
     /// <summary>Producer 05. Readers 03. AnglerPosture & ShadowProjection in the docs.</summary>
@@ -615,7 +628,9 @@ namespace Leviathan.Contracts
         public float DrawAmps;
         public float RemainingAh;
         public float CapacityAh;
-        public const int SizeInBytes = 16;
+        /// <summary>Added in version 2.</summary>
+        public uint BoatId;
+        public const int SizeInBytes = 20;
     }
 
     /// <summary>Producer 05. Readers 04. What the player can turn on the unit. 0..1 unless named.</summary>
@@ -649,7 +664,9 @@ namespace Leviathan.Contracts
         public int Width;
         public int Height;
         public SonarView View;
-        public const int SizeInBytes = 56;
+        /// <summary>Added in version 2. Whose sonar this is. Only the screens of this boat may show it; the screens of every other boat stay off.</summary>
+        public uint BoatId;
+        public const int SizeInBytes = 64;
     }
 
     /// <summary>Producer 01, 02, 03, 04. Readers 06. NeuralMaskClass & MotionProxy, the per-object half. Hidden from sonar shaders, because MaskClass would tell them what is a fish.</summary>
@@ -720,14 +737,16 @@ namespace Leviathan.Contracts
         public int FrameGenMultiplier;
         public float VramUsedMb;
         public RenderTier Tier;
-        public const int SizeInBytes = 40;
+        /// <summary>Added in version 2. The lowest real rate allowed right now: MinBaseFps on a monitor, the headset's own refresh rate in VR, where generated frames don't count.</summary>
+        public float FloorFps;
+        public const int SizeInBytes = 48;
     }
 
-    /// <summary>Producer 05. Readers 02, 06. One picture to draw. A monitor asks for one, a headset for two. Nothing may assume that there is only one, that the picture is symmetric, or that its shape is the window's.</summary>
+    /// <summary>Producer 05. Readers 06. One picture to draw. A monitor asks for one, a headset for two. Nothing may assume that there is only one, that the picture is symmetric, or that its shape is the window's.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct RenderView
     {
-        /// <summary>The same number for the same view every frame. Picture history and each DLSS instance belong to a ViewId, never to 'the camera'.</summary>
+        /// <summary>1 or higher, and the same number for the same view every frame. Picture history and each DLSS instance belong to a ViewId, never to 'the camera'.</summary>
         public uint ViewId;
         /// <summary>Of this eye, not of the head.</summary>
         public float3 Position;
@@ -745,12 +764,12 @@ namespace Leviathan.Contracts
         /// <summary>Simulation time at which the player will see it. A headset predicts its pose for this moment.</summary>
         public double DisplayTime;
         public ViewKind Kind;
-        /// <summary>The view jumped, so its history must be dropped. 0 or 1.</summary>
+        /// <summary>The view jumped, so its history must be dropped. Also set in the first frame after WorldSession.WorldNumber changes. 0 or 1.</summary>
         public byte Cut;
         public const int SizeInBytes = 80;
     }
 
-    /// <summary>Producer 05. Readers 02, 06, network. Head and hands of a player, relative to the body: origin between the feet, +Z where the body faces. Fish never get this; they see AnglerPresence.</summary>
+    /// <summary>Producer 05. Readers 02, 06, network. Head, hands and rod of an angler, relative to the body in AnglerSeat: origin between the feet, +Z where the body faces. SpaceFormulas turns it into world space. Fish never get this; they see AnglerPresence.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public struct AnglerPose
     {
@@ -762,8 +781,60 @@ namespace Leviathan.Contracts
         public quaternion LeftHandRotation;
         public float3 RightHandPosition;
         public quaternion RightHandRotation;
+        /// <summary>The same point as AnglerControlInput.RodButt. 02 uses that one for an angler this PC runs, and this one to draw the rods of everybody else. Never worked out from where the head looks.</summary>
+        public float3 RodButt;
+        public quaternion RodRotation;
         /// <summary>0 = nobody measured the hands. Readers work them out from the rod, and the network leaves them out. 0 or 1.</summary>
         public byte HandsTracked;
-        public const int SizeInBytes = 104;
+        public const int SizeInBytes = 128;
+    }
+
+    /// <summary>Producer network. Readers all. Which world this PC is in. In single-player the numbers simply never change.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct WorldSession
+    {
+        /// <summary>Goes up at every merge and split. When it changes, forget everything you remember before you use anything else: histories, event cursors, fish, scent, and clocks, because simulation time may have jumped either way.</summary>
+        public uint WorldNumber;
+        /// <summary>The player at this PC. 0 = this PC is the host.</summary>
+        public uint LocalPlayer;
+        public const int SizeInBytes = 8;
+    }
+
+    /// <summary>Producer 05. Readers 02, 06, network. Where an angler's body is, and whose PC runs their rod and line. Fish never get this, so they can't treat players and AI anglers differently.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct AnglerSeat
+    {
+        public uint AnglerId;
+        /// <summary>Whose PC runs this angler's rod, line and hooked fish. AI anglers belong to 0, the host.</summary>
+        public uint Player;
+        /// <summary>The boat the angler stands on. 0xFFFFFFFF = on foot. Must agree with AnglerPresence.OnBoat.</summary>
+        public uint BoatId;
+        /// <summary>Between the feet. In the boat's space when aboard, so nobody slides on a moving deck. In world space on foot.</summary>
+        public float3 BodyPosition;
+        /// <summary>In the same space.</summary>
+        public quaternion BodyRotation;
+        public const int SizeInBytes = 40;
+    }
+
+    /// <summary>Producer 04. Readers 05, 06, network. One boat's ropes, and whose boat it is. The host runs every boat, tied or not.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    public struct BoatMooring
+    {
+        public uint BoatId;
+        /// <summary>0xFFFFFFFF = nobody's, such as an AI angler's boat.</summary>
+        public uint OwnerPlayer;
+        /// <summary>0xFFFFFFFF = nobody at the helm.</summary>
+        public uint PilotAngler;
+        /// <summary>0xFFFFFFFF = not tied. A pair of ropes is written once, on the boat that tied up, never on both, or it would pull twice. Boats tie up in a row this way, each to the next.</summary>
+        public uint TiedToBoat;
+        /// <summary>Longest the rope can get.</summary>
+        public float BowRopeM;
+        public float SternRopeM;
+        /// <summary>World space. The boat while Stowed.</summary>
+        public float3 AnchorPosition;
+        /// <summary>Line let out.</summary>
+        public float AnchorLineM;
+        public AnchorState Anchor;
+        public const int SizeInBytes = 44;
     }
 }
