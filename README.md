@@ -28,9 +28,9 @@ You need Windows 10 or 11 and a graphics card with DirectX 12 ray tracing. It wa
 
 ### With friends
 
-Start Steam first. When a Steam friend is on the same map, your two games become one: there is no lobby and no invitation, and up to 8 people fit. The world with more people stays, or else the one that opened first. You keep your place, boat, gear and progress, and you only move over while your line is in. When the owner of the world leaves, everyone goes on in their own from the same spot.
+Start Steam, then switch on "Steam friends" in the `Esc` menu. The game remembers the choice, and does not touch Steam before that. When a Steam friend is on the same map, your two games become one: there is no lobby and no invitation, and up to 8 people fit. The world with more people stays, or else the one that opened first. You keep your place, boat, gear and progress, and you only move over while your line is in. When the owner of the world leaves, everyone goes on in their own from the same spot.
 
-`-nosteam` plays alone. Until the game has its own number on Steam, it shows up there as Valve's test game "Spacewar".
+`-nosteam` keeps Steam off whatever the menu says. Until the game has its own number on Steam, it shows up there as Valve's test game "Spacewar".
 
 The game starts muted. Turn the sound on in the `Esc` menu, or start it with `-sound`.
 

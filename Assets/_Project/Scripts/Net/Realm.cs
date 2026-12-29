@@ -24,15 +24,24 @@ namespace Leviathan.Net
         public event Action<NetClient> Switched; public event Action<string> Says;
         /// <summary>Counts the worlds the player has been in, for anything that keeps a memory of the water.</summary>
         public uint WorldNumber { get; private set; } = 1;
-        readonly IFriendsNet friends; readonly string name, token, save; readonly long since; readonly System.Random dice; NetClient next; ulong nextHost; bool dialing, disposed; float think = 1, wait, saveIn, hint; string unsaved;
+        IFriendsNet friends; string name; readonly string token, save; readonly long since; readonly System.Random dice; NetClient next; ulong nextHost; bool dialing, disposed; float think = 1, wait, saveIn, hint; string unsaved;
 
         /// <param name="own">The player's own world, already running.</param>
         /// <param name="friends">Null plays alone.</param>
         public Realm(NetServer own, IFriendsNet friends, string name, string token, SectorId sector, long since)
         {
-            Own = own; this.friends = friends; this.name = name; this.token = token; this.since = since; save = own.SaveDir != null ? NetServer.SavePathFor(own.SaveDir, token) : null; dice = new System.Random((friends?.Id ?? 1).GetHashCode() ^ Environment.TickCount);
-            Client = new NetClient("127.0.0.1", own.Port, new Arrival { Name = name, Token = token, Sector = sector }); if (friends == null) return;
-            friends.MayJoin = _ => !Guest && !Busy && !Own.Full; friends.Joined += OnJoined;
+            Own = own; this.name = name; this.token = token; this.since = since; save = own.SaveDir != null ? NetServer.SavePathFor(own.SaveDir, token) : null; dice = new System.Random((friends?.Id ?? 1).GetHashCode() ^ Environment.TickCount);
+            if (friends != null) Listen(friends);
+            Client = new NetClient("127.0.0.1", own.Port, new Arrival { Name = name, Token = token, Sector = sector });
+        }
+        public bool Open => friends != null;
+        void Listen(IFriendsNet f) { friends = f; f.MayJoin = _ => !Guest && !Busy && !Own.Full; f.Joined += OnJoined; }
+        /// <summary>Opens a game that is already running to friends. The new name is the one they will see.</summary>
+        public void OpenTo(IFriendsNet f, string newName) { if (Open || disposed) { f.Dispose(); return; } Listen(f); name = newName; uint me = Client.Id; Own.Run(w => w.Rename(me, newName)); }
+        /// <summary>Plays alone from here on. Guests go home, and so does the player.</summary>
+        public void Shut()
+        {
+            if (!Open) return; next?.Dispose(); next = null; dialing = false; if (Guest) GoHome(); else Own.Dismiss("Your friend is playing alone now."); friends.Joined -= OnJoined; friends.MayJoin = null; var f = friends; friends = null; f.Dispose();
         }
         bool Busy => dialing || next != null;
         void OnJoined(Link l) { if (Guest || Busy || Own.Full) { l.Close(); return; } Own.Attach(l); Says?.Invoke($"{friends.NameOf(l.Peer)} is fishing with you."); }
@@ -47,7 +56,7 @@ namespace Leviathan.Net
             if (think > 0) return; think = .5f; friends.Publish(me); if (Guest || dialing || wait > 0) return;
             ulong host = MergeRule.Pick(me, friends.Friends(), NetServer.MaxPeople); if (host == 0) return;
             if (!free || Client.Self.State != AnglerState.Idle) { if (hint <= 0) { hint = 45; Says?.Invoke($"{friends.NameOf(host)} is on this water. Reel in to join up."); } return; }
-            dialing = true; friends.Connect(host, (l, why) => { dialing = false; if (l == null || disposed) { l?.Close(); Later(); return; } var a = Client.Here(); a.Token = ""; a.Profile = JsonUtility.ToJson(Client.Profile); nextHost = host; next = new NetClient(l, a); wait = 10; });
+            dialing = true; var by = friends; friends.Connect(host, (l, why) => { if (by != friends) { l?.Close(); return; } dialing = false; if (l == null || disposed) { l?.Close(); Later(); return; } var a = Client.Here(); a.Name = name; a.Token = ""; a.Profile = JsonUtility.ToJson(Client.Profile); nextHost = host; next = new NetClient(l, a); wait = 10; });
         }
         /// <summary>Both games may have called each other at once. A random pause lets one of them go first.</summary>
         void Later() => wait = 2 + (float)dice.NextDouble() * 4;
