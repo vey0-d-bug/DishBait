@@ -1,0 +1,7 @@
+{
+    "name": "Leviathan.Electronics",
+    "rootNamespace": "Leviathan.Electronics",
+    "references": ["Leviathan.Contracts", "Unity.Mathematics"],
+    "autoReferenced": true,
+    "noEngineReferences": false
+}
