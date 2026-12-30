@@ -17,7 +17,7 @@ namespace Leviathan.Client
         /// <summary>A thing is just visible at this share of the distance after which 2 % of it is left.</summary>
         const float JustVisible = 20f / 28;
         /// <summary>The reef's own water says how far a diver sees, so that weather and tide change it for eyes, lure cameras and fish alike. NaN while it isn't running: then SeeFeet holds.</summary>
-        public static void FromWater(float diverMetres, float ntu) { sight = diverMetres; murk = Mathf.InverseLerp(1.1f, 6f, ntu); }
+        public static void FromWater(float diverMetres, float ntu) { sight = diverMetres; murk = Mathf.InverseLerp(.8f, 6f, ntu); }
         public static void NoWater() { sight = float.NaN; murk = 0; }
         static readonly int HazeId = Shader.PropertyToID("_LvnHaze"), ColorId = Shader.PropertyToID("_LvnHazeColor"); static ReefHaze pass; static bool on; Material mat; static float asked = -1; static bool tried;
 
