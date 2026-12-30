@@ -10,7 +10,7 @@ using Unity.Mathematics;
 namespace Leviathan.Tests.Landing
 {
     /// <summary>The whole way from the bite to the boat, with the real rod and the real fish.</summary>
-    [Parallelizable(ParallelScope.All)]
+    [Parallelizable(ParallelScope.Self | ParallelScope.Children)]
     public sealed class LandingTests
     {
         static string Tell(LandingSea s) => string.Join(" ", s.Told) + s.Lab.Story();
@@ -159,7 +159,7 @@ namespace Leviathan.Tests.Landing
     }
 
     /// <summary>The net alone.</summary>
-    [Parallelizable(ParallelScope.All)]
+    [Parallelizable(ParallelScope.Self | ParallelScope.Children)]
     public sealed class NetTests
     {
         static readonly float3 Up = new float3(0, 1, 0), X = new float3(1, 0, 0), Z = new float3(0, 0, 1), Feet = new float3(0, 0.7f, 0); const float Dt = 1f / 60;

@@ -1,1 +1,1 @@
-{ "name": "Leviathan.Landing", "rootNamespace": "Leviathan.Landing", "references": ["Leviathan.Contracts", "Leviathan.FishSim", "Leviathan.Tackle", "Unity.Mathematics"], "allowUnsafeCode": false, "autoReferenced": true, "noEngineReferences": true }
+{ "name": "Leviathan.Landing", "rootNamespace": "Leviathan.Landing", "references": ["Leviathan.Contracts", "Leviathan.FishSim", "Leviathan.Tackle", "Unity.Mathematics"], "allowUnsafeCode": false, "autoReferenced": true, "noEngineReferences": false }

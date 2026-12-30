@@ -8,6 +8,8 @@ Also runs with the bpy module instead of Blender. Everything is made from number
 Net space is Unity's: the hoop's middle at zero, the bag towards -y, the handle towards -z. The bag's rest shape is that of Scripts/Landing/BagCloth.cs."""
 import sys, os, math, numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+try: import PIL
+except ImportError: import minipil   # Blender comes without Pillow
 from lvlib import noise, fbm, smooth, lerp, norm, tube, lathe, box, look, sd_box, sd_cone, smin, smax, vertex_normals
 
 TAU = 2 * math.pi; HOOP, TUBE = .32, .008

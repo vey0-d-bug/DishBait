@@ -4,5 +4,5 @@
     "references": ["Leviathan.Contracts", "Unity.Mathematics", "Unity.Burst"],
     "allowUnsafeCode": true,
     "autoReferenced": true,
-    "noEngineReferences": true
+    "noEngineReferences": false
 }

@@ -7,7 +7,7 @@ using Unity.Mathematics;
 namespace Leviathan.Tests.Landing
 {
     /// <summary>Mike's pick of 2026-12-30: short, busy fights with small fish, and a battle with a trophy. Whole fights on the real reef water are in Tools/fightbench.</summary>
-    [Parallelizable(ParallelScope.All)]
+    [Parallelizable(ParallelScope.Self | ParallelScope.Children)]
     public sealed class FightPaceTests
     {
         [Test] public void A_big_fish_lasts_longer_and_runs_from_the_boat_more_often()

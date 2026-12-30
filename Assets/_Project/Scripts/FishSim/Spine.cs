@@ -103,7 +103,7 @@ namespace Leviathan.FishSim
         }
 
         [BurstCompile]
-        static void Run(SpineState* s, SpineShape* b, SpineInput* input, SpineOutput* o, float dt)
+        internal static void Run(SpineState* s, SpineShape* b, SpineInput* input, SpineOutput* o, float dt)
         {
             *o = default; double h = dt / (double)SubSteps; double* R = stackalloc double[N * 9], P = stackalloc double[N * 3], v = stackalloc double[N * 6], f = stackalloc double[N * 3];
             for (int k = 0; k < SubSteps; k++) { double2 fins = Steer(s, b, input, R, P, h); Sub(s, b, input, o, R, P, v, f, fins, h); }

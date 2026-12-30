@@ -11,7 +11,7 @@ using Unity.Mathematics;
 namespace Leviathan.Tests.Landing
 {
     /// <summary>Black sea bass on the real rod: hooked, brought up and netted, alone and in a mixed group round a wreck.</summary>
-    [Parallelizable(ParallelScope.All)]
+    [Parallelizable(ParallelScope.Self | ParallelScope.Children)]
     public sealed class SeaBassLandingTests
     {
         [Test] public void Patient_hands_land_sea_bass()

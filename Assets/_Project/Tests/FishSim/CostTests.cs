@@ -10,7 +10,7 @@ namespace Leviathan.Tests.FishSim
     /// <summary>Processor time of the fish alone. The first round also pays for .NET compiling the code while it runs, so one player is timed again at the end. The test sea's own answers are timed separately and shown, because the real water, light and scent are paid for by workstream 01.</summary>
     public class CostTests
     {
-        [Test, NonParallelizable] public void ThreeHundredFishFitTheirBudget()
+        [Test, Parallelizable(ParallelScope.None)] public void ThreeHundredFishFitTheirBudget()
         {
             foreach (int players in new[] { 1, 8, 1 })
             {
@@ -29,7 +29,7 @@ namespace Leviathan.Tests.FishSim
             }
         }
         /// <summary>The reef as the game fills it, 44 flounder and 48 sea bass, against the flounder alone, with six cars for the sea bass to live by.</summary>
-        [Test, NonParallelizable] public void SeaBassCostLittleMore()
+        [Test, Parallelizable(ParallelScope.None)] public void SeaBassCostLittleMore()
         {
             double Time(int flounder, int bass)
             {
@@ -45,7 +45,7 @@ namespace Leviathan.Tests.FishSim
             for (int k = 0; k < baits; k++) { float a = k * 2.4f, r = 6 * math.sqrt(k); w.Baits.Add(new Bait { Angler = (uint)k, Rig = Bait.Hard((uint)k + 1), Path = t => new float3(r * math.cos(a) + 0.2f * math.sin((float)t), -22f, r * math.sin(a)), Wobble = 1 }); }
             w.Run(2); return w;
         }
-        [Test, NonParallelizable] public void ACrowdRoundManyBaitsThinksInTurns()
+        [Test, Parallelizable(ParallelScope.None)] public void ACrowdRoundManyBaitsThinksInTurns()
         {
             foreach (int round in new[] { 0, 1 })
             {   // the first round only warms .NET up
@@ -58,7 +58,7 @@ namespace Leviathan.Tests.FishSim
             for (uint id = 1; id <= 3; id++) { var w = new FishLab(); for (uint k = 1; k < id; k++) w.Fish.Add(FishSpecies.SummerFlounder, 1, new float3(500, -24, 0), k); w.Fish.Add(FishSpecies.SummerFlounder, 1, new float3(0, -24, 0), 9); w.Baits.Add(new Bait { Rig = Bait.Hard(), Path = t => new float3(3, -21, 0) }); w.Run(1); int from = w.OpticsAsked; w.Run(3); Assert.That(w.OpticsAsked - from, Is.InRange(59, 61)); }
         }
         [Test] public void NoSightLineIsAskedForABaitThatNoEyeCouldFind() { var w = new FishLab { Murk = 6 }; w.Fish.Add(FishSpecies.SummerFlounder, 1, new float3(0, -24, 0), 9); w.Baits.Add(new Bait { Rig = Bait.Hard(), Path = t => new float3(15, -22, 0) }); w.Run(3); Assert.AreEqual(0, w.OpticsAsked); }
-        [Test, NonParallelizable] public void AHookedFishIsCheap()
+        [Test, Parallelizable(ParallelScope.None)] public void AHookedFishIsCheap()
         {
             var s = FishSpecies.SummerFlounder; SpineShape.Build(s, s.LengthFor(2), 2, out var b); var a = SpineState.At(new float3(0, -5, 0), new float3(1, 0, 0), new float3(0, 1, 0), default); var i = new SpineInput { Toward = new float3(1, 0, 0), Speed = 3, Strength = 1, BottomY = -20 }; for (int k = 0; k < 2000; k++) Spine.Step(ref a, b, i, 1f / 240);
             var t = Stopwatch.StartNew(); for (int k = 0; k < 4800; k++) Spine.Step(ref a, b, i, 1f / 240); double ms = t.Elapsed.TotalMilliseconds / 4800; TestContext.WriteLine($"one hooked fish: {ms * 1000:F0} microseconds a step, {ms * 4:F3} ms per 60 Hz tick, compiled by .NET and not yet by Burst"); Assert.Less(ms * 4, 0.7);
