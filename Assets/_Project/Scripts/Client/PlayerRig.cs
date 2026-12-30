@@ -122,7 +122,7 @@ namespace Leviathan.Client
         public Transform MakeReveal(SpeciesId s, float kg)
         {
             if (revealRoot != null) Destroy(revealRoot.gameObject); revealRoot = new GameObject("Reveal").transform; held = FishView.Create(app.Assets, s, kg, revealRoot); float L = held.transform.localScale.x; if (L > 1.05f) held.transform.localScale *= 1.05f / L; L = held.transform.localScale.x; held.transform.localRotation = Quaternion.LookRotation(Vector3.left, Vector3.up) * Quaternion.Euler(-4, 0, 0); held.Limp = .5f; held.Sense = new FishSense { Mode = FishMode.Hooked, Held = true, Stamina = .35f, Light = 1 };
-heldLength = L; heldFlat = s is SpeciesId.SummerFlounder or SpeciesId.AtlanticHalibut; return revealRoot;
+heldLength = L; heldFlat = s is SpeciesId.SummerFlounder or SpeciesId.AtlanticHalibut or SpeciesId.ClearnoseSkate; return revealRoot;
         }
         /// <summary>One hand under the fish, the other round its tail. Both arms come from the shoulders, wherever the fish is held.</summary>
         void LateUpdate()

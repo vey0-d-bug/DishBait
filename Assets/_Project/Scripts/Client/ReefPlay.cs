@@ -96,13 +96,16 @@ namespace Leviathan.Client
         /// </summary>
         (int Count, float2 Centre, float Radius)[] Crowd(SpeciesDef d)
         {
-            var wrecks = new float2(4, 14); if (d.Id == SpeciesId.BlackSeaBass) return new[] { (More(90), wrecks, 40f) }; if (d.Id != SpeciesId.SummerFlounder) return new[] { (More(d.Population), wrecks, 130f) };
+            var wrecks = new float2(4, 14); if (d.Id == SpeciesId.BlackSeaBass) return new[] { (More(90), wrecks, 40f) }; if (d.Id == SpeciesId.Bluefish) return new[] { (More(30), wrecks, 25f) }; /* one school */ if (d.Id != SpeciesId.SummerFlounder) return new[] { (More(d.Population), wrecks, 130f) };
             float turn = app.Net.SeaSeed % 90 * Mathf.Deg2Rad; float2 Patch(int i) => wrecks + 65 * new float2(Mathf.Cos(turn + i * Mathf.PI / 2), Mathf.Sin(turn + i * Mathf.PI / 2));
             return new[] { (More(150), wrecks, 40f), (More(40), Patch(0), 30f), (More(40), Patch(1), 30f), (More(40), Patch(2), 30f), (More(40), Patch(3), 30f), (More(40), wrecks, 130f) };
         }
         static int More(int n) { var a = Environment.GetCommandLineArgs(); int i = Array.IndexOf(a, "-reeffish"); return i >= 0 && i + 1 < a.Length && float.TryParse(a[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float k) ? Mathf.Clamp(Mathf.RoundToInt(n * k), 0, 1000) : n; }
         void Stock()
         {
+            // Where steel scrap lies on the sand: nobody settles down on it. Items hold x, height, z and scale.
+            var scrap = new List<float3>(); foreach (var s in UnityEngine.Object.FindObjectsByType<InstancedScatter>(FindObjectsInactive.Include, FindObjectsSortMode.None)) if (s.Data != null && s.name.StartsWith("Instanced SteelScrap")) { float wide = s.name[^1] switch { '0' => .33f, '1' => .48f, _ => .25f }; foreach (var i in s.Data.Items) scrap.Add(new float3(i.x, i.z, wide * i.w)); }
+            Sim.Fish.SetClutter(scrap.ToArray()); Debug.Log($"[LVN] reef: {scrap.Count} pieces of scrap to lie clear of");
             foreach (var d in Species.All) if (Array.IndexOf(d.Sectors, SectorId.JerseyReef) >= 0 && FishSpecies.Get((ushort)d.Id) is { } kind) { uint seed = (app.Net.SeaSeed ^ 0x51AB1Eu) + (uint)d.Id * 977; foreach (var (count, centre, radius) in Crowd(d)) Sim.Populate(new[] { new ReefStock { Kind = kind, Count = count, TypicalKg = d.TypicalKg, MinKg = d.MinKg, MaxKg = d.MaxKg } }, centre, radius, seed += 7717); }
         }
 

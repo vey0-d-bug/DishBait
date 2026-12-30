@@ -32,6 +32,8 @@ namespace Leviathan.Client
             yield return new WaitForSecondsRealtime(1.2f); yield return Picture(n + "_1rest"); Hands(false, true); yield return new WaitForSecondsRealtime(1.4f); yield return Picture(n + "_2raised"); Hands(false, false); Hold(Key.LeftCtrl, true); yield return new WaitForSecondsRealtime(1.4f); yield return Picture(n + "_3lowered"); Hold(Key.LeftCtrl, false); P.Pitch = 38; yield return new WaitForSecondsRealtime(1.2f); yield return Picture(n + "_4down"); P.Pitch = 8;
             Hands(true, false); yield return new WaitForSecondsRealtime(.2f); Hands(false, false); yield return new WaitForSecondsRealtime(3); Hands(true, false); yield return new WaitForSecondsRealtime(.35f); yield return Picture(n + "_5reel"); yield return Until(() => Rod.State == RigState.AtRod, 6); Hands(false, false); Hold(Key.F, true); yield return new WaitForSecondsRealtime(2); yield return Picture(n + "_6net"); Hold(Key.F, false); yield return new WaitForSecondsRealtime(.4f);
             foreach (var s in new[] { SpeciesId.SummerFlounder, SpeciesId.BlackSeaBass }) { P.Pitch = 14; P.MakeReveal(s, s == SpeciesId.SummerFlounder ? 1.9f : 1.3f); P.HoldReveal = true; yield return new WaitForSecondsRealtime(.8f); yield return Picture(n + (s == SpeciesId.SummerFlounder ? "_7flounder" : "_8bass")); P.HoldReveal = false; yield return new WaitForSecondsRealtime(.3f); }
+            // What the arms cost: the same view with them and without.
+            P.Pitch = 20; for (int k = 0; k < 2; k++) foreach (bool show in new[] { true, false }) { foreach (var r in P.GetComponentsInChildren<Renderer>(true)) foreach (var m in r.sharedMaterials) if (m != null && (m.name.Contains("ArmSkin") || m.name.Contains("ArmCloth") || m.name.Contains("ArmNail"))) r.forceRenderingOff = !show; yield return Frames(show ? "with the arms" : "without the arms", 5); }
             Debug.Log("[LVN] reef test done: arms"); Application.Quit();
         }
 
@@ -45,7 +47,28 @@ namespace Leviathan.Client
                 yield return new WaitForSecondsRealtime(1); foreach (var f in FindObjectsByType<FishView>(FindObjectsSortMode.None)) if (f.Species == SpeciesId.SummerFlounder && f.transform.position.y < -8 && seen.Add(f)) { watched = f.transform; break; }
                 if (watched == null) continue; from = watched.rotation * new Vector3(.75f, 0, .35f) + Vector3.up * .55f; yield return new WaitForSecondsRealtime(1.2f); for (int k = 0; k < 3 && watched != null; k++) { yield return Picture($"flounder{n}_{k}"); yield return new WaitForSecondsRealtime(.35f); } n++; watched = null;
             }
+            foreach (var (s, kg) in new[] { (SpeciesId.SmoothDogfish, 2.4f), (SpeciesId.ClearnoseSkate, 1.5f), (SpeciesId.Bluefish, 1.8f) })
+            {   // one of each beside the bait, looked at from the side and from above
+                float3 b = Rod.Bait; R.Sim.Fish.Add(FishSpecies.Get((ushort)s), kg, new float3(b.x + 2, b.y + (s == SpeciesId.Bluefish ? 2.5f : .3f), b.z), (uint)(300 + (int)s)); FishView v = null; float near = 1e9f; yield return new WaitForSecondsRealtime(1);
+                foreach (var f in FindObjectsByType<FishView>(FindObjectsSortMode.None)) if (f.Species == s && (f.transform.position - (Vector3)b).sqrMagnitude < near) { near = (f.transform.position - (Vector3)b).sqrMagnitude; v = f; } if (v == null) { Debug.Log("[LVN] reef FAIL: no " + s + " to look at"); continue; }
+                watched = v.transform; float L = v.transform.localScale.x; for (int k = 0; k < 6 && watched != null; k++) { from = watched.rotation * (k % 3 == 0 ? new Vector3(1.35f, .15f, .15f) : k % 3 == 1 ? new Vector3(.8f, .9f, .3f) : new Vector3(.45f, .12f, .95f)) * L; yield return new WaitForSecondsRealtime(.6f); if (watched != null) yield return Picture($"fish_{s}_{k}"); } watched = null;
+            }
             Debug.Log($"[LVN] reef test done: {n} flounder"); Application.Quit();
+        }
+
+        // One line per bite: who, how long it held the bait, what the line did at the strike, and why it ended.
+        long read; readonly FishDiagnosticTrace[] said = new FishDiagnosticTrace[256]; readonly Dictionary<uint, (TraceReason why, double at)> why = new(); uint biter; float since, struckAt, pull, most, held; bool watch; int bite; string kind = "";
+        void Update()
+        {
+            if (!watch || R == null) return; int n; while ((n = ((IFeedbackContext)R.Sim).Trace.Read(ref read, said, out _)) > 0) for (int i = 0; i < n; i++) if (said[i].Reason is not (TraceReason.Detected or TraceReason.BelowThreshold)) why[said[i].FishId] = (said[i].Reason, said[i].Time);
+            var f = Rod.Fight; bool on = f.Fish.Contact is HookContact.Mouthed or HookContact.Hooked; uint id = on ? f.Fish.FishId : 0; if (biter != 0 && id != biter) End(f.Fish.Contact.ToString());
+            if (on && biter == 0) { biter = id; bite++; since = Time.time; struckAt = -1; pull = most = held = 0; kind = "?"; int k = R.Sim.Fish.CopyAgents(agents); for (int i = 0; i < k; i++) if (agents[i].FishId == id) kind = $"{(SpeciesId)agents[i].Species} {agents[i].LengthM * 100:0} cm"; }
+            if (biter == 0) return; if (right && struckAt < 0) { struckAt = Time.time; pull = f.Tackle.LineTensionN; } if (struckAt >= 0) most = Mathf.Max(most, f.Tackle.LineTensionN); held = Mathf.Max(held, f.Fish.HookHoldIntegrity); if (f.Fish.Contact == HookContact.Hooked) End("Hooked");
+        }
+        readonly FishAgentState[] agents = new FishAgentState[2048];
+        void End(string how)
+        {
+            string last = why.TryGetValue(biter, out var w) ? w.why.ToString() : "nothing said"; Debug.Log($"[LVN] reef bite {bite}: fish {biter}, {kind}, {how} after {Time.time - since:0.00} s, struck {(struckAt < 0 ? "never" : $"after {struckAt - since:0.00} s at {pull:0.0} N, most {most:0.0} N")}, hold {held:0.00}, line out {Rod.LineOut:0.0} m, bait at {Rod.Bait.y:0.0} m, last said {last}"); biter = 0; if (how == "Hooked") watch = false;
         }
 
         IEnumerator Run()
@@ -66,12 +89,12 @@ namespace Leviathan.Client
             yield return Tap(Key.C); yield return new WaitForSecondsRealtime(1.5f); Check("the big Lure Cam opens", P.LureCam); yield return Picture("reef_lurecam");
             // A few hungry flounder beside the bait, so that the test doesn't have to wait for luck. Whether one bites is still its own decision.
             Vector3 bait = Rod.Bait; for (int i = 0; i < 6; i++) { float a = i * 1.05f; R.Sim.Fish.Add(FishSpecies.SummerFlounder, 1.2f + .2f * i, new float3(bait.x + 1.6f * Mathf.Cos(a), bait.y, bait.z + 1.6f * Mathf.Sin(a)), (uint)(77 + i)); }
-            bool hooked = false; float began = Time.time; int bites = 0, more = 0; while (!hooked && Time.time - began < 420)
+            bool hooked = false; float began = Time.time; watch = true; int bites = 0, more = 0; while (!hooked && Time.time - began < 420)
             {
                 yield return Until(() => Rod.Fight.Fish.Contact is HookContact.Mouthed or HookContact.Hooked, 25); if (Rod.State != RigState.Out) break; if (Rod.Fight.Fish.Contact is not (HookContact.Mouthed or HookContact.Hooked)) { if (Time.time - began > 90 * (more + 1)) { more++; bait = Rod.Bait; for (int i = 0; i < 4; i++) R.Sim.Fish.Add(FishSpecies.SummerFlounder, 1.3f + .3f * i, new float3(bait.x + (i % 2 * 2 - 1) * 1.8f, bait.y, bait.z + (i / 2 * 2 - 1) * 1.8f), (uint)(900 + more * 10 + i)); } Hands(false, true); yield return new WaitForSecondsRealtime(.35f); Hands(false, false); continue; }
                 bites++; if (bites == 1) yield return Picture("reef_bite"); yield return new WaitForSecondsRealtime(1.1f); Hands(true, true); yield return Until(() => Rod.Fight.Fish.Contact == HookContact.Hooked, 2.5f); hooked = Rod.Fight.Fish.Contact == HookContact.Hooked; Hands(false, false); if (!hooked && Rod.State == RigState.Out) { yield return Until(() => Rod.OnBottom, 15); }
             }
-            Check($"a fish is on after {Time.time - began:0} s and {bites} bites", hooked); if (P.LureCam) yield return Tap(Key.C);
+            watch = false; Check($"a fish is on after {Time.time - began:0} s and {bites} bites", hooked); if (P.LureCam) yield return Tap(Key.C);
             // The fight: wind while the pull allows it, and lead the head to the surface.
             began = Time.time; bool pictured = false; HookedView f = default; bool On() => R.Sim.Fish.TryGetCatch(app.Net.Id, out f) && f.Contact == HookContact.Hooked;
             while (hooked && On() && R.Caught == null && Time.time - began < 240 && !(Rod.LineOut < 3.6 && f.Mouth.y > -.9f)) { Vector3 to = (Vector3)f.Mouth - P.Pos; P.Yaw = P.Heading = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg; Hands(Rod.TensionN < 24, Rod.LineOut < 4 && f.Mouth.y < -.6f); if (!pictured && Time.time - began > 5) { pictured = true; yield return Picture("reef_fight"); } yield return null; }

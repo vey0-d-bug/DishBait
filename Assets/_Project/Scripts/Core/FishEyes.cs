@@ -43,7 +43,14 @@ namespace Leviathan.Core
             Raise = new float[]                                               { .7f, .85f,  1,   1,   1,    .5f,   .5f,   .3f, .4f, .8f },
         };
         /// <summary>Species without a profile yet borrow the nearest one.</summary>
-        public static EyeProfile For(SpeciesId s) => s is SpeciesId.SummerFlounder or SpeciesId.AtlanticHalibut ? SummerFlounder : RainbowTrout;
+        public static EyeProfile For(SpeciesId s) => s switch { SpeciesId.SummerFlounder or SpeciesId.AtlanticHalibut => SummerFlounder, SpeciesId.ClearnoseSkate => ClearnoseSkate, _ => RainbowTrout };
+        /// <summary>Eyes on top of the disc, looking up and out. How often they move is a guess: the numbers of the flounder, without raising them.</summary>
+        public static readonly EyeProfile ClearnoseSkate = new()
+        {
+            AxisL = N(-.72f, .68f, .12f), AxisR = N(.72f, .68f, .12f), PosL = new Vector3(-.0393f, .0377f, .1521f), PosR = new Vector3(.0393f, .0377f, .1521f),
+            Range = 14, HoldSplit = 0.05f, FlicksPerMinute = new float[]      { 3,   5,     10,  12,  4,    0,     16,    10,  5,   .5f },
+            Raise = new float[]                                               { 1,   1,     1,   1,   1,    1,     1,     1,   1,   1 },
+        };
     }
 
     public enum EyeMood : byte { Rest, Cruise, Feed, Look, Stalk, Strike, Hooked, Flee, Held, Buried }
