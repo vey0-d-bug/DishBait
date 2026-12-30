@@ -10,30 +10,34 @@ namespace Leviathan.FishSim
     public unsafe struct SpineShape
     {
         public const int N = 12, K = 2;           // a head, ten trunk groups, a tail fin; two water slices on each
-        public double L, Mass, Muscle, Weight;    // Weight: share of its weight that the water doesn't carry
+        public double L, Mass, Muscle, Weight, Upright, Fins, Sweep; // Upright: 1 for a fish that swims back up, 0 for a flatfish. Fins: how strongly the fins turn it. Sweep: how much harder the tail grips the water when it beats to and fro than when it is dragged steadily. Weight: share of its weight that the water doesn't carry
         public fixed double Len[N], M[N], Com[N], I[N * 3], EdgeZ[N + 1], EdgeY[N + 1], TauMax[N], Stiff[N], Damp[N], WaveAmp[N], WavePhase[N], SX[N * K], SH[N * K], SW[N * K], SMz[N * K], SMy[N * K], SPer[N * K], SDs[N * K];
 
         static readonly double[] Edges = { 0, .20, .27, .34, .41, .48, .55, .62, .69, .76, .83, .90, 1 };
         // Outline of a summer flounder seen from above, fins included, from nose to tail tip. Thickness is scaled so that the mass comes out right. [E] from photographs
         static readonly double[] Ds = { 0, .04, .10, .20, .32, .45, .58, .70, .80, .87, .93, 1 }, Dv = { .03, .13, .24, .36, .44, .46, .41, .30, .17, .105, .15, .23 };
         static readonly double[] Ws = { 0, .05, .12, .22, .35, .50, .65, .78, .88, .92, 1 }, Wv = { .015, .040, .062, .074, .078, .070, .052, .034, .020, .008, .003 };
+        // The same for a black sea bass seen from the side, and its thickness seen from above. [E] from photographs
+        static readonly double[] Bs = { 0, .05, .12, .20, .30, .40, .52, .64, .74, .82, .88, 1 }, Bv = { .03, .10, .18, .25, .29, .285, .26, .21, .15, .105, .11, .20 };
+        static readonly double[] Cs = { 0, .05, .12, .20, .30, .42, .55, .68, .80, .88, 1 }, Cv = { .03, .075, .115, .140, .145, .135, .105, .070, .038, .018, .004 };
         static double At(double[] x, double[] y, double s) { if (s <= x[0]) return y[0]; for (int i = 1; i < x.Length; i++) if (s <= x[i]) return y[i - 1] + (y[i] - y[i - 1]) * (s - x[i - 1]) / (x[i] - x[i - 1]); return y[y.Length - 1]; }
 
         public static void Build(FishSpecies s, float length, float kg, out SpineShape b)
         {
-            b = default; b.L = length; b.Weight = s.ExcessWeight; const double Rho = Spine.Rho; double raw = 0; const int Q = 24;
-            for (int i = 0; i < N; i++) for (int k = 0; k < Q; k++) { double u = Edges[i] + (k + .5) / Q * (Edges[i + 1] - Edges[i]); raw += Rho * Math.PI / 4 * At(Ds, Dv, u) * length * At(Ws, Wv, u) * length * (Edges[i + 1] - Edges[i]) * length / Q; }
+            b = default; b.L = length; b.Weight = s.ExcessWeight; b.Upright = s.Flat ? 0 : 1; b.Fins = s.Flat ? .035 : .06; b.Sweep = s.Flat ? 1 : 4; /* a plate swung to and fro grips the water several times harder than one dragged steadily [E]. The flounder keeps 1, so that its tested fights stay as they are */
+            double[] ds0 = s.Flat ? Ds : Bs, dv0 = s.Flat ? Dv : Bv, ws0 = s.Flat ? Ws : Cs, wv0 = s.Flat ? Wv : Cv; /* a sea bass has large spread fins [E] */ const double Rho = Spine.Rho; double raw = 0; const int Q = 24;
+            for (int i = 0; i < N; i++) for (int k = 0; k < Q; k++) { double u = Edges[i] + (k + .5) / Q * (Edges[i + 1] - Edges[i]); raw += Rho * Math.PI / 4 * At(ds0, dv0, u) * length * At(ws0, wv0, u) * length * (Edges[i + 1] - Edges[i]) * length / Q; }
             double thick = kg / raw; // the skeleton weighs exactly what the fish weighs
-            for (int i = 0; i <= N; i++) { double h = At(Ds, Dv, Edges[i]) * length, w = At(Ws, Wv, Edges[i]) * length * thick; b.EdgeZ[i] = i > 0 ? Rho * Math.PI / 4 * h * h : 0; b.EdgeY[i] = i > 0 ? Rho * Math.PI / 4 * w * w : 0; }
+            for (int i = 0; i <= N; i++) { double h = At(ds0, dv0, Edges[i]) * length, w = At(ws0, wv0, Edges[i]) * length * thick; b.EdgeZ[i] = i > 0 ? Rho * Math.PI / 4 * h * h : 0; b.EdgeY[i] = i > 0 ? Rho * Math.PI / 4 * w * w : 0; }
             double peak = 0;
             for (int i = 0; i < N; i++)
             {
                 double s0 = Edges[i], s1 = Edges[i + 1], l = b.Len[i] = (s1 - s0) * length, m = 0, mx = 0, ix = 0, iy = 0, iz = 0;
-                for (int k = 0; k < Q; k++) { double u = s0 + (k + .5) / Q * (s1 - s0), h = At(Ds, Dv, u) * length, w = Math.Max(At(Ws, Wv, u) * length * thick, .0015), dm = Rho * Math.PI / 4 * h * w * l / Q, x = -(k + .5) / Q * l; m += dm; mx += dm * x; ix += dm * (h * h + w * w) / 16; iy += dm * (x * x + w * w / 16); iz += dm * (x * x + h * h / 16); }
+                for (int k = 0; k < Q; k++) { double u = s0 + (k + .5) / Q * (s1 - s0), h = At(ds0, dv0, u) * length, w = Math.Max(At(ws0, wv0, u) * length * thick, .0015), dm = Rho * Math.PI / 4 * h * w * l / Q, x = -(k + .5) / Q * l; m += dm; mx += dm * x; ix += dm * (h * h + w * w) / 16; iy += dm * (x * x + w * w / 16); iz += dm * (x * x + h * h / 16); }
                 b.M[i] = m; b.Com[i] = mx / m; b.I[i * 3] = ix; b.I[i * 3 + 1] = iy; b.I[i * 3 + 2] = iz; b.Mass += m;
-                for (int k = 0; k < K; k++) { double u = s0 + (k + .5) / K * (s1 - s0), h = At(Ds, Dv, u) * length, w = At(Ws, Wv, u) * length * thick, ds = l / K; int j = i * K + k; b.SX[j] = -(k + .5) / K * l; b.SDs[j] = ds; b.SH[j] = h; b.SW[j] = w; b.SMz[j] = Rho * Math.PI / 4 * h * h * ds; b.SMy[j] = Rho * Math.PI / 4 * w * w * ds; b.SPer[j] = Math.PI * Math.Sqrt((h * h + w * w) / 2); }
+                for (int k = 0; k < K; k++) { double u = s0 + (k + .5) / K * (s1 - s0), h = At(ds0, dv0, u) * length, w = At(ws0, wv0, u) * length * thick, ds = l / K; int j = i * K + k; b.SX[j] = -(k + .5) / K * l; b.SDs[j] = ds; b.SH[j] = h; b.SW[j] = w; b.SMz[j] = Rho * Math.PI / 4 * h * h * ds; b.SMy[j] = Rho * Math.PI / 4 * w * w * ds; b.SPer[j] = Math.PI * Math.Sqrt((h * h + w * w) / 2); }
                 // Muscle: under half of the cross-section on one side, 190 kPa, pulling at 0.4 of the thickness from the spine.
-                { double h = At(Ds, Dv, s0) * length, w = At(Ws, Wv, s0) * length * thick; b.TauMax[i] = i > 0 ? .45 * Math.PI / 4 * h * w * 190e3 * .4 * w : 0; peak = Math.Max(peak, b.TauMax[i]); }
+                { double h = At(ds0, dv0, s0) * length, w = At(ws0, wv0, s0) * length * thick; b.TauMax[i] = i > 0 ? .45 * Math.PI / 4 * h * w * 190e3 * .4 * w : 0; peak = Math.Max(peak, b.TauMax[i]); }
             }
             for (int i = 5; i < N - 1; i++) b.TauMax[i] = Math.Max(b.TauMax[i], peak * (1 - .13 * (i - 4))); // tendons carry the trunk's pull to the narrow tail
             b.TauMax[N - 1] = 0; b.Muscle = peak;
@@ -44,7 +48,7 @@ namespace Leviathan.FishSim
         }
     }
 
-    /// <summary>Pose and motion of one skeleton. Bone axes: x toward the head, y toward the back, z out of the side that is up when a flatfish lies down.</summary>
+    /// <summary>Pose and motion of one skeleton. Bone axes: x toward the head, y toward the back, z out of the side that is up when a flatfish lies down, and to the right in a fish that swims back up. The spine bends about y: up and down in a flatfish, sideways in the other.</summary>
     [StructLayout(LayoutKind.Sequential)]
     public unsafe struct SpineState
     {
@@ -52,9 +56,9 @@ namespace Leviathan.FishSim
         public fixed double V[6], Q[SpineShape.N], Qd[SpineShape.N];
         public double Phase, Beat, Swing, Bend, Drive, Speed, TurnRate; public double3 Heading;
 
-        public static SpineState At(float3 mouth, float3 forward, float3 up, float3 velocity)
+        public static SpineState At(float3 mouth, float3 forward, float3 up, float3 velocity, bool upright = false)
         {
-            float3 x = math.normalizesafe(forward, new float3(0, 0, 1)), z = math.normalizesafe(up - x * math.dot(up, x), new float3(0, 1, 0)), y = math.cross(z, x);
+            float3 x = math.normalizesafe(forward, new float3(0, 0, 1)), z = math.normalizesafe(up - x * math.dot(up, x), new float3(0, 1, 0)), y = math.cross(z, x); if (upright) { y = z; z = math.cross(x, y); }
             var s = default(SpineState); s.Pos = mouth; s.Heading = x; double t = x.x + y.y + z.z; // matrix columns x, y, z to a quaternion
             if (t > 0) { double r = Math.Sqrt(1 + t) * 2; s.Qw = r / 4; s.Qx = (y.z - z.y) / r; s.Qy = (z.x - x.z) / r; s.Qz = (x.y - y.x) / r; }
             else if (x.x > y.y && x.x > z.z) { double r = Math.Sqrt(1.0 + x.x - y.y - z.z) * 2; s.Qw = (y.z - z.y) / r; s.Qx = r / 4; s.Qy = (y.x + x.y) / r; s.Qz = (z.x + x.z) / r; }
@@ -77,7 +81,7 @@ namespace Leviathan.FishSim
     public struct SpineOutput { public float3 Centre, Velocity, Forward, Up, Mouth, MouthVelocity, WaterForce; public float MusclePower, HeadSideSpeed, Wet; }
 
     /// <summary>
-    /// The body of a hooked fish: 12 rigid bones, 11 muscle-driven joints, free in all six directions. Ported from the trout demo and reshaped into a flatfish, which bends up and down.
+    /// The body of a hooked fish: 12 rigid bones, 11 muscle-driven joints, free in all six directions. Ported from the trout demo. A flatfish bends up and down, a sea bass sideways.
     /// Solver: Featherstone's articulated-body algorithm. Water: Lighthill's elongated-body theory plus cross-flow drag and skin friction.
     /// Nothing here sets a speed. Muscles bend the spine, the body throws water back, and the line pulls on the mouth.
     /// </summary>
@@ -105,7 +109,7 @@ namespace Leviathan.FishSim
             for (int k = 0; k < SubSteps; k++) { double2 fins = Steer(s, b, input, R, P, h); Sub(s, b, input, o, R, P, v, f, fins, h); }
             Kinematics(s, b, R, P); Velocities(s, b, v);
             double3 c = default, cv = default, F = default; for (int i = 0; i < N; i++) { double w = b->M[i] / b->Mass, x = b->Com[i]; double* r = R + i * 9, p = P + i * 3, u = v + i * 6; c += new double3(p[0] + r[0] * x, p[1] + r[3] * x, p[2] + r[6] * x) * w; double a1 = u[4] + u[2] * x, a2 = u[5] - u[1] * x; cv += new double3(r[0] * u[3] + r[1] * a1 + r[2] * a2, r[3] * u[3] + r[4] * a1 + r[5] * a2, r[6] * u[3] + r[7] * a1 + r[8] * a2) * w; F += new double3(f[i * 3], f[i * 3 + 1], f[i * 3 + 2]); }
-            o->Centre = (float3)c; o->Velocity = (float3)cv; o->WaterForce = (float3)F; o->Forward = new float3((float)R[0], (float)R[3], (float)R[6]); o->Up = new float3((float)R[2], (float)R[5], (float)R[8]);
+            o->Centre = (float3)c; o->Velocity = (float3)cv; o->WaterForce = (float3)F; o->Forward = new float3((float)R[0], (float)R[3], (float)R[6]); o->Up = b->Upright > 0 ? new float3((float)R[1], (float)R[4], (float)R[7]) : new float3((float)R[2], (float)R[5], (float)R[8]);
             o->Mouth = (float3)s->Pos; o->MouthVelocity = new float3((float)(R[0] * v[3] + R[1] * v[4] + R[2] * v[5]), (float)(R[3] * v[3] + R[4] * v[4] + R[5] * v[5]), (float)(R[6] * v[3] + R[7] * v[4] + R[8] * v[5])); o->HeadSideSpeed = (float)v[5];
         }
 
@@ -120,7 +124,8 @@ namespace Leviathan.FishSim
             double ey = math.dot(e, y), ez = math.dot(e, z); s->TurnRate += (s->V[1] - s->TurnRate) * soft;
             double bend = -Clamp(1.6 * ey - .22 * s->TurnRate, -1.3, 1.3); s->Bend += (bend - s->Bend) * (1 - Math.Exp(-dt * 9));
             double3 up = new double3(0, 1, 0), want = up; if (angle > .2) { double3 side = math.cross(a, Unit(e)); if (math.dot(side, up) < 0) side = -side; double k = Clamp((angle - .2) / .6, 0, .85); want = Unit(up * (1 - k) + side * k); }
-            double roll = math.dot(math.cross(z, want), a), T = b->Mass * b->L * G * .035; // the fin fringe: weak, for posture and small corrections [E]
+            double roll = math.dot(math.cross(z, want), a), T = b->Mass * b->L * G * b->Fins; // the fin fringe: weak, for posture and small corrections [E]
+            if (b->Upright > 0) { want = up; if (angle > .2) { double3 axis = Unit(e); if (math.dot(axis, y) < 0) axis = -axis; double k = Clamp((angle - .2) / .8, 0, .6); want = Unit(up * (1 - k) + axis * k); } roll = math.dot(math.cross(y, want), a); } // back up; it leans over only to turn up or down harder than its fins can
             var fins = new double2(T * Clamp(3 * roll - .6 * s->V[0], -1, 1), T * Clamp(3 * ez - .8 * s->V[2], -1, 1));
             double3 vel = new double3(R[0] * s->V[3] + R[1] * s->V[4] + R[2] * s->V[5], R[3] * s->V[3] + R[4] * s->V[4] + R[5] * s->V[5], R[6] * s->V[3] + R[7] * s->V[4] + R[8] * s->V[5]) - (double3)i->Flow; double maxBeat = 6.5 * Math.Sqrt(.5 / b->L);
             s->Speed += (math.dot(vel, a) / b->L - s->Speed) * (1 - Math.Exp(-dt * 6)); s->Drive = Clamp(s->Drive + Clamp(i->Speed - s->Speed, -1, 1) * dt * 2.5, 0, maxBeat);
@@ -183,7 +188,7 @@ namespace Leviathan.FishSim
                     double uu0 = x - fr, vy = y + c * sx - fu, vz = z - bb * sx - fs, mz = b->SMz[j] * w, my = b->SMy[j] * w;
                     // Water that has to move aside with the body joins its inertia.
                     I[0] += Rho * Math.PI / 8 * Math.Pow(sh * .5, 4) * ds * w; I[7] += mz * sx * sx; I[11] -= mz * sx; I[31] -= mz * sx; I[35] += mz; I[14] += my * sx * sx; I[16] += my * sx; I[26] += my * sx; I[28] += my;
-                    double ez = mz * vz, ey = my * vy, Fx = -(ez * bb - ey * c), Fy = ez * a, Fz = -ey * a, cr = Math.Sqrt(vy * vy + vz * vz), kd = .5 * Rho * 1.1 * ds * w * cr; Fz -= kd * sh * vz; Fy -= kd * sw * vy;
+                    double ez = mz * vz, ey = my * vy, Fx = -(ez * bb - ey * c), Fy = ez * a, Fz = -ey * a, cr = Math.Sqrt(vy * vy + vz * vz), kd = .5 * Rho * 1.1 * (i >= 9 ? b->Sweep : 1) * ds * w * cr; Fz -= kd * sh * vz; Fy -= kd * sw * vy;
                     { double dz = kd * sh * dt, dy = kd * sw * dt; I[7] += dz * sx * sx; I[11] -= dz * sx; I[31] -= dz * sx; I[35] += dz; I[14] += dy * sx * sx; I[16] += dy * sx; I[26] += dy * sx; I[28] += dy; } // the drag as it will be at the end of the step, which keeps hard yanks stable
                     Fx -= .5 * Rho * .018 * b->SPer[j] * ds * w * Math.Sqrt(uu0 * uu0 + vy * vy + vz * vz) * uu0; tx -= .5 * Rho * 1.2 * ds * w * Math.Pow(sh * .5, 4) * .5 * (Math.Abs(a) + .5) * a;
                     fx += Fx; fy += Fy; fz += Fz; wx += Fx; wy += Fy; wz += Fz; ty -= sx * Fz; tz += sx * Fy;

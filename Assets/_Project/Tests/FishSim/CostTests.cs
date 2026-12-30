@@ -28,6 +28,17 @@ namespace Leviathan.Tests.FishSim
                 made = GC.GetAllocatedBytesForCurrentThread() - before; double all = (meso + macro) / frames; TestContext.WriteLine($"{w.Fish.Count} fish, {players} players: {all:F2} ms a tick on average (moving and thinking {meso / frames:F2}, slow life {macro / frames * 60:F2} once a second), worst {worst:F2} at tick {when}, {over} ticks over 2 ms; per tick {(w.OpticsAsked - optics) / frames} sight lines and {(w.OdorAsked - odor) / frames} scent samples; {made / frames} bytes of garbage"); Assert.Less(all, 2.0);
             }
         }
+        /// <summary>The reef as the game fills it, 44 flounder and 48 sea bass, against the flounder alone, with six cars for the sea bass to live by.</summary>
+        [Test, NonParallelizable] public void SeaBassCostLittleMore()
+        {
+            double Time(int flounder, int bass)
+            {
+                var w = new FishLab { DepthM = 16 }; for (int k = 0; k < 6; k++) w.Wrecks.Add((new float3(k % 3 * 22 - 22, -14.6f, k / 3 * 24 - 12), new float3(1.33f, 1.38f, 7.8f))); w.Fish.Populate(FishSpecies.SummerFlounder, flounder, default, 45, 1.4f, 0.4f, 6, 9); w.Fish.Populate(FishSpecies.BlackSeaBass, bass, default, 45, 0.9f, 0.3f, 4, 10);
+                w.People.Add(new AnglerPresence { HeadPosition = new float3(0, 2, 0) }); w.Boats.Add(new BoatState()); for (int k = 0; k < 4; k++) { float x = k * 6 - 9; w.Baits.Add(new Bait { Angler = (uint)k, Rig = Bait.Hard((uint)k + 1), Path = t => new float3(x, -14f, 0.2f * math.sin((float)t)), Wobble = 1 }); } w.Run(3);
+                double sum = 0; const int N = 900; for (int i = 0; i < N; i++) { double t = 10 + i / 60.0; w.Now = t; long a = Stopwatch.GetTimestamp(); w.Fish.Step(SimLoops.Meso, t, 1f / 60); if (i % 60 == 0) w.Fish.Step(SimLoops.Macro, t, 1); sum += (Stopwatch.GetTimestamp() - a) * 1000.0 / Stopwatch.Frequency; } return sum / N;
+            }
+            Time(44, 48); double before = Time(44, 0), after = Time(44, 48), only = Time(0, 48); TestContext.WriteLine($"44 flounder {before:F3} ms a tick; with 48 sea bass {after:F3} ms; 48 sea bass alone {only:F3} ms"); Assert.Less(after, 1.0);
+        }
         static FishLab Crowd(int fish, int baits)
         {
             var w = new FishLab(); w.Fish.Populate(FishSpecies.SummerFlounder, fish, default, 45, 1.2f, 0.4f, 6, 9);

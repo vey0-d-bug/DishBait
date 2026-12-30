@@ -45,14 +45,17 @@ namespace Leviathan.Tests.Landing
         public TackleSim Rod => Rods.Find(1); public HookedView Look() { Fish.TryGetCatch(1, out var v); return v; } public bool On => Fish.TryGetCatch(1, out var v) && v.Contact == HookContact.Hooked;
 
         /// <summary>Drops the rig, waits for a real bite in cloudy water, where fish are less picky, and strikes: late, when it has swallowed the hook, or quick, for a hook in the lip. The water is clear again for the fight.</summary>
-        public uint Hook(float kg = 1.4f, bool quick = false)
+        public uint Hook(float kg = 1.4f, bool quick = false, FishSpecies kind = null)
         {
+            kind ??= FishSpecies.SummerFlounder;
             float clear = Lab.Murk, set = Drag; Lab.Murk = 3f; Drag = 0.3f; FreeSpool = true; Run(30, () => Rod.OnBottom); FreeSpool = false; Run(1); uint id = 0; const int Tries = 6; var offered = new uint[Tries]; uint seed = 1;
-            for (int i = 0; i < Tries; i++) { seed = Hungry(kg, seed + 1); var b = Rod.Bait; float a = i * 1.05f; offered[i] = Fish.Add(FishSpecies.SummerFlounder, kg, new float3(b.x + 1.2f * math.cos(a), -13.9f, b.z + 1.2f * math.sin(a)), seed); } // fish differ, and not every one bites
+            for (int i = 0; i < Tries; i++) { seed = Hungry(kg, seed + 1, kind); var b = Rod.Bait; float a = i * 1.05f; offered[i] = Fish.Add(kind, kg, new float3(b.x + 1.2f * math.cos(a), -13.9f, b.z + 1.2f * math.sin(a)), seed); } // fish differ, and not every one bites
             Run(100, () => Fish.TryGetCatch(1, out var v) && (id = v.FishId) != 0); foreach (uint o in offered) if (o != id) Fish.Remove(o); if (id == 0) return 0; if (quick) { var b = new byte[FishModule.PacketBytes]; Run(3, () => { Fish.Pack(id, 0, b); var c = FishModule.Peek(b); return c.InMouth > 0.72f || c.Contact != HookContact.Mouthed; }); } Crank = quick ? 180 : 60; if (quick) Raise = 75; Run(6, () => Rod.TensionN > 4); Raise = 75; Run(3, () => On); Crank = 0; Lab.Murk = clear; Drag = set; return id;
         }
+        /// <summary>Works the rig up and down off the bottom until something bites, lets it chew a moment and strikes. Returns the fish, or 0.</summary>
+        public uint WaitAndStrike(double seconds) { uint id = 0; Raise = 30; FreeSpool = true; Run(30, () => Rod.OnBottom); FreeSpool = false; Crank = 40; Run(10, () => Rod.TensionN > 1); Crank = 0; Run(seconds, () => Fish.TryGetCatch(1, out var v) && (id = v.FishId) != 0, () => Raise = 34 + 10 * math.sin((float)Now * 1.6f)); if (id == 0) return 0; Run(1.2, () => On); Crank = 150; Run(6, () => Rod.TensionN > 4); Raise = 75; Run(3, () => On); Crank = 0; return On ? id : 0; }
         /// <summary>The next seed that makes a bold fish with an empty stomach.</summary>
-        static uint Hungry(float kg, uint seed) { var m = new FishLab().Fish; var bytes = new byte[FishModule.PacketBytes]; for (; ; seed++) { uint id = m.Add(FishSpecies.SummerFlounder, kg, new float3(0, -5, 0), seed); m.Pack(id, 0, bytes); var c = FishModule.Peek(bytes); m.Remove(id); if (c.Boldness > 0.7f && c.Full < 0.3f) return seed; } }
+        static uint Hungry(float kg, uint seed, FishSpecies kind) { var m = new FishLab().Fish; var bytes = new byte[FishModule.PacketBytes]; for (; ; seed++) { uint id = m.Add(kind, kg, new float3(0, -5, 0), seed); m.Pack(id, 0, bytes); var c = FishModule.Peek(bytes); m.Remove(id); if (c.Boldness > 0.7f && c.Full < 0.3f) return seed; } }
         /// <summary>Reels until the fish lies at the surface beside the boat, and gives line when it runs hard.</summary>
         public void BringUp(double limit = 120) { Run(limit, () => !On || Rod.LineOut < 3.5 && Look().Mouth.y > -0.9f, Fight); Crank = 0; }
         public void Fight() { Raise = 45; Crank = Rod.TensionN > 25 ? 0 : 70; }

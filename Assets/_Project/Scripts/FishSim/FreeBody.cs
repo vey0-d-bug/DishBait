@@ -44,7 +44,7 @@ namespace Leviathan.FishSim
             }
 
             // Wanted speed over ground, and the swimming that takes in this current.
-            float3 ground = go * speed; float lie = s.Flat ? s.WidthShare * L * 0.5f * (1f - 1.2f * f.Bury) : 0.3f * L, high = still ? lie : 0.04f + 0.12f * L; bool down = f.Pos.y < bed + lie + 0.03f;
+            float3 ground = go * speed; float lie = s.Flat ? s.WidthShare * L * 0.5f * (1f - 1.2f * f.Bury) : 0.3f * L, high = still ? lie : s.Flat ? 0.04f + 0.12f * L : 0.25f; bool down = f.Pos.y < bed + lie + 0.03f;
             if (want.HugBottom) ground.y = math.clamp((bed + high - f.Pos.y) * 3f, still ? -0.25f : -0.6f, 0.6f);
             bool resting = still && down; float3 flow = here.Flow, swim = ground - flow; float cap = want.Snap || want.Activity == FishActivity.Flee ? s.Burst : math.max(s.Shamble * 1.3f, speed * 1.2f), sm = math.length(swim); if (sm > cap) swim *= cap / sm;
             float3 aim = resting ? new float3(0, ground.y, 0) : swim + flow;
@@ -54,7 +54,7 @@ namespace Leviathan.FishSim
 
             // The body turns toward where it swims, no faster than it can bend.
             float3 face = resting ? (math.length(flow) > 0.08f && f.Bury < 0.2f && want.Activity == FishActivity.Forage ? -flow : f.Forward) : want.Snap || math.length(swim) < 0.05f ? go : swim; if (math.lengthsq(want.Toward) > 0.1f && speed > 0 && (want.Activity == FishActivity.Follow || want.Activity == FishActivity.Strike)) face = want.Toward;
-            face.y = math.clamp(face.y, -0.6f * math.length(face.xz), 0.6f * math.length(face.xz)); face = math.normalizesafe(face, f.Forward);
+            if (math.lengthsq(want.Look) > 0f) face = want.Look; float tilt = s.Flat ? 0.6f : 1.2f; face.y = math.clamp(face.y, -tilt * math.length(face.xz), tilt * math.length(face.xz)); face = math.normalizesafe(face, f.Forward);
             float turn = (want.Snap || want.Activity == FishActivity.Flee ? 9f : resting ? 0.4f : 3.5f) * dt * math.sqrt(0.45f / math.max(0.1f, L)), angle = math.acos(math.clamp(math.dot(face, f.Forward), -1f, 1f));
             if (angle > 1e-3f) { float3 side = face - f.Forward * math.dot(face, f.Forward); if (math.lengthsq(side) < 1e-6f) side = math.cross(new float3(0, 1, 0), f.Forward) * f.Hand; float a = math.min(turn, angle); f.Forward = math.normalize(f.Forward * math.cos(a) + math.normalize(side) * math.sin(a)); }
             float3 up = new float3(0, 1, 0); f.Up = math.normalizesafe(up - f.Forward * math.dot(up, f.Forward), up);

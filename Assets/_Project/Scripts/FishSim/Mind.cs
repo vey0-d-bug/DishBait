@@ -24,7 +24,7 @@ namespace Leviathan.FishSim
     }
 
     /// <summary>What the mind wants the body to do.</summary>
-    public struct Intent { public FishActivity Activity; public float3 Toward; public float Speed; public bool HugBottom, Snap; }
+    public struct Intent { public FishActivity Activity; public float3 Toward, Look; /* Look: where to point the nose while it moves another way; zero = the way it moves */ public float Speed; public bool HugBottom, Snap; }
 
     public struct Verdict { public TraceReason Reason; public SenseChannel Sense; public float Signal, Threshold; public uint Token; }
 
@@ -53,11 +53,11 @@ namespace Leviathan.FishSim
 
             // Is it food? It moves like something alive, it flashes, it smells right.
             float speed = math.length(b.Velocity), alive = math.saturate((speed - 0.015f) / 0.06f), wobble = math.saturate(b.WobbleHz / 2f) * 0.5f;
-            float life = math.max(alive, wobble) * sure, smell = math.saturate(1.2f - f.ScentAge / 30f), // a scent stays on its mind for half a minute [E]
+            float life = math.max(math.max(alive, wobble), s.Curious) * sure, smell = math.saturate(1.2f - f.ScentAge / 30f), // a scent stays on its mind for half a minute [E]
                  line = math.saturate((b.LineRatio - 1f) / 6f), known = f.FearOf(b.Length, b.Bright, b.Flash, b.WobbleHz, smell, now);
-            float x = -1.7f + 2.4f * life + 0.9f * math.saturate(b.Flash) * sure + 2.4f * smell + (b.Felt ? 0.7f : 0f) - 3.0f * line * (0.5f + wary) - 7f * known;
+            float x = -1.7f + 2.4f * life + 0.9f * math.saturate(b.Flash) * sure + 2.4f * smell + (b.Felt ? 0.7f : 0f) - 3.0f * line * (0.5f + wary) * s.LineShy - 7f * known;
             float food = 1f / (1f + math.exp(-x)); // [E] weights
-            loss.Add(TraceReason.TooSlow, (1f - life) * (1f - smell) * 0.45f); loss.Add(TraceReason.LineSeen, line * (0.5f + wary) * 0.7f); loss.Add(TraceReason.KnownLure, known * 0.9f);
+            loss.Add(TraceReason.TooSlow, (1f - life) * (1f - smell) * 0.45f); loss.Add(TraceReason.LineSeen, line * (0.5f + wary) * 0.7f * s.LineShy); loss.Add(TraceReason.KnownLure, known * 0.9f);
 
             float comfort = Comfort(s, w.TempC, w.Oxygen), appetite = math.saturate(f.Hunger * 1.2f) * comfort;
             loss.Add(TraceReason.NotHungry, (1f - math.saturate(f.Hunger * 1.2f)) * 0.8f);
@@ -65,11 +65,14 @@ namespace Leviathan.FishSim
 
             // What it costs: rising off the sand in plain view, chasing something fast, being tired or frightened.
             float rise = s.Flat ? math.max(0f, b.OffBottom - 0.35f) * 0.14f * (0.5f + wary) : 0f, reach = s.Burst * (0.35f + 0.25f * f.White), chase = speed > reach * 0.5f ? math.pow((speed - reach * 0.5f) / (reach * 0.5f), 2f) * 0.35f : 0f, tired = math.max(0f, 0.6f - f.White) * 0.7f;
+            if (s.Cover > 0f) { float3 off = b.At - f.Home; float far = math.max(0f, math.length(off) - s.Cover); rise = math.min(0.4f, far * 0.035f * (0.5f + wary)); if (off.y * off.y < 0.5f * math.lengthsq(off)) { loss.Add(TraceReason.BelowThreshold, rise); chase += rise; rise = 0f; } } // leaving its wreck [E]. The contracts have no reason "too far from cover" yet
             loss.Add(TraceReason.OffBottom, rise); loss.Add(TraceReason.TooFast, chase); loss.Add(TraceReason.Tired, tired); loss.Add(f.FleeWhy == TraceReason.Detected ? TraceReason.SpookedByNoise : f.FleeWhy, f.Fear * 0.8f);
             why = loss.Size > 0.02f ? loss.Why : TraceReason.BelowThreshold;
             return appetite * meal * food - rise - chase - tired - f.Fear * 0.5f;
         }
 
+        /// <summary>From how far away a fish still finds the way back to its wreck, m. [E]</summary>
+        public const float KnowsHome = 40f;
         const float FreezeSeconds = 1.5f, SlipAwaySeconds = 4f; // [E]; at its gliding speed the second is 2 m
         static bool Freezes(FishSpecies s, TraceReason why) => s.Flat && (why == TraceReason.SpookedByBoat || why == TraceReason.SpookedByShadow);
         /// <summary>0..1: how alarming a shape overhead is. Small fish flee from a shape that grows by 0.43 rad/s [R] Dill 1974, zebra danio. Below 0.1 nothing [E].</summary>
@@ -83,7 +86,7 @@ namespace Leviathan.FishSim
             if (f.Fear < 0.05f) f.FleeWhy = TraceReason.Detected;
 
             // ---- danger first
-            float db = 20f * math.log10(math.max(1e-3f, w.Sound)), startle = math.lerp(56f, 40f, wary) + 10f * f.Bored; TraceReason threat = TraceReason.Detected; float push = 0; SenseChannel by = SenseChannel.Sight; float3 from = w.OverheadDir;
+            float db = 20f * math.log10(math.max(1e-3f, w.Sound)), startle = math.lerp(56f, 40f, wary) + 10f * f.Bored + s.CalmDb; TraceReason threat = TraceReason.Detected; float push = 0; SenseChannel by = SenseChannel.Sight; float3 from = w.OverheadDir;
             if (db > startle) { push = 0.25f + (db - startle) / 20f; threat = TraceReason.SpookedByNoise; by = SenseChannel.Hearing; from = w.SoundDir; f.Bored += 0.15f; }
             // Something overhead frightens it when it can make it out and when it comes suddenly. A shape that hangs or drifts there slowly is part of the scene.
             float boat = Alarm(w.Boat, w.BoatRate), person = Alarm(w.Person, w.PersonRate), shadow = Alarm(w.Shadow, w.ShadowRate), alarm = math.max(boat, math.max(person, shadow)), over = boat >= alarm ? w.Boat : person >= alarm ? w.Person : w.Shadow;
@@ -100,6 +103,10 @@ namespace Leviathan.FishSim
                 f.FleeTimer -= dt;
                 // What a flounder does about a sudden sight: drop to the sand and lie rigid, then swim about 2 m and bury [M] Olla 1972. Only noise, or a hook, makes it bolt.
                 if (f.FleeTimer > 0 && Freezes(s, f.FleeWhy)) return new Intent { Activity = FishActivity.Flee, Toward = f.FleeDir, Speed = f.FleeTimer > SlipAwaySeconds ? 0f : s.Glide, HugBottom = true };
+                if (f.FleeTimer > 0 && s.Cover > 0f)
+                {   // A fish of the wreck dives for it and stays there. It knows the way, because it lives there.
+                    float3 den = f.Home - f.Pos; float d = math.length(den); if (d < KnowsHome) return new Intent { Activity = FishActivity.Flee, Toward = math.normalizesafe(den, f.Forward), Speed = d < 0.5f ? 0f : math.min(s.Burst * (0.4f + 0.6f * f.White), 0.3f + 2f * d), HugBottom = d < 0.5f };
+                }
                 if (f.FleeTimer > 0) return new Intent { Activity = FishActivity.Flee, Toward = f.FleeDir, Speed = s.Burst * (0.4f + 0.6f * f.White), HugBottom = true };
                 f.Activity = FishActivity.Rest; f.GoalTimer = 0;
             }
@@ -147,7 +154,7 @@ namespace Leviathan.FishSim
             }
 
             // ---- no bait in reach of its senses, but its nose says there is one
-            if (awake && f.ScentAge < 25f && f.Hunger > 0.25f && f.Fear < 0.4f && Comfort(s, w.TempC, w.Oxygen) > 0.25f)
+            if (awake && f.ScentAge < 25f && f.Hunger > 0.25f && f.Fear < 0.4f && (s.Cover <= 0f || math.distance(f.Pos, f.Home) < 4f * s.Cover) && Comfort(s, w.TempC, w.Oxygen) > 0.25f)
             {
                 float3 cross = math.normalizesafe(math.cross(new float3(0, 1, 0), f.ScentDir)), go;
                 if (f.ScentAge < 3f) go = f.ScentDir;                                          // just smelled it: up the current
@@ -155,12 +162,17 @@ namespace Leviathan.FishSim
                 return new Intent { Activity = FishActivity.Investigate, Toward = math.normalizesafe(go, f.Forward), Speed = s.Shamble * 0.8f, HugBottom = true };
             }
             // ---- or its ears heard something small and odd close by, such as a sinker on the sand
-            if (db > 8f && db < startle - 8f && w.SoundIsBrief && f.Hunger > 0.35f && f.Fear < 0.3f && f.Bored < 0.8f && awake)
+            if (db > 8f + s.CalmDb && db < startle - 8f && w.SoundIsBrief && f.Hunger > 0.35f && f.Fear < 0.3f && f.Bored < 0.8f && awake)
             { if (f.SoundTimer <= 0) Say(ref f, said, ref count, TraceReason.Detected, SenseChannel.Hearing, w.Sound, 1f, 0); f.SoundTimer = 3.5f; f.SoundDir = w.SoundDir; f.Bored += 0.12f; }
             if (f.SoundTimer > 0 && awake && f.Fear < 0.3f) { float3 d = f.SoundDir; d.y = 0; return new Intent { Activity = FishActivity.Investigate, Toward = math.normalizesafe(d, f.Forward), Speed = s.Shamble * 0.6f, HugBottom = true }; }
 
             // ---- everyday life: look for food when hungry, else lie under the sand
             f.GoalTimer -= dt; bool hungry = f.Hunger > (f.Activity == FishActivity.Forage || f.Activity == FishActivity.Cruise ? 0.25f : 0.35f) && f.Fear < 0.35f && w.Light > 1e-3f;
+            if (s.Cover > 0f)
+            {   // It hovers about its wreck, off the bottom and head to the current, and moves on from spot to spot. In the dark it lies low by the steel.
+                bool dark = w.Light <= 1e-3f; float3 to = (dark ? f.Home : f.Goal) - f.Pos; float d = math.length(to); bool goes = d > (f.Activity == FishActivity.Cruise ? 0.3f : 0.9f);
+                return new Intent { Activity = goes ? FishActivity.Cruise : hungry ? FishActivity.Forage : FishActivity.Rest, Toward = math.normalizesafe(to, f.Forward), Speed = goes ? math.min(s.Shamble, 0.1f + 0.5f * d) : 0f, HugBottom = dark && !goes };
+            }
             if (!hungry) return new Intent { Activity = f.Bury > 0.95f ? FishActivity.Buried : FishActivity.Rest, HugBottom = true };
             f.Emerging = 1; float3 g = f.Goal - f.Pos; g.y = 0; // it lies in wait with its head up for a while, then shuffles on to the next place
             if (f.GoalTimer > 0 || math.lengthsq(g) < 1f) return new Intent { Activity = FishActivity.Forage, HugBottom = true };
@@ -177,6 +189,11 @@ namespace Leviathan.FishSim
             float reach = s.StrikeRange + run * 0.35f + (f.Activity == FishActivity.Strike ? 0.25f : 0f);
             bool snap = f.Belief > Take * math.lerp(0.8f, 1.25f, wary) && d < reach && ahead && f.BaitLost < 0.3f;
             if (snap) return new Intent { Activity = FishActivity.Strike, Toward = math.normalizesafe(to, f.Forward), Speed = math.max(s.Strike, run + 0.45f), Snap = true };
+            if (!s.Flat && d < reach + 0.1f && !ahead)
+            {   // The food lies under its chin. It backs off with its fins and tips its nose down to it, because it can't lie flat on the sand like a flounder.
+                float3 there = f.BaitAt - f.Pos; there.y = 0; there = math.normalizesafe(there, math.normalizesafe(new float3(f.Forward.x, 0, f.Forward.z), new float3(0, 0, 1))); float drop = math.clamp((f.Pos.y - f.BaitAt.y) / f.Length, -0.6f, 0.6f);
+                float3 stand = f.BaitAt - math.normalize(there - new float3(0, drop * 1.2f, 0)) * (f.Length * 0.45f + 0.05f), step = stand - f.Pos; return new Intent { Activity = FishActivity.Follow, Toward = math.normalizesafe(step, f.Forward), Look = f.BaitAt - f.Pos, Speed = math.min(0.25f, 0.02f + 2f * math.length(step)) };
+            }
             if (d < reach && !ahead) speed = s.Crawl;
             return new Intent { Activity = d < 1.5f + f.Length ? FishActivity.Follow : FishActivity.Investigate, Toward = math.normalizesafe(to, f.Forward), Speed = speed };
         }

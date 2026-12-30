@@ -80,12 +80,13 @@ namespace Leviathan.FishSim
             f.White = math.saturate(f.White - dt * hard / s.WhiteSeconds + dt * air * (1f - hard) / s.RecoverSeconds); f.Red = math.saturate(f.Red - dt * hard * 0.25f / s.WhiteSeconds + dt * air * (1f - hard) / 120f);
             var w = new Wish { Strength = math.saturate(0.22f + 0.23f * f.Red + 0.55f * math.sqrt(f.White)) };
             float3 line = math.normalizesafe(pull.LineDirection, new float3(0, 1, 0)), away = -line; away.y = 0; away = math.normalizesafe(away, f.Forward); float3 side = math.cross(new float3(0, 1, 0), away) * f.Hand;
+            float3 den = f.Home - f.Pos; float far = math.length(den); bool toCover = s.Cover > 0f && far < Mind.KnowsHome; if (toCover) { den.y = 0; away = math.normalizesafe(math.lerp(away, math.normalizesafe(den, away), 0.8f * math.saturate(far - 0.5f)), away); side = math.cross(new float3(0, 1, 0), away) * f.Hand; if (f.Contact == HookContact.Mouthed) { w.Toward = math.normalizesafe(away + new float3(0, -0.2f, 0)); w.Speed = 1.2f; return w; } } // a fish of the wreck turns back to it with its prize, and once hooked it digs for it
             if (f.Contact == HookContact.Mouthed) { w.Toward = math.normalizesafe(f.Forward + new float3(0, -0.2f, 0)); w.Speed = 0.25f; return w; } // chewing, settling back to the sand
             float feel = pull.LineTensionN / (6f * math.pow(f.Kg, 2f / 3f)), jerk = (pull.LineTensionN - f.LastPull); f.LastPull += jerk * math.min(1f, dt * 4f); jerk /= 6f * math.pow(f.Kg, 2f / 3f);
             if (bagged) { w.Toward = f.Forward; w.Speed = 0.3f; w.Shake = 0.35f + 0.65f * f.White; f.Running = 0; f.Effort = w.Shake; return w; } // it beats against the mesh, less and less
             if (scared && f.LastRuns < MostLastRuns) { f.White = math.max(f.White, LastReserve / (1f + 0.5f * f.LastRuns)); f.LastRuns++; f.Running = 1; f.Held = 0; }
             bool daylight = depthM < 2.5f; // the bright surface and the boat frighten it into a last run
-            if (f.Running == 0 && f.White > 0.22f && (jerk > 0.35f || feel > 1.1f || daylight && f.White > 0.12f || f.HookedAt + 1.0 > pull.Time)) { f.Running = 1; f.Held = 0; }
+            if (f.Running == 0 && f.White > 0.22f && (jerk > 0.35f || feel > s.RunsAt || daylight && f.White > 0.12f || f.HookedAt + 1.0 > pull.Time)) { f.Running = 1; f.Held = 0; }
             if (f.Running == 1) { if (f.Held > 2f + 7f * f.White || f.White < 0.06f) { f.Running = 2; f.ShakeTimer = 0.5f + 0.9f * f.White; f.ShakeCount++; f.Hand = -f.Hand; } }
             else if (f.Running == 2) { f.ShakeTimer -= dt; w.Shake = feel > 0.05f || pull.SlackSeconds > 0 ? 1f : 0.4f; if (f.ShakeTimer <= 0) f.Running = 0; }
             f.Effort = math.lerp(f.Effort, f.Running == 1 ? 1f : f.Running == 2 ? 0.6f : 0.35f, 1f - math.exp(-dt * 6f));

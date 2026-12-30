@@ -1,6 +1,6 @@
 # Fish that sense the bait
 
-Workstream 03 of ADR-001, first species: summer flounder. Code: `Assets/_Project/Scripts/FishSim`, tests: `Assets/_Project/Tests/FishSim`.
+Workstream 03 of ADR-001. Species: summer flounder, and black sea bass (see [Black sea bass](#black-sea-bass)). Code: `Assets/_Project/Scripts/FishSim`, tests: `Assets/_Project/Tests/FishSim`.
 
 A fish decides from what reaches its eyes, ears, side and nose. There is no bite chance, no lure list and no random number in any decision to approach, take or spit. Two fish differ because of who they are (size, boldness), how full they are and what they remember.
 
@@ -28,7 +28,7 @@ Each change of mind posts one `FishDiagnosticTrace` with the signal, the thresho
 5. Drawing: `CopyAgents`, `TryGetDetail` (gaze, jaw, buried share) for the eyes, and `CopyJoints` to bend a hooked fish. Sonar: `WriteProxies`.
 6. When a cast ends (`CastOpen` 0) or the next one begins (another `CastId`), the fish on that line comes off by itself on the next Meso step and swims away. That covers a reset and a broken line. It also holds for a landed fish, so take that one out of the water in the same tick as the tackle's `Landed()`: `Pack` it if it may be let go later, then `Remove` it. To let it go, `Unpack` and then `Release`, which keeps its memory of the bait. The PC that runs a fish must therefore see that angler's `LureTelemetryState`.
 
-### Old code this replaces, for the flounder
+### Old code this replaces, for the flounder and the sea bass
 
 - `Core/Fish.cs`: `LookForLure`, `LureAppeal`, `FeedingDrive`, the Investigate, Stalk and Strike rolls in `Think`, `ChooseGoal` and the swimming.
 - `Core/Species.cs`: `LureAffinity`.
@@ -36,6 +36,60 @@ Each change of mind posts one `FishDiagnosticTrace` with the signal, the thresho
 - `Tests/EditMode/CoreTests.cs`: the tests of those rolls, once no species uses them.
 
 The other species still need the old code until they have a `FishSpecies` of their own.
+
+## Black sea bass
+
+Added 30 December 2026 on top of `fish-landing` 3922487. It uses the same senses, mind, mouth and skeleton as the flounder with its own numbers (`FishSpecies.BlackSeaBass`, id 8). What is different:
+
+- **Where it lives.** It hovers 0.3 to 1.9 m above the bottom, close to steel, inside or beside a wreck. It picks a new spot every 15 to 45 seconds, a few metres round its home. One that starts on open sand looks for a wreck and moves in. In the dark it lies low by its home. It feels steel through `ISolidField`, like every fish here.
+- **Food.** It takes a bait well off the bottom as gladly as one on it. It takes an interest in a bait that lies still, and a line puts it off less than a flounder. The farther a bait is from its wreck, the less it is worth leaving for.
+- **Fright.** It dives for its home and stays there. It doesn't freeze on the sand.
+- **Senses.** It hears pressure through its swim bladder as well as the movement of the water, so it hears higher and fainter sounds, and it takes a louder one to frighten it. Its eye is more sensitive at night than by day.
+- **Body and fight.** It swims back up, bends sideways and its bladder carries its weight. Hooked, it turns for its home and answers every steady pull with another run, until its fast muscle is empty.
+
+### What the game has to do
+
+1. Call `Populate(FishSpecies.BlackSeaBass, count, centre, radius, 0.9f, 0.25f, 4.5f, seed)` next to the call for flounder, with a centre and radius that take in the wrecks. `ISolidField` must answer first.
+2. Stop the old sea bass code (`Core/Fish.cs`) on the reef when the new rod is on, as for the flounder. The numbers in `Core/Species.cs` can stay for prices and names.
+3. Draw it with the length in `FishAgentState.LengthM`. For the same weight it is 6 % longer than `LengthCoeff` 16 in `Core/Species.cs` gives.
+4. `FishAgentState.Rotation`, `HookedView.Up` and `FishDetail` mean the same as before: up is its back. The angles from `CopyJoints` bend it about its up axis, sideways, where those of a flounder bend it up and down.
+5. The bytes of a packed fish have not changed (FSH4), but a PC with an older build refuses a sea bass, so every PC needs this build.
+
+### Where its numbers come from
+
+| Measured | Value | Source |
+|---|---|---|
+| Length and weight | 0.01148 g/cm^3.04, total length | [FishBase](https://fishbase.se/summary/361) |
+| Colours it sees best | 485 and 540 nm, adults | [Horodysky 2013](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3863422/) |
+| Light at which the eye works at half strength | 0.74 log cd/m2 by day, 0.75 log units more sensitive at night. The paper prints the first value without "log" once; its comparison with the other species only fits log units | the same |
+| Hearing | best at 150 Hz, some fish answer at 1000 Hz, thresholds from 77 dB re 1 uPa in fish of 28 cm and 90 dB in fish of 41 cm | [Stanley 2020](https://www2.whoi.edu/site/amooney/wp-content/uploads/sites/31/2020/07/Stanley_Mooney-etal-2020-1.pdf) |
+| Warmth and oxygen | spare breath peaks at 24.4 C; critical oxygen 21 % of saturation at 17 C | [Slesinger 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC6564031) |
+| Living by structure | shallow, rough, coarse ground | [Fabrizio 2013](https://int-res.com/abstracts/meps/v482/p241-253) |
+| Range over a summer | 14 to 736 ha, so it does travel between structures. In the game it keeps to one wreck for as long as you fish there | [Fabrizio 2014](https://scholarworks.wm.edu/vimsarticles/547) |
+| Food | crabs, shrimp, fish and squid | [McMahan 2020](https://repository.library.noaa.gov/view/noaa/58259/noaa_58259_DS1.pdf) |
+
+Estimates: body outline, sharpness of the eye, smell, swimming and burst speed, jaw strength (27 N per kg^(1/3), flounder 22), mouth size, muscle endurance, distance from cover, how calm it is about sound, appetite against temperature, interest in still food, and how strongly the tail grips when it beats on the spot. I found no measured swimming speed, bite force or jaw strength for this species.
+
+### Results in the test sea, 16 m deep, 17 C, a block as big as a subway car
+
+| Test | Result |
+|---|---|
+| 30 sea bass for 9 minutes | half of the time within 0.5 m of steel, 90 % within 1.7 m; median 1.1 m above the sand. The 30 flounder in the same sea stayed on the sand |
+| 8 fish put down 14 m from the middle of the wreck | all 8 found it within 15 minutes |
+| 8 cm squid strip drifted past, of 40 fish | along the wreck 34, 1.5 m up 34 (flounder 2), 6 m from the wreck 33, 15 m away 0, reeled at 1.8 m/s 0, 30 cm long 0, in 6 C 3, with little oxygen 0, on thick line 26, hard lure 27 |
+| Top speed | 1.7 m/s at 0.4 kg, 1.9 at 0.9 kg, 2.1 at 3 kg |
+| Real rod and net, 12 fish of 0.4 to 4 kg | 9 hooked, 9 landed. The 3 of 0.4 kg let go of the 12 cm strip, which is long for them, before the late strike |
+| Real rod, 20 sea bass and 40 flounder round a wreck, 12 drops of up to 150 s | 8 sea bass and 1 flounder hooked, 8 landed, 1 still on after two minutes at the boat |
+| Time | 44 flounder 0.045 ms a tick; with 48 sea bass 0.136 ms, .NET, without Burst |
+
+The 53 older fish tests print the same results as before for flounder.
+
+### Known limits
+
+- Its bladder keeps its lift at every depth. A real one swells on the way up, so a real sea bass from 16 m floats when it is let go. That belongs to the pressure injury planned for Milestone 2.
+- When a bait is too far from its wreck, the explanation after the cast says `BelowThreshold`, because the contracts have no reason for it.
+- They don't school or follow each other. They gather because they like the same places.
+- The flounder's tail grips the water less than it should when it pulls on the spot, so a flounder on a short line pulls weakly. Left alone here so that its results don't change.
 
 ## Where the numbers come from
 
@@ -110,7 +164,7 @@ The 304 fish were timed both around one player and split around eight players 70
 
 ## Known limits
 
-- One species. The other fish keep their old behaviour.
+- Two species, both of the Jersey reef. The other fish keep their old behaviour.
 - The skeleton of a hooked fish touches steel at its head, middle and tail only, so a tail fin can still poke into a sharp corner. The line itself isn't stopped by steel here; that belongs to workstream 02.
 - Fish don't notice each other, apart from not sharing one hook.
 - In the hooked body, water forces at large angles, or above 4 m/s, fall back to plain drag [E].
