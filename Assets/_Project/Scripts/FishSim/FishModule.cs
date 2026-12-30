@@ -188,8 +188,8 @@ namespace Leviathan.FishSim
             {
                 if (!Mine(a) || a.HasBones) continue; ref var f = ref a.F; float top = a.Kind.River ? world.Surface.Sample(f.Pos.x, f.Pos.z, time).Height : 0f;
                 if (a.Kind.River && Leaping(a, top, time, dt)) continue;
-                if (!a.Near && f.Activity != FishActivity.Flee && (tick + (int)f.Id) % 4 != 0) { if (a.Want.Speed > 0) { f.Pos = FreeBody.Outside(world.Solids, f.Pos + f.Vel * dt, f.Forward, f.Length, FreeBody.Girth(a.Kind, f.Length), ref f.Vel); { float low = -world.Water.Sample(f.Pos).Depth + 0.05f; f.Pos.y = a.Kind.Cover > 0f ? math.max(f.Pos.y, low + 0.1f) : low; } } continue; } // out of everyone's reach
-                var here = a.Here = world.Water.Sample(f.Pos); float3 before = f.Pos + f.Forward * (0.47f * f.Length); FreeBody.Step(a.Kind, ref f, a.Want, world.Water, world.Solids, here, dt, top);
+                if (!a.Near && f.Activity != FishActivity.Flee && (tick + (int)f.Id) % 4 != 0) { if (a.Want.Speed > 0 && (!a.Kind.River || !Uphill(f, f.Pos + f.Vel * dt, top, time) && FreeBody.Room(a.Kind, world.Water.Sample(f.Pos + f.Vel * dt)) > math.min(0.3f - top, world.Water.Sample(f.Pos).Depth - 0.03f))) { f.Pos = FreeBody.Outside(world.Solids, f.Pos + f.Vel * dt, f.Forward, f.Length, FreeBody.Girth(a.Kind, f.Length), ref f.Vel); { float low = -world.Water.Sample(f.Pos).Depth + 0.05f; f.Pos.y = a.Kind.River ? math.max(f.Pos.y, low - 0.05f + 0.3f * f.Length) : a.Kind.Cover > 0f ? math.max(f.Pos.y, low + 0.1f) : low; } } continue; } // out of everyone's reach
+                var here = a.Here = world.Water.Sample(f.Pos); float3 before = f.Pos + f.Forward * (0.47f * f.Length); float3 old = f.Pos; FreeBody.Step(a.Kind, ref f, a.Want, world.Water, world.Solids, here, dt, top); if (a.Kind.River && Uphill(f, f.Pos, top, time)) { f.Pos = old; f.Vel = default; }
                 if (!a.Want.Snap) continue; float3 after = f.Pos + f.Forward * (0.47f * f.Length); float reach = a.Kind.GrabRadius * f.Length;
                 for (int i = 0; i < lureCount; i++)
                 {   // Did the open mouth really meet the bait? Both moved during this tick.
@@ -202,24 +202,29 @@ namespace Leviathan.FishSim
             foreach (uint id in gone) Remove(id); gone.Clear();
         }
 
+        /// <summary>Nothing swims up a waterfall: is the water there higher than here, and higher than its own pool?</summary>
+        bool Uphill(in FishCore f, float3 to, float top, double time) { float level = world.Surface.Sample(to.x, to.z, time).Height; return level > top + 0.01f && level > world.Surface.Sample(f.Home.x, f.Home.z, time).Height + 0.6f; }
+
         /// <summary>Takes a salmon to the place where it wants to leap, up and through the air. False while it is just a swimming fish.</summary>
         bool Leaping(Agent a, float top, double time, float dt)
         {
             ref var f = ref a.F; if (f.Leap == LeapStage.None) return false; if (f.Leap == LeapStage.SwimsThere)
             {
-                if (f.Activity == FishActivity.Flee || f.Chasing != 0 || (f.LeapTimer -= dt) < -40f) { f.Leap = LeapStage.None; f.LeapTimer = 60f; return false; }
+                if (f.Activity == FishActivity.Flee || f.Chasing != 0 || (f.LeapTimer -= dt) < -90f) { f.Leap = LeapStage.None; f.LeapTimer = 60f; return false; }
                 // It starts deep, as far back and down as its angle asks, so that it has room to get up speed.
                 float rise = f.LeapGo.y, deep = math.clamp(world.Water.Sample(f.LeapAt).Depth + top - 0.4f * f.Length, 0.3f, 2.2f); float3 start = f.LeapAt - f.LeapGo * (deep / math.max(0.3f, rise)), to = start - f.Pos; float d = math.length(to);
                 if (d < 0.35f) { f.Leap = LeapStage.Sprints; f.LeapTimer = 0; } else { a.Want = new Intent { Activity = FishActivity.Cruise, Toward = to / d, Speed = math.min(a.Kind.Shamble, 0.25f + d) }; return false; }
             }
-            f.LeapTimer += dt; bool told = River.Leap(a.Kind, ref f, world.Water.Sample(f.Pos).Flow, top, world.Solids, dt, out var e); if (f.Leap == LeapStage.Sprints && f.LeapTimer > 3f) f.Leap = LeapStage.None; // held down by the water
+            f.Activity = FishActivity.Leap; f.LeapTimer += dt; float3 was = f.Pos;
+            if (f.Leap == LeapStage.InTheAir && world.Falls != null) { var fall = world.Falls.Sample(f.Pos); if (fall.Share > 0f) { float3 rel = fall.Velocity - f.Vel; float side = FreeBody.Girth(a.Kind, f.Length) * f.Length; f.Vel += rel * math.min(1f, 500f * fall.Share * side * math.length(rel) / f.Kg * dt); } } /* the falling water beats it down */ bool told = River.Leap(a.Kind, ref f, world.Water.Sample(f.Pos).Flow, top, world.Solids, dt, out var e); if (f.Leap == LeapStage.Sprints && f.LeapTimer > 3f) f.Leap = LeapStage.None; // held down by the water
+            if (!e.Climbed && (-FreeBody.Room(a.Kind, world.Water.Sample(f.Pos)) > f.Pos.y - 0.1f * f.Length || world.Surface.Sample(f.Pos.x, f.Pos.z, time).Height > f.LeapAt.y + 0.8f)) { f.Pos.x = was.x; f.Pos.z = was.z; f.Vel.x *= -0.2f; f.Vel.z *= -0.2f; } // rock or falling water: it bumps against it and falls back
             if (told) { e.Time = time; if (breaks.Count >= 64) breaks.Dequeue(); breaks.Enqueue(e); if (e.Climbed) gone.Add(f.Id); }
-            if (f.Leap == LeapStage.None) { f.LeapTimer = Next(ref f); a.Want = new Intent { Activity = FishActivity.Cruise, Toward = math.normalizesafe(f.Goal - f.Pos, f.Forward), Speed = a.Kind.Shamble * 0.5f }; }
+            if (f.Leap == LeapStage.None) { f.Activity = FishActivity.Cruise; f.LeapTimer = Next(ref f); a.Want = new Intent { Activity = FishActivity.Cruise, Toward = math.normalizesafe(f.Goal - f.Pos, f.Forward), Speed = a.Kind.Shamble * 0.5f }; }
             return true;
         }
         /// <summary>Seconds until it feels like leaping again: fresh fish are the restless ones. From its seed, like where it wanders. No bite hangs on it.</summary>
         static float Next(ref FishCore f) { f.Wander = Mix(f.Wander + 1); return (150f + 450f * Hash(f.Wander, 6)) * (1.6f - 0.8f * River.Freshness(FishSpecies.Get(f.Species), f.Days)); }
-        /// <summary>Its next leap. Either at the falls, or just up and over near its lie, which is what shows an angler where fish rest. After three falls back from the high places it turns to the lowest one.</summary>
+        /// <summary>Its next leap. Either at the falls, or just up and over near its lie, which is what shows an angler where fish rest. One time in three it follows the smaller stream to the lowest one, and after three falls back from the high places always.</summary>
         void PlanLeap(FishSpecies s, ref FishCore f)
         {
             uint h = Mix(f.Wander + 77u); bool falls = leaps.Count > 0 && Hash(h, 1) < 0.65f * River.Freshness(s, f.Days) + 0.1f; float burst = s.BurstFor(f.Length); f.Leap = LeapStage.SwimsThere; f.LeapTimer = 0;
@@ -228,7 +233,7 @@ namespace Leviathan.FishSim
                 var w = world.Water.Sample(f.Goal); float3 up = math.normalizesafe(new float3(-w.Flow.x, 0, -w.Flow.z), f.Forward), side = new float3(up.z, 0, -up.x); float an = (Hash(h, 2) - 0.5f) * 2f, steep = math.radians(35f + 35f * Hash(h, 3)); f.LeapRise = 0; f.LeapGap = 0;
                 f.LeapAt = f.Goal + (up * (0.6f + Hash(h, 4)) + side * an) * 1f; f.LeapAt.y = world.Surface.Sample(f.LeapAt.x, f.LeapAt.z, last).Height; f.LeapGo = math.normalize((up + side * an * 0.7f)) * math.cos(steep) + new float3(0, math.sin(steep), 0); return;
             }
-            int pick = (int)(Hash(h, 2) * leaps.Count); if (f.Tries >= 3) for (int i = 0; i < leaps.Count; i++) if (leaps[i].Rise < leaps[pick].Rise) pick = i; f.Tries = (byte)math.min(200, f.Tries + 1);
+            int pick = (int)(Hash(h, 2) * leaps.Count); if (f.Tries >= 3 || Hash(h, 6) < 0.35f) for (int i = 0; i < leaps.Count; i++) if (leaps[i].Rise < leaps[pick].Rise) pick = i; f.Tries = (byte)math.min(200, f.Tries + 1);
             var l = leaps[pick]; f.LeapAt = l.At + new float3(l.Toward.z, 0, -l.Toward.x) * ((Hash(h, 3) - 0.5f) * l.Width); f.LeapRise = l.Rise; f.LeapGap = l.Gap;
             float tan = math.clamp(2f * math.min(l.Rise, burst * burst / 19.6f) / l.Gap, 1f, 4f), c = 1f / math.sqrt(1f + tan * tan); f.LeapGo = l.Toward * c + new float3(0, tan * c, 0); // the top of the flight over the lip
         }
@@ -370,18 +375,19 @@ namespace Leviathan.FishSim
             ref var f = ref a.F; if (a.HasBones || f.Leap != LeapStage.None || f.Activity == FishActivity.Flee || f.Chasing != 0) return;
             if (f.GoalTimer <= 0f)
             {
-                float3 up = math.normalizesafe(new float3(-here.Flow.x, 0, -here.Flow.z), f.Forward); float eager = 0.012f * River.Freshness(a.Kind, f.Days), best = LieWorth(a, f.Home) + 0.12f; float3 pick = f.Home;
+                float3 up = math.normalizesafe(new float3(-here.Flow.x, 0, -here.Flow.z), f.Forward); float eager = 0.012f * River.Freshness(a.Kind, f.Days), best = LieWorth(a, f.Home) + 0.25f; float3 pick = f.Home;
                 for (int k = 0; k < 10; k++) { uint h = Mix(f.Wander + (uint)k * 31337u); float r = 1.5f + 18f * Hash(h, 1) * Hash(h, 4), an = Hash(h, 2) * 2f * math.PI; var p = f.Home + new float3(math.cos(an) * r, 0, math.sin(an) * r); var w = world.Water.Sample(p); p.y = 0.35f * f.Length - w.Depth; float v = LieWorth(a, p) + eager * math.dot(p - f.Home, up); if (v > best) { best = v; pick = p; } }
-                f.Wander = Mix(f.Wander + 1); f.Home = f.Goal = pick; f.GoalTimer = 60f + 200f * Hash(f.Wander, 5);
+                f.Wander = Mix(f.Wander + 1); f.Home = f.Goal = pick; f.GoalTimer = 240f + 600f * Hash(f.Wander, 5);
             }
             if ((f.LeapTimer -= dt) <= 0f && f.White > 0.8f && f.Fear < 0.2f && f.BaitToken == 0 && here.TempC > 6f && world.Water.Constants.SurfaceLux > 5f) PlanLeap(a.Kind, ref f);
         }
-        /// <summary>What a lie gives: a gentle current to breathe and hold in, water over its back, a stone to lie by, and room beside the next fish.</summary>
+        /// <summary>What a lie gives: a gentle current to breathe and hold in, water over its back, a stone to lie by, and room beside the next fish. Real lies are about 1.3 m deep [M], so more depth than that is worth nothing extra.</summary>
         float LieWorth(Agent a, float3 p)
         {
-            var s = a?.Kind ?? FishSpecies.AtlanticSalmon; float own = a?.F.Length ?? 0.6f; var w = world.Water.Sample(p); float deep = w.Depth + world.Surface.Sample(p.x, p.z, last).Height, stone = world.Solids.Sample(p).Distance; if (deep < 0.7f || stone < 0.25f) return -5f;
-            foreach (var o in fish) if (o != a && o.Kind.River && math.distancesq(o.F.Goal.xz, p.xz) < 1.2f * own * own) return -5f;
-            float v = (math.length(w.Flow) - s.LieFlow) / 0.22f; return math.exp(-0.5f * v * v) + 0.6f * math.saturate((deep - 0.7f) / 1f) + 0.45f * math.exp(-math.max(0f, stone - 0.4f) / 0.7f) - 0.8f * math.saturate(w.Turbulence / 0.6f);
+            var s = a?.Kind ?? FishSpecies.AtlanticSalmon; float own = a?.F.Length ?? 0.6f; var w = world.Water.Sample(p); if (w.SurfaceY + w.Depth <= 0f) return -5f; /* dry land */ float level = world.Surface.Sample(p.x, p.z, last).Height; if (a != null && level > world.Surface.Sample(a.F.Home.x, a.F.Home.z, last).Height + 0.6f) return -5f; /* above the falls */ float deep = w.Depth + level, stone = world.Solids.Sample(p).Distance; if (deep < 0.7f || stone < 0.25f) return -5f;
+            float crowd = 0; foreach (var o in fish) if (o != a && o.Kind.River) { float d2 = math.distancesq(o.F.Goal.xz, p.xz); if (d2 < 1.2f * own * own) return -5f; if (d2 < 9f) crowd += 0.1f; }
+            float rise = 0; for (int k = 0; k < 6; k++) { float an = k * math.PI / 3f; var q = world.Water.Sample(p + new float3(math.cos(an), 0, math.sin(an))); float up = w.Depth - q.Depth; if (q.SurfaceY + q.Depth <= 0f || up < 0.1f) continue; q = world.Water.Sample(p + new float3(math.cos(an), 0, math.sin(an)) * 3f); if (q.SurfaceY + q.Depth > 0f) rise = math.max(rise, math.min(up, up - (w.Depth - q.Depth))); } // in a river the stones may be part of the bed: up, and down again behind it, or it is the bank
+            float v = (math.length(w.Flow) - s.LieFlow) / 0.22f; return math.exp(-0.5f * v * v) + 0.6f * math.saturate((deep - 0.7f) / 0.6f) + 0.6f * math.max(math.exp(-math.max(0f, stone - 0.4f) / 0.7f), math.saturate(rise / 0.4f)) - 0.8f * math.saturate(w.Turbulence / 0.6f) - crowd;
         }
         /// <summary>The next spot for a fish that lives by a wreck: a few metres round its home, or farther while it hasn't found steel yet. A better place becomes its new home.</summary>
         void Around(FishSpecies s, ref FishCore f)

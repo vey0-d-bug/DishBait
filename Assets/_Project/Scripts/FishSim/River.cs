@@ -45,10 +45,10 @@ namespace Leviathan.FishSim
             float used = f.Stale * f.LikeStale(b.Length, b.Bright, b.Flash, b.WobbleHz), known = f.FearOf(b.Length, b.Bright, b.Flash, b.WobbleHz, 0f, now), line = math.saturate((b.LineRatio - 1f) / 6f) * (0.5f + wary) * s.LineShy;
             float urge = s.Urge * math.lerp(0.65f, 1.35f, f.Boldness) * f.Vigour * sure * crossing * mood * fresh * dim * (1f + 2.8f * f.Urged) * (1f - used) * (1f - known) * (1f - 0.6f * line);
             float leaves = math.max(0f, math.distance(b.At, f.Home) - 1.5f * s.Reach) * 0.12f, reach = s.BurstFor(f.Length) * (0.35f + 0.25f * f.White), speed = math.length(b.Velocity), chase = speed > reach * 0.5f ? math.pow((speed - reach * 0.5f) / (reach * 0.5f), 2f) * 0.35f : 0f, tired = math.max(0f, 0.6f - f.White) * 0.7f;
-            // The biggest thing that speaks against it, for the explanation after the cast. The contracts have no reasons yet for "seen too often", "days in the pool", "too bright" and "too far from its lie".
+            // The biggest thing that speaks against it, for the explanation after the cast.
             float most = 0.02f; TraceReason said = TraceReason.BelowThreshold; void Against(TraceReason r, float x) { if (x > most) { most = x; said = r; } }
-            Against(TraceReason.BelowThreshold, (1f - near) * 0.9f); Against(speed > s.FlyPace ? TraceReason.TooFast : TraceReason.TooSlow, 1f - pace); Against(TraceReason.TooSlow, 1f - alive); Against(b.Length > BestFly(w.TempC, f.Length) ? TraceReason.TooLarge : TraceReason.BelowThreshold, 1f - size);
-            Against(TraceReason.KnownLure, math.max(used, known)); Against(TraceReason.LineSeen, 0.6f * line); Against(TraceReason.NotHungry, 1f - fresh); Against(w.Oxygen < s.MinOxygen + 1.5f ? TraceReason.LowOxygen : w.TempC < s.TempOpt ? TraceReason.WaterTooCold : TraceReason.WaterTooWarm, 1f - mood);
+            Against(TraceReason.TooFarFromHome, (1f - near) * 0.9f); Against(TraceReason.TooBright, 1.5f * (1f - dim)); Against(speed > s.FlyPace ? TraceReason.TooFast : TraceReason.TooSlow, 1f - pace); Against(TraceReason.TooSlow, 1f - alive); Against(b.Length > BestFly(w.TempC, f.Length) ? TraceReason.TooLarge : TraceReason.BelowThreshold, 1f - size);
+            Against(TraceReason.SeenTooOften, used); Against(TraceReason.KnownLure, known); Against(TraceReason.LineSeen, 0.6f * line); Against(TraceReason.SettledIn, 1f - fresh); Against(w.Oxygen < s.MinOxygen + 1.5f ? TraceReason.LowOxygen : w.TempC < s.TempOpt ? TraceReason.WaterTooCold : TraceReason.WaterTooWarm, 1f - mood);
             Against(TraceReason.Tired, tired * 2f); Against(TraceReason.TooFast, chase * 2f); Against(f.FleeWhy == TraceReason.Detected ? TraceReason.SpookedByNoise : f.FleeWhy, f.Fear); why = said;
             return urge - leaves - chase - tired - f.Fear * 0.5f;
         }
@@ -87,8 +87,8 @@ namespace Leviathan.FishSim
             float unit = 6f * math.pow(f.Kg, 2f / 3f), feel = pull.LineTensionN / unit, jerk = pull.LineTensionN - f.LastPull; f.LastPull += jerk * math.min(1f, dt * 4f); jerk /= unit; float top = s.BurstFor(f.Length) * (0.45f + 0.55f * f.White) / f.Length;
             if (bagged) { w.Toward = f.Forward; w.Speed = 0.3f; w.Shake = 0.35f + 0.65f * f.White; f.Running = 0; f.Effort = w.Shake; return w; }
             float3 away = -math.normalizesafe(pull.LineDirection, new float3(0, 1, 0)); away.y = 0; away = math.normalizesafe(away, f.Forward); float3 side = math.cross(new float3(0, 1, 0), away) * f.Hand;
-            if (scared && f.LastRuns < (jabbed ? math.min(Leviathan.FishSim.Fight.JabRuns, s.LastRuns(f.Kg) + 1) : s.LastRuns(f.Kg))) { f.White = math.max(f.White, s.LastReserve(f.Kg) / (1f + 0.5f * f.LastRuns)); f.LastRuns++; f.Running = 1; f.Held = 0; }
-            bool spent = f.White <= 0.2f; if (f.Running == 0 && f.White > 0.2f && (jerk > 0.35f || feel > s.RunsAt || f.Held > 6f + 5f * (1f - f.White) || f.HookedAt + 1.0 > pull.Time)) { f.Running = 1; f.Held = 0; }
+            if (scared && f.LastRuns < (jabbed ? math.min(Leviathan.FishSim.Fight.JabRuns, s.LastRuns(f.Kg) + 1) : s.LastRuns(f.Kg))) { f.White = math.max(f.White, s.LastReserve(f.Kg) / (1f + 0.5f * f.LastRuns)); f.LastRuns++; f.Running = 1; f.Held = 0; f.Beaten = 0; }
+            if (f.White <= 0.2f) f.Beaten = 1; else if (f.White > 0.45f) f.Beaten = 0; bool spent = f.Beaten != 0; if (f.Running == 0 && !spent && (jerk > 0.35f || feel > s.RunsAt || f.Held > 6f + 5f * (1f - f.White) || f.HookedAt + 1.0 > pull.Time)) { f.Running = 1; f.Held = 0; }
             if (f.Running == 1 && (f.Held > 1.5f + 5f * f.White || f.White < 0.05f)) { f.Hand = -f.Hand; f.ShakeCount++; f.Held = 0; f.Running = (byte)(f.White > (f.ShakeCount % 2 == 1 ? 0.25f : 0.6f) && depthM < 4f ? 3 : 2); f.ShakeTimer = 0.4f + 0.8f * f.White; } // a run ends in a leap while it has the strength, else in a shake of the head
             else if (f.Running == 3 && (body.Wet < 0.2f && body.Velocity.y < 0f || f.Held > 2.2f)) { f.Running = 2; f.ShakeTimer = 0.4f + 0.8f * f.White; }
             else if (f.Running == 2 && (f.ShakeTimer -= dt) <= 0f) { f.Running = 0; f.Held = 0; }
@@ -103,7 +103,8 @@ namespace Leviathan.FishSim
                     if (spent) { w.Toward = math.normalizesafe(f.Forward + new float3(0, -0.1f, 0)); w.Speed = 0.25f; w.Strength *= 0.5f; break; } // beaten: it rolls and comes along with the line, until it has its breath back or something scares it
                     w.Toward = math.normalizesafe(-down + side * 0.3f + new float3(0, depthM < 1f ? -0.8f : -0.25f, 0)); w.Speed = (0.5f + 0.9f * f.Red) * math.max(0.3f, f.White + 0.2f) + math.length(flow) / f.Length * (1f - tired); break;
             }
-            float thin = math.saturate((1.1f - here.Depth) / 0.5f); if (thin > 0f && !spent) { float3 back = f.Home - f.Pos; back.y = 0; w.Toward = math.normalizesafe(math.lerp(w.Toward, math.normalizesafe(back, w.Toward), 0.85f * thin), w.Toward); } // it feels the bottom come up and turns back to deep water
+            float3 lair = f.Home - f.Pos; lair.y = 0; float strays = math.saturate((math.length(lair) - 12f) / 14f); if (!spent && f.Running != 3 && strays > 0f) w.Toward = math.normalizesafe(math.lerp(w.Toward, math.normalizesafe(lair, w.Toward) + new float3(0, -0.1f, 0), 0.8f * strays), w.Toward); // it knows its pool, and turns before it leaves it [E]
+            float thin = math.saturate((1.1f - (here.Depth + f.Pos.y + depthM)) / 0.5f); if (thin > 0f && !spent) { float3 back = f.Home - f.Pos; back.y = 0; w.Toward = math.normalizesafe(math.lerp(w.Toward, math.normalizesafe(back, w.Toward), 0.85f * thin), w.Toward); } // it feels the bottom come up and turns back to deep water
             return w;
         }
 

@@ -14,7 +14,7 @@ namespace Leviathan.Tests.FishSim
     {
         static readonly FishSpecies S = FishSpecies.AtlanticSalmon;
         public static FishCore Core(FishLab w, uint id) { var bytes = new byte[FishModule.PacketBytes]; Assert.Greater(w.Fish.Pack(id, w.Player, bytes), 0); return FishModule.Peek(bytes); }
-        public static RigDescriptor Fly(uint id = 1, float length = 0.035f) => new RigDescriptor { RigId = id, LengthM = length, SilhouetteAreaM2 = length * length * 0.35f, MassKg = 0.0005f, LeaderDiameterMm = 0.28f, Reflectance = new float3(0.12f, 0.10f, 0.12f), Scent = CompoundProfile.None, Feel = MouthFeel.SoftPlastic };
+        public static RigDescriptor Fly(uint id = 1, float length = 0.035f) => new RigDescriptor { RigId = id, LengthM = length, SilhouetteAreaM2 = length * length * 0.35f, MassKg = 0.0005f, LeaderDiameterMm = 0.28f, Reflectance = new float3(0.12f, 0.10f, 0.12f), Scent = CompoundProfile.None, Feel = MouthFeel.Fly, HookGapMm = 9 };
         /// <summary>A run 1.8 m deep, slower near the bottom.</summary>
         static FishLab Run(float speed = 0.7f) { var w = new FishLab { Murk = 0.5f, Temp = 13, Oxygen = 10, Lux = 20000 }; w.Shape = p => (1.8f, new float3(speed * math.pow(math.saturate(math.max(0.02f, p.y + 1.8f) / 1.8f), 0.3f), 0, 0), 0.05f); return w; }
 
@@ -109,7 +109,7 @@ namespace Leviathan.Tests.FishSim
                 var c = Core(w, id); while (w.Fish.TryTakeSurfaceBreak(out var b)) if (b.Out) leaps++; bool air = c.Running == 3 || w.Fish.TryGetCatch(1, out var v) && v.Wet < 0.4f; if (c.Running == 1 && was != 1) runs++; if (c.Running != 0 && c.Running != was) { longest = math.max(longest, quiet); quiet = 0; } else quiet += 1f / 60; was = c.Running; high = math.max(high, c.Pos.y);
                 line.DragN = air && bows ? 2f : drag; line.Belly = air && !bows ? 0.7f * drag : 1.2f; line.Reel = c.Running == 1 || air && bows ? 0 : 0.9f; float ahead = c.Pos.x - 2 - feet.x; feet.x += math.clamp(ahead, -1.2f / 60, 1.2f / 60); feet.z += math.clamp(c.Pos.z + 5 - feet.z, -0.6f / 60, 0.6f / 60); line.RodTip = feet; float d = math.distance(feet, c.Pos);
                 if (print && w.Now > next) { next = w.Now + 5; TestContext.WriteLine($"  {w.Now - bit,4:F0} s at ({c.Pos.x:F0}, {c.Pos.y:F1}, {c.Pos.z:F0}) line {d:F0} m {line.Tension:F0} N, state {c.Running}, speed {math.length(c.Vel):F1}, white {c.White:F2} red {c.Red:F2} tear {c.Tear:F2} depth {c.Depth:F1}"); }
-                if (line.Seen.Last() != HookContact.Hooked) { end = "lost"; return true; } if (d < 4.2f && c.White < 0.2f && c.Running != 1) { end = "landed"; return true; } if (c.Pos.x > lie.x + 45) { end = "left the pool"; return true; } return false;
+                if (line.Seen.Last() != HookContact.Hooked) { end = "lost"; return true; } if (d < 4.2f && c.Beaten != 0 && c.Running != 1) { end = "landed"; return true; } if (c.Pos.x > lie.x + 45) { end = "left the pool"; return true; } return false;
             }); var z = Core(w, id); Assert.AreEqual(0, w.Fish.Resets); return (end, w.Now - bit, leaps, runs, longest, high, z.Pos.x - lie.x, z.Tear, true);
         }
         [Test] public void FightLengths()

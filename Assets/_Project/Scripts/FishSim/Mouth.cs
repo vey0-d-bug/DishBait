@@ -19,14 +19,14 @@ namespace Leviathan.FishSim
         /// <summary>How long it keeps something in its mouth before it knows better (design document 03). Hungry and careless fish hold on longest.</summary>
         public static float HoldSeconds(MouthFeel feel, float hunger, float wariness, float known)
         {
-            float2 r = feel switch { MouthFeel.HardLure => new float2(0.15f, 0.40f), MouthFeel.SoftPlastic => new float2(0.8f, 1.5f), _ => new float2(3f, 8f) };
+            float2 r = feel switch { MouthFeel.HardLure => new float2(0.15f, 0.40f), MouthFeel.SoftPlastic => new float2(0.8f, 1.5f), MouthFeel.Fly => new float2(0.7f, 1.3f), _ => new float2(3f, 8f) };
             return math.lerp(r.x, r.y, math.saturate(0.5f * hunger + 0.5f * (1f - wariness))) * (1f - 0.6f * known);
         }
 
         public static void Begin(FishSpecies s, ref FishCore f, in RigDescriptor rig, float flash, float wobble, double now)
         {
             f.BaitLength = math.max(0.01f, rig.LengthM); f.BaitRatio = f.BaitLength / f.Length; f.BaitBright = (rig.Reflectance.x + rig.Reflectance.y + rig.Reflectance.z) / 3f; f.BaitFlash = flash; f.BaitWobble = wobble; f.Feel = rig.Feel; f.Taste = rig.Scent;
-            f.Contact = HookContact.Mouthed; f.Held = 0; f.Depth = 0; f.Tear = 0; f.Deep = 0; f.Effort = 0; f.ShakeTimer = 0; f.ShakeCount = 0; f.Running = 0; f.LastPull = 0; f.LastRuns = 0;
+            f.Contact = HookContact.Mouthed; f.Held = 0; f.Depth = 0; f.Tear = 0; f.Deep = 0; f.Effort = 0; f.ShakeTimer = 0; f.ShakeCount = 0; f.Running = 0; f.LastPull = 0; f.LastRuns = 0; f.Beaten = 0;
             f.InMouth = rig.Feel == MouthFeel.HardLure ? 1f : math.saturate(s.GapeShare * f.Length / f.BaitLength);
             if (s.TurnSeconds > 0f) f.InMouth = 0.15f;
             f.Patience = s.KeepsFly * HoldSeconds(rig.Feel, f.Hunger, Mind.Wariness(s, f), f.FearOf(f.BaitLength, f.BaitBright, flash, wobble, Senses.IsFood(rig.Scent) ? 1 : 0, now));
@@ -52,8 +52,8 @@ namespace Leviathan.FishSim
                 float force = pointInside ? math.max(0f, pull.HookPointForceN) : 0f, wire = Wire(s, f), spare = force - (PointN + PerMm * f.Depth) * wire; if (spare > 0) f.Depth = math.min(FullMm, f.Depth + spare * SpeedPerN * dt * 1000f);
                 if (f.Depth >= BarbMm) { f.Contact = HookContact.Hooked; f.HookedAt = pull.Time; why = TraceReason.Hooked; signal = force; threshold = (PointN + PerMm * BarbMm) * wire; f.Fear = 1; f.FleeWhy = TraceReason.Hooked; return true; }
                 if (tension > Grip(f) && f.Depth <= 0f) { why = TraceReason.Spat; signal = tension; threshold = Grip(f); return Off(ref f, HookContact.Spat, 0.10f, pull.Time); } // pulled out of its mouth
-                // It tastes and feels the thing. A pull that no dead bait would give uses up its patience, and so does the prick of a hook.
-                float odd = math.max(0f, tension - 0.3f) / (0.6f * size); f.Patience -= dt * (f.Deep != 0 ? 0.15f : 1f) * (1f + odd + (f.Depth > 0f ? 6f : 0f));
+                // It tastes and feels the thing. A pull that no dead bait would give uses up its patience, and so does the prick of a hook. A salmon has turned away with the fly, so it takes longer to be rid of it: the pull of a curved fly line needs about 0.3 s to build up.
+                float odd = math.max(0f, tension - 0.3f) / (0.6f * size); f.Patience -= dt * (f.Deep != 0 ? 0.15f : 1f) * (1f + odd + (f.Depth > 0f ? (s.River ? 2f : 6f) : 0f));
                 if (f.Patience <= 0f) { why = TraceReason.Spat; signal = f.Held; threshold = f.Held; return Off(ref f, HookContact.Spat, f.Depth > 0f ? 0.45f : 0.18f, pull.Time); }
                 return false;
             }

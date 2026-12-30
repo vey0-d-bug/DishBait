@@ -66,7 +66,7 @@ namespace Leviathan.FishSim
 
             // What it costs: rising off the sand in plain view, chasing something fast, being tired or frightened.
             float rise = s.Flat ? math.max(0f, b.OffBottom - 0.35f) * 0.14f * (0.5f + wary) : 0f, reach = s.Burst * (0.35f + 0.25f * f.White), chase = speed > reach * 0.5f ? math.pow((speed - reach * 0.5f) / (reach * 0.5f), 2f) * 0.35f : 0f, tired = math.max(0f, 0.6f - f.White) * 0.7f;
-            if (s.Cover > 0f) { float3 off = b.At - f.Home; float far = math.max(0f, math.length(off) - s.Cover); rise = math.min(0.4f, far * 0.035f * (0.5f + wary)); if (off.y * off.y < 0.5f * math.lengthsq(off)) { loss.Add(TraceReason.BelowThreshold, rise); chase += rise; rise = 0f; } } // leaving its wreck [E]. The contracts have no reason "too far from cover" yet
+            if (s.Cover > 0f) { float3 off = b.At - f.Home; float far = math.max(0f, math.length(off) - s.Cover); rise = math.min(0.4f, far * 0.035f * (0.5f + wary)); if (off.y * off.y < 0.5f * math.lengthsq(off)) { loss.Add(TraceReason.TooFarFromHome, rise); chase += rise; rise = 0f; } } // leaving its wreck [E]
             loss.Add(TraceReason.OffBottom, rise); loss.Add(TraceReason.TooFast, chase); loss.Add(TraceReason.Tired, tired); loss.Add(f.FleeWhy == TraceReason.Detected ? TraceReason.SpookedByNoise : f.FleeWhy, f.Fear * 0.8f);
             why = loss.Size > 0.02f ? loss.Why : TraceReason.BelowThreshold;
             return appetite * meal * food - rise - chase - tired - f.Fear * 0.5f;

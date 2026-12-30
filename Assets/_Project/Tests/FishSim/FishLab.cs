@@ -89,7 +89,9 @@ namespace Leviathan.Tests.FishSim
             puffs.RemoveAll(q => q.P.x > 80 || q.Amount < 1e-4f); if (puffs.Count > 1000) puffs.RemoveRange(0, puffs.Count - 1000);
         }
 
-        public WeatherSample Weather => Sky; public IWaterField Water => this; public ISurfaceField Surface => this; public IOpticalField Optics => this; public IOdorField Odor => this; public ISolidField Solids => this; /// <summary>Set it to test with real rods instead of the stand-in line.</summary>
+        /// <summary>Set it to put the fish in a real water module (reef or river) instead of the small test sea. Step it in Before, which runs first in every 60 Hz tick.</summary>
+        public object Sea; public Action Before; public IFallingWater Falls => Sea as IFallingWater;
+        public WeatherSample Weather => Sky; public IWaterField Water => Sea as IWaterField ?? this; public ISurfaceField Surface => Sea as ISurfaceField ?? this; public IOpticalField Optics => Sea as IOpticalField ?? this; public IOdorField Odor => Sea as IOdorField ?? this; public ISolidField Solids => Sea as ISolidField ?? this; /// <summary>Set it to test with real rods instead of the stand-in line.</summary>
         public ITackleReadout Rods; public ITackleReadout Tackle => Rods ?? this; public WorldSession Session => new WorldSession { WorldNumber = World, LocalPlayer = Player };
         IEventStream<AcousticImpulseEvent> IFishContext.Sounds => SoundLog; IEventSink<OdorPuffEmit> IFishContext.Odors => OdorLog; IEventSink<FishDiagnosticTrace> IFishContext.Trace => Said;
         public int CopyAnglers(Span<AnglerPresence> into) { for (int i = 0; i < People.Count; i++) into[i] = People[i]; return People.Count; }
@@ -104,7 +106,7 @@ namespace Leviathan.Tests.FishSim
         {
             for (int n = (int)(seconds * SimRates.MesoHz); n > 0; n--, tick++)
             {
-                Now = tick / (double)SimRates.MesoHz; const float meso = 1f / SimRates.MesoHz;
+                Now = tick / (double)SimRates.MesoHz; const float meso = 1f / SimRates.MesoHz; Before?.Invoke();
                 if (tick % (SimRates.MesoHz / SimRates.MacroHz) == 0) Fish.Step(SimLoops.Macro, Now, 1f / SimRates.MacroHz); if (tick % (SimRates.MesoHz / SimRates.OdorHz) == 0) StepOdor(1f / SimRates.OdorHz);
                 Fish.Step(SimLoops.Meso, Now, meso);
                 for (int k = 0; k < SimRates.MicroPerMeso; k++) foreach (var l in Lines) Micro(l.Key, l.Value, Now + k / (double)SimRates.MicroHz, 1f / SimRates.MicroHz);
