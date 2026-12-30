@@ -44,12 +44,15 @@ namespace Leviathan.Tests.Landing
         }
 
         /// <summary>A fish that lies flat across the hoop goes in with all its parts at nearly the same moment. The net once took that for a miss and threw it out through the mesh, 20 cm in one step, which snapped a sound line.</summary>
-        [Test] public void The_net_never_throws_a_fish_or_snaps_a_sound_line()
+        [Test] public void The_net_never_throws_a_fish_or_snaps_a_sound_line() => NeverThrown(Enumerable.Range(0, 12).ToArray());
+        /// <summary>Slightly other fish on slightly other waves. In each of these a fish that lay folded in the bag once jumped 13 cm or more, because the mesh put it right all at once or threw it about as hard as steel.</summary>
+        [Test] public void A_fish_that_lies_folded_in_the_bag_is_not_thrown_about() => NeverThrown(new[] { 46, 47, 102, 175, 179, 213, 215, 262 });
+        static void NeverThrown(int[] fights)
         {
-            var said = new string[12]; System.Threading.Tasks.Parallel.For(0, 12, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 3 }, i =>
+            var said = new string[fights.Length]; System.Threading.Tasks.Parallel.For(0, fights.Length, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 3 }, k =>
             {
-                using var s = Beside(1, 0.35f); s.Period = 3.5f + i % 4 * 0.5f; lifting = 0; bool snapped = false; s.Rod.Raised += (_, e) => snapped |= e == TackleEvent.RigLost; s.Hook(new[] { 0.9f, 1.4f, 2.3f }[i / 4], i % 2 == 0, i / 4 == 0 ? FishSpecies.BlackSeaBass : FishSpecies.SummerFlounder); if (!s.On) return; s.BringUp();
-                float worst = 0; float3 was = s.Look().Mouth; s.Run(120, () => s.Caught.Count > 0 || !s.On, () => { Player(s, false); var now = s.Look().Mouth; if (s.On && s.Look().Touched | s.Look().Hold.Any) worst = math.max(worst, math.distance(now, was)); was = now; }); if (snapped || worst > 0.12f) said[i] = $"fight {i}: {(snapped ? "the line snapped, " : "")}{worst:F2} m in a sixtieth of a second";
+                int i = fights[k] % 12, other = fights[k] / 12; using var s = Beside(1, 0.35f); s.Period = 3.5f + i % 4 * 0.5f + 0.013f * other; lifting = 0; bool snapped = false; s.Rod.Raised += (_, e) => snapped |= e == TackleEvent.RigLost; s.Hook(new[] { 0.9f, 1.4f, 2.3f }[i / 4] * (1 + 0.004f * other), i % 2 == 0, i / 4 == 0 ? FishSpecies.BlackSeaBass : FishSpecies.SummerFlounder); if (!s.On) return; s.BringUp();
+                float worst = 0; float3 was = s.Look().Mouth; s.Run(120, () => s.Caught.Count > 0 || !s.On, () => { Player(s, false); var now = s.Look().Mouth; if (s.On && s.Look().Touched | s.Look().Hold.Any) worst = math.max(worst, math.distance(now, was)); was = now; }); if (snapped || worst > 0.12f) said[k] = $"fight {fights[k]}: {(snapped ? "the line snapped, " : "")}{worst:F2} m in a sixtieth of a second";
             });
             Assert.IsEmpty(string.Join("\n", said.Where(x => x != null)));
         }

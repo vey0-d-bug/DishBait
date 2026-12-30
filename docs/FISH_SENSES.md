@@ -371,3 +371,9 @@ Flounder that bite within 60 s, one fish at a time:
 | Three-way rig as sold, worked, 1.5 m | 9 of 60 | 9 of 60 |
 
 With the old way of turning, over the nose, fewer snaps were lost to the jerk (half instead of two thirds), so 112 of 360 bit. It was not better hunting: with the hook drawn in, the old way gives 162.
+
+## Fish that jumped in the landing net
+
+A netted fish sometimes moved 13 to 14 cm in a sixtieth of a second: 8 of 276 fights. Two causes, both in the mesh. A fish that lay folded in the bag was moved out of the mesh gently for 0.15 s and then put right all at once; now it is always moved no faster than 2.5 m/s on top of the net's own speed. And the mesh threw it back like steel, so that it bounced about in the bag at up to 10 m/s; now the mesh swallows most of the swing (`SpineInput.Swallow` [E]). 276 fights: no jump. 24 landings of 0.6 to 3 kg: no part more than 3 cm outside the bag, before in 3 frames.
+
+Known, not changed: a fish in the water beside the net can shoot off at 11 to 12 m/s for a tenth of a second. Seen in two different fights over several rounds of 227. The one that was traced had fallen back from 0.7 m up, with a slack line and no net near it, and the push came from the water's forces on its body.
