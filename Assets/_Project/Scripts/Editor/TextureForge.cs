@@ -11,7 +11,7 @@ namespace Leviathan.EditorTools
     /// <summary>One synthesized 4K texture set. Tile is the size in metres that one repeat covers.</summary>
     public sealed class TexSet
     {
-        public string Name; public int Kind, Seed; public Vector4 A, B, C, D, P, Q; public float Tile = 1, NormalGain = 1; public bool Wrap = true, Alpha, Extra;
+        public string Name; public int Kind, Seed; public Vector4 A, B, C, D, P, Q; public float Tile = 1, NormalGain = 1; public bool Wrap = true, Alpha, Extra; public string Raw;
     }
 
     /// <summary>Runs TextureForge.compute and stores Albedo, Normal, MaskMap and, where a material needs them, Coat and Thickness as 4K PNG files.</summary>
@@ -22,6 +22,9 @@ namespace Leviathan.EditorTools
         static Vector4 V(float x, float y = 0, float z = 0, float w = 0) => new(x, y, z, w);
         public static readonly Dictionary<string, TexSet> Sets = new();
         static void Add(string n, int kind, float tile, Vector4 a, Vector4 b, Vector4 c, Vector4 d, Vector4 p, Vector4 q, float gain = 1, bool wrap = true, bool alpha = false, bool extra = false) => Sets.Add(n, new TexSet { Name = n, Kind = kind, Seed = Sets.Count * 13 + 5, Tile = tile, A = a, B = b, C = c, D = d, P = p, Q = q, NormalGain = gain, Wrap = wrap, Alpha = alpha, Extra = extra });
+
+        /// <summary>A set the Blender side has already painted: Tools/blender writes GeneratedRaw/{folder}/T_{name}_{map}.png, and it comes in as it is.</summary>
+        static void Raw(string n, string folder, float tile) => Sets.Add(n, new TexSet { Name = n, Tile = tile, Raw = folder });
 
         static TextureForge()
         {
@@ -114,6 +117,8 @@ namespace Leviathan.EditorTools
             Add("Lcd", 24, .03f, z, z, z, z, z, z, 1, false);
             Add("Paper", 25, .1f, C(.62f, .53f, .38f), C(.82f, .74f, .58f), z, z, V(60), z);
             Add("Carpet", 26, .5f, C(.16f, .165f, .175f), z, z, z, z, z);
+            // The Jersey sea floor, 8K each (seasand.py): fine sand, coarse sand with pea gravel, broken shell, silt. SeaLife holds the shells and animals on it (shells.py). New ones go last: the seed of a set is its place in this list.
+            Raw("SeaSand", "seabed", 3.2f); Raw("SeaCoarse", "seabed", 3.6f); Raw("SeaShell", "seabed", 3.2f); Raw("SeaSilt", "seabed", 4f); Raw("SeaLife", "seabed", 1);
         }
 
         public static string Path(string set, string map) => $"{Dir}/T_{set}_{map}.png";
@@ -127,6 +132,7 @@ namespace Leviathan.EditorTools
             RenderTexture col = Rt(GraphicsFormat.R8G8B8A8_UNorm), mask = Rt(GraphicsFormat.R8G8B8A8_UNorm), ext = Rt(GraphicsFormat.R8G8B8A8_UNorm), nrm = Rt(GraphicsFormat.R16G16B16A16_UNorm), h = Rt(GraphicsFormat.R32_SFloat); var jobs = new List<System.Threading.Tasks.Task>(); var read8 = new Texture2D(Size, Size, GraphicsFormat.R8G8B8A8_UNorm, TextureCreationFlags.None); var read16 = new Texture2D(Size, Size, GraphicsFormat.R16G16B16A16_UNorm, TextureCreationFlags.None);
             foreach (var s in Sets.Values)
             {
+                if (s.Raw != null) { if (Bring(s, force)) made++; continue; }
                 string key = Hash128.Compute(shaderText + JsonUtility.ToJson(new Box(s))).ToString(), stamp = $"Library/LvnForge/{s.Name}.txt"; if (!force && File.Exists(stamp) && File.ReadAllText(stamp) == key && File.Exists(Path(s.Name, "Albedo"))) continue; made++;
                 cs.SetInt("_Size", Size); cs.SetInt("_Kind", s.Kind); cs.SetInt("_Seed", s.Seed); cs.SetInt("_Wrap", s.Wrap ? 1 : 0); cs.SetFloat("_Bump", s.Tile / s.NormalGain); cs.SetVector("_A", s.A); cs.SetVector("_B", s.B); cs.SetVector("_C", s.C); cs.SetVector("_D", s.D); cs.SetVector("_P", s.P); cs.SetVector("_Q", s.Q);
                 cs.SetTexture(k0, "_Color", col); cs.SetTexture(k0, "_Mask", mask); cs.SetTexture(k0, "_Extra", ext); cs.SetTexture(k0, "_Height", h); cs.SetTexture(k1, "_HeightIn", h); cs.SetTexture(k1, "_NormalOut", nrm); cs.SetTexture(k2, "_HeightIn", h); cs.SetTexture(k2, "_Mask", mask);
@@ -148,6 +154,12 @@ namespace Leviathan.EditorTools
             }
             System.Threading.Tasks.Task.WaitAll(jobs.ToArray()); foreach (var r in new[] { col, mask, ext, nrm, h }) r.Release(); UnityEngine.Object.DestroyImmediate(read8); UnityEngine.Object.DestroyImmediate(read16); Debug.Log($"[LVN] textures: {made} of {Sets.Count} sets made at {Size}x{Size}");
         }
+        static bool Bring(TexSet s, bool force)
+        {
+            var files = Directory.Exists("GeneratedRaw/" + s.Raw) ? Directory.GetFiles("GeneratedRaw/" + s.Raw, $"T_{s.Name}_*.png") : Array.Empty<string>(); if (files.Length < 3) throw new Exception($"GeneratedRaw/{s.Raw} has no pictures for {s.Name}. Run Tools/blender/build.py with the parts seasand and shells."); bool any = false;
+            foreach (var f in files) { string o = $"{Dir}/{System.IO.Path.GetFileName(f)}"; if (!force && File.Exists(o) && File.GetLastWriteTimeUtc(o) >= File.GetLastWriteTimeUtc(f) && new FileInfo(o).Length == new FileInfo(f).Length) continue; File.Copy(f, o, true); File.SetLastWriteTimeUtc(o, DateTime.UtcNow); any = true; }
+            return any;
+        }
         [Serializable] sealed class Box { public string n; public int k, s; public Vector4 a, b, c, d, p, q; public float t, g; public bool w, al, e; public Box(TexSet x) { n = x.Name; k = x.Kind; s = x.Seed; a = x.A; b = x.B; c = x.C; d = x.D; p = x.P; q = x.Q; t = x.Tile; g = x.NormalGain; w = x.Wrap; al = x.Alpha; e = x.Extra; } }
     }
 
@@ -163,6 +175,7 @@ namespace Leviathan.EditorTools
             if (splat) { t.wrapMode = TextureWrapMode.Clamp; t.sRGBTexture = false; t.alphaSource = TextureImporterAlphaSource.FromInput; }
             if (n.StartsWith("NetCard") && n.EndsWith("_BaseColor")) { t.mipMapsPreserveCoverage = true; t.alphaTestReferenceValue = 0.4f; t.alphaIsTransparency = true; } // twine keeps its width far away
             if (n == "T_Needles_Albedo") { t.mipMapsPreserveCoverage = true; t.alphaTestReferenceValue = 0.42f; t.alphaIsTransparency = true; }
+            if (n.EndsWith("_Height")) { t.alphaSource = TextureImporterAlphaSource.None; var ps = t.GetPlatformTextureSettings("Standalone"); ps.overridden = true; ps.maxTextureSize = 8192; ps.format = TextureImporterFormat.BC4; t.SetPlatformTextureSettings(ps); } // which ground sticks out of the other where two meet
             if (n.EndsWith("_Coat") || n.EndsWith("_Thickness") || n.StartsWith("T_") && n.Contains("_Iridescence")) { t.alphaSource = TextureImporterAlphaSource.None; var ps = t.GetDefaultPlatformTextureSettings(); ps.format = TextureImporterFormat.Automatic; ps.textureCompression = TextureImporterCompression.Compressed; t.SetPlatformTextureSettings(ps); }
         }
     }

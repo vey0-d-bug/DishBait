@@ -10,7 +10,7 @@ from lvlib import noise, fbm, smooth, lerp, F
 # Wrecks on the reef: x, z, yaw, roll, kind, and the height of the sand they rest on. WorldLayout.cs holds the same places.
 # With that last number each wreck lies exactly where it lay before the bottom was remade. After a change of shape, seabed_check.py says what they must become.
 REEF = [(3, 13, 24, 7, 'loco', -15.2309), (-13, 6, 78, -5, 'car', -14.9560), (15, 24, 112, 12, 'car', -15.3122), (-6, 29, 8, 3, 'car', -15.2207), (24, 4, 64, -14, 'car', -15.3765),
-        (-24, 26, 140, 6, 'car', -14.9873), (9, 42, 85, -4, 'car', -15.3388), (-17, -14, 30, 10, 'car', -14.9814), (34, 30, 20, -8, 'car', -14.9722), (13, -16, 155, 5, 'car', -15.3429)]
+        (-24, 26, 140, 6, 'car', -14.9873), (9, 42, 85, -4, 'car', -15.3388), (-17, -14, 30, 9, 'car', -14.9814), (34, 30, 20, -7, 'car', -14.9722), (13, -16, 155, 4, 'car', -15.3429)]
 SHORE = -900.                      # mean line of the beach
 SWELL = (-.90, .436)               # the way the summer swell runs (WaveField.cs): west-northwest, so crests lie a little east of north
 NEAR = 200.                        # side of the square with full detail, metres
@@ -127,7 +127,7 @@ def ground(x, z, fine=True):
     g = SimpleNamespace(x=x, z=z, fine=fine); g.dig, g.moat, g.under, g.bed = scour(x, z); g.sharp, g.wide = coarse_mask(x, z); g.still = calm(x, z); g.trough = np.full(np.broadcast(x, z).shape, .5, F); g.ripple = np.zeros_like(g.trough)
     if fine:   # three sets of ripples, each where it belongs: old rounded storm ripples on the fine sand, tall ones on the coarse bands, short-crested ones in the moats
         wx, wz = x + 1.5 * n2(x / 17, z / 17, 451) + .16 * n2(x / 3.7, z / 3.7, 453), z + 1.5 * n2(x / 17, z / 17, 452); g.worn = smooth(-.50, .45, f2(x / 13, z / 9, 3, 454)); (p, m), (q, n), (o, l) = (ripples(k)(wx, wz) for k in ('sand', 'coarse', 'scour'))
-        a = .034 * (.30 + .70 * g.worn) * m * crest(p, .45); b = .058 * (.75 + .25 * g.worn) * n * crest(q, .6); c = .032 * l * crest(o, .35); open_ = 1 - g.moat; g.ripple = (lerp(a, b, g.sharp) * open_ + c * g.moat) * (1 - g.under) * (1 - .85 * g.still)
+        a = .043 * (.30 + .70 * g.worn) * m * (crest(p, .30) * (1 - g.worn) + crest(p, .62) * g.worn); b = .060 * (.75 + .25 * g.worn) * n * crest(q, .6); c = .036 * l * crest(o, .40); open_ = 1 - g.moat; g.ripple = (lerp(a, b, g.sharp) * open_ + c * g.moat) * (1 - g.under) * (1 - .85 * g.still)
         g.trough = lerp(lerp((1 - p) / 2 * m, (1 - q) / 2 * n, g.sharp), (1 - o) / 2 * l, g.moat)   # 1 in the bottom of a ripple, 0 on its crest: shell bits roll in there and stay
     return g
 
@@ -144,8 +144,9 @@ def weights(g):
     x, z, t, moat, still, under, sharp = g.x, g.z, g.trough, g.moat, g.still, g.under, g.sharp; n = f2(x / 7, z / 7, 4, 461); m = f2(x / 1.6, z / 1.6, 3, 462)
     coarse = np.maximum(sharp * (.80 + .2 * t), .60 * moat); bed = smooth(.24, .46, n + .10 * m) * (1 - moat)                        # shell beds here and there on the fine sand
     shell = np.maximum(moat * smooth(-.35, .30, m + .5 * n) * .80, bed * (.20 + .60 * t)); shell = np.maximum(shell, sharp * smooth(.35, .95, t) * smooth(-.30, .25, n + .3 * m) * .75)
-    stray = .30 * smooth(.45, 1, t) * smooth(.02, .30, f2(x / 4.5, z / 3.1, 3, 464) + .15 * m) * (1 - sharp) * (1 - moat); shell = np.maximum(shell, stray)      # bits that rolled into the ripples of the open sand
-    silt = still * smooth(-.35, .25, n + .35 * m) * (.45 + .55 * t) * (1 - .55 * moat); fluff = .42 * smooth(.15, .45, f2(x / 21, z / 21, 3, 463) + .12 * m) * smooth(.30, .95, t)      # loose dark fluff settles in the ripples first
+    stray = (.55 if g.fine else .30) * smooth(.45, 1, t) * smooth(.02, .30, f2(x / 4.5, z / 3.1, 3, 464) + .15 * m) * (1 - sharp) * (1 - moat); shell = np.maximum(shell, stray)      # bits that rolled into the ripples of the open sand
+    silt = still * smooth(-.35, .25, n + .35 * m) * (.45 + .55 * t) * (1 - .55 * moat); lies = f2(x / 21, z / 21, 3, 463) + .12 * m; fluff = .42 * smooth(.15, .45, lies) * smooth(.30, .95, t)      # loose dark fluff settles in the ripples first
+    if g.fine: fluff = np.maximum(fluff, .74 * smooth(-.42, .12, lies) * smooth(.52, .93, t))      # seen close, it draws a dark line in most of them. The 1.5 m map leaves those lines out: to a sinker that is still sand
     silt = np.clip(np.maximum(np.maximum(silt, fluff * (1 - sharp) * (1 - moat)), .55 * under), 0, .92) * (1 - .8 * sharp * (1 - still)); shell = shell * (1 - .75 * silt); coarse = coarse * (1 - silt) * (1 - shell)
     w = np.stack([np.maximum(0, 1 - coarse - shell - silt), coarse, shell, silt], -1).astype(F); return w / w.sum(-1, keepdims=True)
 

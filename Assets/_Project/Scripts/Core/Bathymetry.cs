@@ -30,7 +30,25 @@ namespace Leviathan.Core
             return new Bathymetry(resolution, size, a);
         }
 
-        public static Bathymetry Load(string path) { using var s = File.OpenRead(path); return Load(s); }
+        /// <summary>
+        /// The same ground in the detail that is drawn close up, ripples and pits included, for the part of a place that has it: the 200 m round the Jersey wrecks.
+        /// Whatever touches the bottom asks SandAt, so that a sinker or a fish lies on the sand you see and not a hand above or under it.
+        /// </summary>
+        public Bathymetry Sand;
+        public float SandAt(float x, float z)
+        {
+            var s = Sand; if (s == null) return HeightAt(x, z); float reach = s.Size * 0.5f - 0.2f;
+            return Mathf.Abs(x) < reach && Mathf.Abs(z) < reach ? s.HeightAt(x, z) : HeightAt(x, z);
+        }
+
+        /// <summary>Loads a heightfield, and with jersey.lvh also jersey_sand.lvh when it lies beside it.</summary>
+        public static Bathymetry Load(string path)
+        {
+            Bathymetry b; using (var s = File.OpenRead(path)) b = Load(s);
+            string fine = Path.Combine(Path.GetDirectoryName(path) ?? "", Path.GetFileNameWithoutExtension(path) + "_sand.lvh");
+            if (File.Exists(fine)) using (var s = File.OpenRead(fine)) b.Sand = Load(s);
+            return b;
+        }
 
         public static Bathymetry Load(Stream s)
         {

@@ -101,7 +101,7 @@ class Tile:
         for r, k in ((2, .55), (6, .8), (18, .9), (60, .8)):
             r = r * n / 8192
             if r >= 1: ao *= 1 / (1 + shade * k * np.maximum(0, blur(h, r) - h) / F(r * self.px * .5))
-        c = self.c * lerp(.72, 1, ao)[..., None]; c = c * (np.array(MEAN[self.name], F) / c.mean((0, 1))); e = F(.5 / self.px)
+        c = self.c * lerp(.72, 1, ao)[..., None]; c = c * (np.array(MEAN[self.name], F) / c.mean((0, 1), dtype=np.float64).astype(F)); e = F(.5 / self.px)
         gx, gy = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) * e, (np.roll(h, -1, 0) - np.roll(h, 1, 0)) * e; l = 1 / np.sqrt(gx * gx + gy * gy + 1); os.makedirs(out, exist_ok=True); lo = np.percentile(h[::7, ::7], .2); u8 = lambda a: (np.clip(a, 0, 1) * 255 + .5).astype(np.uint8)
         png(os.path.join(out, f'T_{self.name}_Albedo.png'), srgb(c)); png(os.path.join(out, f'T_{self.name}_Normal.png'), np.stack([u8(.5 - .5 * gx * l), u8(.5 - .5 * gy * l), u8(.5 + .5 * l)], -1)); png(os.path.join(out, f'T_{self.name}_MaskMap.png'), np.stack([np.zeros((n, n), np.uint8), u8(ao), np.full((n, n), 255, np.uint8), u8(self.s)], -1)); png(os.path.join(out, f'T_{self.name}_Height.png'), u8((h - lo) / relief)); print(f'  {self.name}: {n} texels over {self.size} m, height {h.min() * 1000:.1f}..{h.max() * 1000:.1f} mm, lowest counted {lo * 1000:.1f} mm, {100 * self.solid.mean():.0f}% stone and shell, occlusion {ao.mean():.2f}', flush=True)
 

@@ -140,6 +140,36 @@ def star(near, seed=0, field=STAR):
         ux = (l * A)[:, None] * math.cos(a0) - math.sin(a0) * off; uz = (l * A)[:, None] * math.sin(a0) + math.cos(a0) * off; sheet(m, P, at(field, ux / A * .48 + .5, uz / A * .48 + .5), out=(0, -9, 0))
     return m
 
+def whelks():
+    """The knobbed whelk, New Jersey's state shell, up to a hand and a half long, with a crown of knobs and a long open canal. And the papery string of discs it leaves its eggs in."""
+    def shell(near):
+        nu, nv = (230, 20) if near else (56, 9); L = .158; turns = 4.6; k = math.log(2.05) / (2 * np.pi); th = -turns * 2 * np.pi * (1 - np.linspace(0, 1, nu)) ** 1.45; r = np.exp(k * th); a = np.linspace(0, 2 * np.pi, nv + 1); R = .046; m = Mesh()
+        # the cross-section of the tube: round behind, with a shoulder, and drawn out downwards into the canal, more so towards the mouth
+        ca, sa = np.cos(a), np.sin(a); knob = np.maximum(0, np.cos(th * 9 + .5)) ** 3 * (1 if near else .8); shoulder = np.exp(-((a - .92) / .34) ** 2); draw = (.75 + 1.75 * smooth(-1.7 * np.pi, 0, th))[:, None] * np.maximum(0, -sa) ** 1.7
+        ax = .46 * r; rad = .54 * r; X = ax[:, None] + rad[:, None] * ca * (1 - .42 * np.maximum(0, -sa) ** 1.5) + (rad * .40 * knob)[:, None] * shoulder; Y = .80 - .84 * r[:, None] + rad[:, None] * (.74 * sa - draw * 1.05) + (rad * .16 * knob)[:, None] * shoulder
+        P = np.stack([X * np.cos(th)[:, None], Y, X * np.sin(th)[:, None]], -1) * R; u = np.linspace(0, 1, nu)[:, None] * np.ones(nv + 1); uv = at(SNAIL, u, np.broadcast_to(np.linspace(.04, .84, nv + 1), u.shape)); v = P.reshape(-1, 3); t = grid_tris(nv + 1, nu); ctr = np.stack([ax * np.cos(th), .80 - .84 * r, ax * np.sin(th)], -1) * R; A, B, C = v[t[:, 0]], v[t[:, 1]], v[t[:, 2]]; kx = np.cross(B - A, C - A)
+        t = t if (kx * ((A + B + C) / 3 - np.repeat(ctr, nv + 1, 0)[t[:, 0]])).sum() > 0 else t[:, ::-1]; t = t[np.linalg.norm(kx, axis=1) > 1e-13]; n = vertex_normals(v, t).reshape(nu, nv + 1, 3); e = norm(n[:, 0] + n[:, -1]); n[:, 0] = n[:, -1] = e; m.add(MAT, v, t, uv.reshape(-1, 2), n.reshape(-1, 3))
+        e = P[-1]; mid = e.mean(0); rr = np.array([1, .80, .45, 0])[:, None, None]; back = np.array([0, 0, -1.]) * R * .55; g = mid + (e - mid)[None] * rr * .985 + back * (1 - rr ** 2) * .9; sheet(m, g, at(RUST, .5 + .30 * rr[..., 0] * np.cos(a), .5 + .30 * rr[..., 0] * np.sin(a)), out=mid + back * 3)
+        lo, hi = m.bounds(); q = Mesh(); q.merge(m, S(L / (hi - lo)[1]) @ T(*(-(lo + hi) / 2))); f = Mesh(); f.merge(q, R_('y', 70) @ R_('x', 90)); return ground(f)
+    def eggs(near):
+        m = Mesh(); n = 62 if near else 20; q = np.linspace(0, 1, n); a = q * 7.4; r = .030 + .085 * q; c = np.stack([r * np.cos(a), .012 + .004 * np.sin(q * 21), r * np.sin(a)], -1); d = norm(np.gradient(c, axis=0)); tube(m, SLIPPER, c, .0016, 5 if near else 3, .3, .4)
+        for i in range(n):
+            w = .0155 * min(1, .35 + 6 * q[i], .35 + 9 * (1 - q[i])); y = np.array([.25 * math.sin(i * 2.1), 1., .25 * math.cos(i * 1.7)]); y = norm(y - d[i] * (y @ d[i])); x = np.cross(y, d[i]); M = np.eye(4); M[:3, 0], M[:3, 1], M[:3, 2], M[:3, 3] = x, d[i], y, c[i] + y * .004; k = Mesh(); disc(k, SLIPPER, w, .0022 if near else .0040, (13, 2) if near else (7, 2), lambda a: 1 + .05 * np.cos(a * 6), 5, .9); m.merge(k, M)
+        return ground(m)
+    both('Whelk', shell); both('EggString', eggs)
+R_ = R
+
+def horseshoe(near):
+    """A horseshoe crab ploughing along: a domed shield, the spiny plate behind it on a hinge, and the long tail. They winter and feed on this shelf by the thousand."""
+    m = Mesh(); W, L, H = .112, .118, .050; nu, nv = (56, 13) if near else (16, 5); a = np.linspace(0, 2 * np.pi, nu + 1); q = np.linspace(0, 1, nv) ** .75; back = np.maximum(0, -np.sin(a)); front = np.maximum(0, np.sin(a)); wing = np.exp(-((back - .55) / .22) ** 2)
+    x = W * np.cos(a) * (1 + .05 * wing); z = np.where(np.sin(a) > 0, L * .98 * front, -L * (.66 * back - .55 * np.maximum(0, back - .55) + .12 * wing)); X, Z = x * q[:, None], z * q[:, None]; dome = np.clip(1 - q[:, None] ** 2.7, 0, 1) ** .85 * np.ones(nu + 1)
+    ridge = np.exp(-(X / .006) ** 2) * .0035 + (np.exp(-((np.abs(X) - .050) / .0065) ** 2) * .0050) * smooth(.045, -.030, Z); eye = .0055 * np.exp(-((np.abs(X) - .058) / .007) ** 2 - ((Z - .012) / .010) ** 2); Y = H * dome + (ridge + eye) * dome ** .4 + .004; uv = at(PURSE, X / W * .40 + .5, Z / L * .40 + .5)
+    sheet(m, np.stack([X, Y, Z], -1), uv, True, (0, -9, 0)); sheet(m, np.stack([X, .004 + .55 * H * dome, Z], -1)[::-1], uv[::-1], True, (0, 9, 0))
+    b = Mesh(); s = np.linspace(-1, 1, 19 if near else 7); t = np.linspace(0, 1, 13 if near else 5); w = (.070 - .034 * t ** 1.3)[:, None]; BX = w * s; BZ = -.112 * t[:, None] * (1 + .10 * np.abs(s) ** 3); BY = .034 * (1 - .55 * t[:, None]) * np.clip(1 - np.abs(s) ** 2.4, 0, 1) ** .8 + .0030 * np.exp(-(BX / .005) ** 2) + .004; buv = at(PURSE, BX / .07 * .30 + .5, .06 + .34 * t[:, None] * np.ones(len(s))); sheet(b, np.stack([BX, BY, BZ], -1), buv, out=(0, -9, -.05)); sheet(b, np.stack([BX, .003 + .4 * (BY - .004), BZ], -1), buv, out=(0, 9, -.05))
+    if near:
+        for sx in (-1, 1): [tube(b, PURSE, [[sx * (.071 - .034 * k ** 1.3), .006, -.112 * k * 1.08], [sx * (.071 - .034 * k ** 1.3 + .013), .006, -.112 * k * 1.08 - .010]], [.0018, .0003], 5, .02, .06, (False, True)) for k in np.linspace(.22, .97, 6)]
+    m.merge(b, T(0, .003, -.048) @ R('x', -4)); tube(m, PURSE, curve((0, .012, -.155), (.010, .016, -.24), (.034, .005, -.335), n=9 if near else 4), [.0052, .0040, .0028, .0006], 7 if near else 4, .02, .10, (False, True)); return ground(m)
+
 def crab(near, field, wide, long_, legs, claw, tall=.30, points=0., stout=1.):
     """Rock crab or spider crab: a domed shield, two claws and four pairs of walking legs. Faces +z. points: 1 gives the spider crab its pear shape and spines."""
     m = Mesh(); n = 40 if near else 10; sd = 7 if near else 4; W, L = wide / 2, long_ / 2; teeth = lambda a: 1 + .030 * np.sin(a * 22) * (np.sin(a) > -.1) * (1 - points) + points * .05 * np.sin(a * 13)
@@ -213,7 +243,7 @@ def scrap(k, near):
 
 def models():
     clams(); both('RazorClam', lambda near: razor(near)); both('RazorBit', lambda near: razor(near, False)); both('MusselClump', mussels); both('SlipperStack', slippers); dollars(); snails(); both('SeaStar0', lambda near: star(near, 0, STAR)); both('SeaStar1', lambda near: star(near, 7, STAR2))
-    both('RockCrab', lambda near: crab(near, CRAB, .098, .064, .064, .038, stout=1.25)); both('SpiderCrab', lambda near: crab(near, SPIDER, .074, .078, .150, .060, .42, 1.)); both('HermitCrab', hermit); both('SkatePurse', purse); both('TubeAnemone', anemone)
+    both('RockCrab', lambda near: crab(near, CRAB, .098, .064, .064, .038, stout=1.25)); both('SpiderCrab', lambda near: crab(near, SPIDER, .074, .078, .150, .060, .42, 1.)); both('HermitCrab', hermit); both('SkatePurse', purse); both('TubeAnemone', anemone); both('HorseshoeCrab', horseshoe); whelks()
     for k in range(2): both(f'TubeWorm{k}', lambda near: tubeworm(near, k)); both(f'Hydroid{k}', lambda near: tuft(near, k))
     for k in range(3): both(f'SteelScrap{k}', lambda near: scrap(k, near))
 
@@ -323,7 +353,7 @@ def after(p, q):
 def litter(seed=77):
     """
     Everything lying on or living in the detailed square: name, place, rotation, scale. How many of each per square metre comes from the towed cameras and grabs off this coast
-    (docs/SEAFLOOR.md): egg cases .064, collars .006, hermit crabs .006, moon snails .005, sea stars .002; sand dollars in beds; burrowing anemones where it is silty.
+    (docs/SEAFLOOR.md): egg cases .064, collars .006, hermit crabs .006, moon snails .005, sea stars .002; sand dollars in beds; burrowing anemones where it is silty. By the wrecks lies what falls off them.
     """
     import terrain, seabed
     r = np.random.RandomState(seed); half = seabed.NEAR / 2 - 3; step = .5; c = np.arange(-half + step / 2, half, step, dtype=F)
@@ -336,17 +366,18 @@ def litter(seed=77):
         kinds = [name] if isinstance(name, str) else name; n = r.poisson(np.clip(rate, 0, 60) * open_ * step * step); j, i = np.nonzero(n); k = np.repeat(np.arange(len(j)), n[j, i]); X = c[i[k]] + (r.rand(len(k)) - .5) * step; Z = c[j[k]] + (r.rand(len(k)) - .5) * step
         q = np.clip(r.lognormal(0, .18, len(k)), *sizes); L.append((np.array(kinds)[r.randint(len(kinds), size=len(k))], X.astype(F), Z.astype(F), q, size, r.normal(0, tilt, (len(k), 2)), r.uniform(*sink, len(k)), r.rand(len(k)) < flip, up))
     # shells: whole and broken surf clams above all, thickest in the shell beds and in the hollows by the wrecks
-    beds = .10 * sand + .9 * coarse + 5.5 * shell + .06 * silt; lay = lambda a: a * (.35 + 1.3 * smooth(-.4, .5, patch))
+    beds = .10 * sand + .9 * coarse + 5.5 * shell + .06 * silt + 2.4 * near; lay = lambda a: a * (.35 + 1.3 * smooth(-.4, .5, patch))
     strew(['SeaClam0', 'SeaClam2', 'SeaClam0', 'SeaClam2', 'SeaClam1', 'SeaClam3'], lay(beds * .30), .030, 9, (.10, .45), .22); strew([f'SeaShard{k}' for k in range(6)], lay(beds * .95), .026, 14, (.12, .50), .30, (.45, 1.15)); strew(['RazorClam', 'RazorBit', 'RazorBit'], lay(.030 + .16 * shell + .04 * coarse), .008, 6, (.1, .5), .25, (.7, 1.25)); strew(['SlipperStack'], lay(.004 + .10 * shell + .03 * coarse), .026, 14, (.05, .3)); strew(['SnailShell'], .008 + .05 * shell, .051, 60, (.15, .5), 0, (.4, 1.2))
     # sand dollars live in beds, half in the sand; the dead lie about bleached
     strew(['SandDollar'], 9 * dollars_ + .03 * sand, .0085, 7, (.15, .70), 0, (.55, 1.12)); strew(['DollarShell', 'DollarBroken'], .55 * dollars_ + .035 * sand + .14 * shell, .0085, 8, (.1, .5), .3, (.6, 1.1))
     strew(['SkatePurse'], .064 + .05 * coarse, .013, 7, (.1, .4), .5, (.85, 1.35)); strew(['SandCollar'], .010 * sand, .040, 5, (.05, .25)); strew(['MoonSnail'], .007 * sand, .045, 3, (.10, .35), 0, (.7, 1.3))
-    strew(['TubeWorm0', 'TubeWorm1'], (.9 * smooth(.20, .55, tubes * patch + .2) + .02) * (sand + .5 * silt) * tubes, .05, 8, (0, .1)); strew(['TubeAnemone'], .55 * silt * tubes + .003 * sand, .05, 4, (0, .1), 0, (.7, 1.35)); strew(['Hydroid0', 'Hydroid1'], .30 * near + .05 * shell, .06, 9, (0, .08), 0, (.7, 1.5)); strew(['MusselClump'], .55 * near, .055, 12, (.1, .4))
-    strew(['HermitCrab'], .008 + .020 * shell + .02 * near, .036, 2, (.02, .08), 0, (.6, 1.25)); strew(['SeaStar0', 'SeaStar1', 'SeaStar0'], .003 + .012 * shell + .030 * near, .016, 3, (.05, .2), 0, (.6, 1.25)); strew(['RockCrab'], .001 + .055 * near, .034, 2, (.02, .1), 0, (.7, 1.2)); strew(['SpiderCrab'], .001 + .022 * near, .036, 2, (0, .06), 0, (.8, 1.3)); strew([f'SteelScrap{k}' for k in range(3)], .10 * near * smooth(.4, 1.2, steel), .10, 10, (.35, .65), 0, (.7, 1.3))
+    strew(['TubeWorm0', 'TubeWorm1'], (.9 * smooth(.20, .55, tubes * patch + .2) + .02) * (sand + .5 * silt) * tubes, .05, 8, (0, .1)); strew(['TubeAnemone'], .55 * silt * tubes + .003 * sand, .05, 4, (0, .1), 0, (.7, 1.35)); strew(['Hydroid0', 'Hydroid1'], .30 * near + .05 * shell, .06, 9, (0, .08), 0, (.7, 1.5)); strew(['MusselClump'], 1.2 * near, .055, 12, (.1, .4))
+    strew(['HermitCrab'], .008 + .020 * shell + .02 * near, .036, 2, (.02, .08), 0, (.6, 1.25)); strew(['SeaStar0', 'SeaStar1', 'SeaStar0'], .003 + .012 * shell + .050 * near, .016, 3, (.05, .2), 0, (.6, 1.25)); strew(['RockCrab'], .001 + .055 * near, .034, 2, (.02, .1), 0, (.7, 1.2)); strew(['SpiderCrab'], .001 + .022 * near, .036, 2, (0, .06), 0, (.8, 1.3)); strew([f'SteelScrap{k}' for k in range(3)], .10 * near * smooth(.4, 1.2, steel), .10, 10, (.35, .65), 0, (.7, 1.3))
+    strew(['Whelk'], .003 + .020 * shell + .020 * near, .085, 8, (.12, .40), .45, (.55, 1.2)); strew(['EggString'], .0012 + .010 * shell + .008 * near, .031, 5, (.05, .3), 0, (.7, 1.25)); strew(['HorseshoeCrab'], .0009, .060, 3, (.10, .35), 0, (.75, 1.2))
     out = []
     for name, X, Z, q, size, lean, sink, back, up in L:
         if not len(X): continue
-        e = .06; h = lambda a, b: terrain.height('jersey', a, b, True); y = h(X, Z); nx, nz = (h(X + e, Z) - y) / e, (h(X, Z + e) - y) / e; yaw = r.rand(len(X)) * 360; top = size * q
+        e = .06; h = terrain.drawn; y = h(X, Z); nx, nz = (h(X + e, Z) - y) / e, (h(X, Z + e) - y) / e; yaw = r.rand(len(X)) * 360; top = size * q
         rot = after(turn('x', np.degrees(np.arctan(nz)) * -1.), turn('z', np.degrees(np.arctan(nx)))); rot = after(after(rot, turn('y', yaw)), after(turn('x', lean[:, 0]), turn('z', lean[:, 1]))); rot = np.where(back[:, None], after(rot, turn('x', np.full(len(X), 180.))), rot)
         out.append((name, np.stack([X, y - sink * top + np.where(back, top, 0), Z], 1), rot, q))
     return tuple(np.concatenate([o[k] for o in out]) for k in range(4))

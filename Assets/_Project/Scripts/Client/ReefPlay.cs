@@ -77,7 +77,7 @@ namespace Leviathan.Client
         }
         public void Dispose()
         {
-            if (On) Stop(); app.Hud.RemoveReef(this); gpu.Dispose(); sea.Dispose(); if (devices != null) UnityEngine.Object.Destroy(devices.gameObject); Sim.Dispose(); UnityEngine.Object.Destroy(root.gameObject);
+            if (On) Stop(); InstancedScatter.Ground = null; app.Hud.RemoveReef(this); gpu.Dispose(); sea.Dispose(); if (devices != null) UnityEngine.Object.Destroy(devices.gameObject); Sim.Dispose(); UnityEngine.Object.Destroy(root.gameObject);
         }
 
         /// <summary>The kinds of fish that have the new senses. Another kind is one more line here and in FishSpecies.</summary>
@@ -108,7 +108,7 @@ namespace Leviathan.Client
             if (!On || dt <= 0) return; var c = app.Player.Controls; Gear(false); Boats(dt); Bodies(); Hands(c, dt); Think(dt);
             Sim.Advance(dt); gpu.Upload(); float ntu = Sim.Sea.State.Ntu; ReefHaze.FromWater(WaterClarity.DiverSight(ntu), ntu); ping += dt; if (ping >= PingEvery) { Sim.Ping(ping); ping = 0; }
             var rod = Rod; var hub = Sim.Feel; hub.RodTip = rod.RodTip; hub.RodRight = app.Player.RodTurn * Vector3.right; hub.FreeSpool = open; var ear = app.Cam.transform; hub.Ears = new Ears { Position = ear.position, Rotation = ear.rotation, UnderWater = app.Rig != null && app.Rig.Underwater > .5f };
-            Fight(rod); DrawFish(dt); DrawNet(dt); if (c.Why) Replay.Toggle(); Replay.Tick(); Meter.Tick(hub.Line); Report(dt, rod);
+            InstancedScatter.Ground = bed; InstancedScatter.Clock = Sim.Time + Sim.Behind; Fight(rod); DrawFish(dt); DrawNet(dt); if (c.Why) Replay.Toggle(); Replay.Tick(); Meter.Tick(hub.Line); Report(dt, rod);
         }
 
         void Gear(bool force)
@@ -251,7 +251,7 @@ namespace Leviathan.Client
                 ref var f = ref fish[i]; f.Position += f.Velocity * late; Vector3 at = f.Position;
                 // One sees about 20 ft down there, so a deep fish is only drawn near the camera or the bait. The second number keeps a fish at the edge from coming and going.
                 float seen = at.y > -4 ? SeenFrom : drawn.ContainsKey(f.FishId) ? 18 : 15; if ((at - cam).sqrMagnitude > seen * seen && (!wet || (at - lure).sqrMagnitude > seen * seen)) continue;
-                if (!drawn.TryGetValue(f.FishId, out var v)) { v = FishView.Create(app.Assets, (SpeciesId)f.Species, Species.Get((SpeciesId)f.Species).TypicalKg, root); drawn[f.FishId] = v; } gone.Remove(f.FishId); v.transform.SetPositionAndRotation(at, f.Rotation); v.transform.localScale = Vector3.one * f.LengthM;
+                if (!drawn.TryGetValue(f.FishId, out var v)) { v = FishView.Create(app.Assets, (SpeciesId)f.Species, Species.Get((SpeciesId)f.Species).TypicalKg, root); drawn[f.FishId] = v; } gone.Remove(f.FishId); Quaternion turn = f.Rotation; v.OnTheSand(Sim.Sea.Bed, Sim.Sea.Bottom, ref at, ref turn, f.LengthM, dt); v.transform.SetPositionAndRotation(at, turn); v.transform.localScale = Vector3.one * f.LengthM;
                 Sim.Fish.TryGetDetail(f.FishId, out var d); v.Phase = d.TailPhase; v.Speed = Mathf.Clamp01(math.length(f.Velocity) / (f.LengthM * 3)); v.Bend = 0; v.Limp = 0; v.Mouth = d.Jaw; v.Joints(joints, Sim.Fish.CopyJoints(f.FishId, joints));
                 v.Sense = new FishSense { Mode = ModeOf(f.Activity), Stamina = d.Stamina, Light = Mathf.Clamp01(app.Rig.SunElevation / 25f + .02f) * Mathf.Exp(at.y * .08f), HasTarget = d.HasGaze, Target = d.Gaze };
             }

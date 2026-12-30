@@ -172,10 +172,34 @@ namespace Leviathan.EditorTools
             foreach (var p in new[] { new Vector3(-14.65f, 12.9f, 36.4f), new Vector3(2.3f, 12.9f, 39.2f) }) { var ps = new GameObject("Smoke").AddComponent<ParticleSystem>(); ps.transform.SetParent(g, false); ps.transform.localPosition = p; var m = ps.main; m.startLifetime = 9; m.startSpeed = .9f; m.startSize = new ParticleSystem.MinMaxCurve(.5f, 1f); m.startColor = new Color(.30f, .31f, .34f, .26f); m.startRotation = new ParticleSystem.MinMaxCurve(0, 6.28f); m.prewarm = true; m.maxParticles = 400; var e = ps.emission; e.rateOverTime = 16; var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 5; sh.radius = .12f; sh.rotation = new Vector3(-90, 0, 0); var vo = ps.velocityOverLifetime; vo.enabled = true; vo.space = ParticleSystemSimulationSpace.World; vo.x = .55f; vo.y = .3f; vo.z = .2f; var sz = ps.sizeOverLifetime; sz.enabled = true; sz.size = new ParticleSystem.MinMaxCurve(1, AnimationCurve.Linear(0, .4f, 1, 3.4f)); var co = ps.colorOverLifetime; co.enabled = true; var gr = new Gradient(); gr.SetKeys(new[] { new GradientColorKey(Color.white, 0) }, new[] { new GradientAlphaKey(0, 0), new GradientAlphaKey(1, .08f), new GradientAlphaKey(0, 1) }); co.color = gr; var no = ps.noise; no.enabled = true; no.strength = .35f; no.frequency = .35f; ps.GetComponent<ParticleSystemRenderer>().sharedMaterial = MaterialForge.Get("FxSpray"); }
         }
 
+        /// <summary>
+        /// Shells, pieces of shell, sand dollars, snails, crabs, worm tubes and rusted scrap: about 55,000 of them, each where surveys of this coast find its kind (Tools/blender/shells.py).
+        /// They are drawn instanced and only within reach of the eye. In this water nothing shows beyond 12 m, and from the boat none is drawn at all.
+        /// </summary>
+        static void SeaFloor()
+        {
+            string f = "GeneratedRaw/scatter/jersey_floor.txt"; if (!File.Exists(f)) throw new Exception(f + " is missing. Run Tools/blender/build.py with the part shells."); var kinds = new SortedDictionary<string, (List<Vector4> at, List<Quaternion> turn)>(StringComparer.Ordinal);
+            foreach (var line in File.ReadLines(f))
+            {
+                var p = line.Split(' '); if (p.Length < 9) continue; float N(int i) => float.Parse(p[i], Inv); if (!kinds.TryGetValue(p[0], out var l)) kinds[p[0]] = l = (new List<Vector4>(), new List<Quaternion>());
+                l.at.Add(new Vector4(N(1), N(2), N(3), N(8))); l.turn.Add(new Quaternion(N(4), N(5), N(6), N(7)));
+            }
+            var g = Group("Sea floor"); int n = 0; foreach (var (kind, l) in kinds)
+            {
+                var mf = MeshForge.Prefab(kind).GetComponentsInChildren<MeshFilter>(true); var c = new GameObject("Instanced " + kind).AddComponent<InstancedScatter>(); c.transform.SetParent(g, false); c.Lods = mf.Select(q => q.sharedMesh).ToArray(); c.Materials = mf[0].GetComponent<MeshRenderer>().sharedMaterials;
+                c.LodDistance = 2.5f; c.MaxDistance = 12; c.CellSize = 6; c.Shadows = true; string ap = $"{Set}/Scatter_floor_{kind}.asset"; var data = AssetDatabase.LoadAssetAtPath<ScatterData>(ap); if (data == null) { data = ScriptableObject.CreateInstance<ScatterData>(); AssetDatabase.CreateAsset(data, ap); }
+                (c.Walk, c.Reach, c.Bout, c.Faces) = kind switch { "HorseshoeCrab" => (.035f, 3.5f, 45f, 0f), "HermitCrab" => (.016f, .45f, 9f, 0f), "MoonSnail" => (.002f, .5f, 90f, 90f), _ => (0f, .5f, 10f, 0f) }; // horseshoe crabs plough along, hermit crabs scurry, moon snails glide
+                data.Items = l.at.ToArray(); data.Rotations = l.turn.ToArray(); data.Room = c.Walk > 0 ? l.at.Select(q => WorldLayout.Reef.Min(w => FromWreck(q, w)) - 1.9f).ToArray() : Array.Empty<float>(); EditorUtility.SetDirty(data); c.Data = data; n += l.at.Count;
+            }
+            Debug.Log($"[LVN] sea floor: {n} things of {kinds.Count} kinds");
+        }
+        /// <summary>Metres from a point to the middle line of a wreck.</summary>
+        static float FromWreck(Vector4 p, (float x, float z, float yaw, float roll, int kind) w) { float a = w.yaw * Mathf.Deg2Rad, dx = p.x - w.x, dz = p.z - w.z, u = Mathf.Clamp(dx * Mathf.Sin(a) + dz * Mathf.Cos(a), -7.8f, 7.8f); return new Vector2(dx - u * Mathf.Sin(a), dz - u * Mathf.Cos(a)).magnitude; }
+
         static void JerseyProps(Func<float, float, float> G)
         {
             var g = Group("Reef"); foreach (var (x, z, yaw, roll, kind) in WorldLayout.Reef) { float y = float.MaxValue; for (int i = -7; i <= 7; i++) { Vector3 q = Quaternion.Euler(0, yaw, 0) * Vector3.forward * i; y = Mathf.Min(y, G(x + q.x, z + q.z)); } var o = Put(kind == 0 ? "Locomotive" : "SubwayCar" + (kind - 1), new Vector3(x, y + (kind == 0 ? -.05f : .02f), z), 0, 1, g, new Vector3(kind == 0 ? -1.5f : 1.2f, yaw, roll)); }
-            var r = new Rng(12); for (int i = 0; i < 420; i++) { float x = r.Range(-45, 50), z = r.Range(-38, 60); var w = WorldLayout.Reef[r.Int(0, WorldLayout.Reef.Length)]; if (r.Chance(.7f)) { x = w.x + r.Gaussian() * 6; z = w.z + r.Gaussian() * 6; } bool weed = r.Chance(.55f); Put(weed ? "Weed" + r.Int(0, 3) : "Pebble" + r.Int(0, 8), new Vector3(x, G(x, z) + .01f, z), r.Range(0, 360), weed ? r.Range(.4f, 1.1f) : r.Range(.05f, .3f), g); } for (int i = 0; i < 26; i++) { float x = r.Range(-40, 46), z = r.Range(-34, 56); Put("Boulder" + r.Int(0, 6), new Vector3(x, G(x, z) + .05f, z), r.Range(0, 360), r.Range(.4f, 1.3f), g); }
+            SeaFloor(); var r = new Rng(12);
             // The coast: jetties on both sides of the inlet, a lighthouse on the point, and a row of beach houses.
             var c = Group("Coast"); foreach (float side in new[] { 52f, 188f }) for (int i = 0; i < 9; i++) Put("Jetty", new Vector3(-990 + i * 29f, 0, side), 90, 1, c); Put("Lighthouse", new Vector3(-1010, Mathf.Max(1.5f, G(-1010, 232)), 232), 0, 1.35f, c); for (int i = 0; i < 64; i++) { float z = (i < 32 ? 262 + i * 27f : -40 - (i - 32) * 27f) + r.Range(-4, 4), x = -1000 - r.Range(0, 26) - (i % 3 == 0 ? 34 : 0); Put("BeachHouse" + r.Int(0, 4), new Vector3(x, G(x, z) + 1.0f, z), 90 + r.Range(-5, 5), r.Range(.95f, 1.25f), c); } Put("Buoy", new Vector3(-46, 0, 58), 0, 2.6f, c);
         }

@@ -29,7 +29,7 @@ namespace Leviathan.EditorTools
             Tri("GelcoatGrey", "GelcoatWet", H(.46f, .455f, .44f), null, -1, -1, 1, true); Tri("GelcoatDeck", "GelcoatWet", H(.60f, .58f, .54f), null, -1, -1, 1, true); Tri("GelcoatWhite", "GelcoatWet", H(.88f, .88f, .87f), null, -1, -1, 1, true); Tri("GelcoatNavy", "GelcoatWet", H(.07f, .10f, .17f), null, -1, -1, 1, true); Tri("GelcoatNavyFlake", "Flake", null, null, -1, -1, 1, true); Tri("OutboardNavy", "GelcoatWet", H(.07f, .10f, .17f), null, -1, -1, 1, true); Tri("OutboardBlack", "Gelcoat", H(.045f, .047f, .05f), null, 1); Tri("OutboardGrey", "Gelcoat", H(.28f, .29f, .31f), null, .5f); Tri("DeckNonskid", "Nonskid", null, null, -1, -1, 1, true); Tri("AluPainted", "Paint", H(.42f, .45f, .43f)); Tri("VinylGrey", "Vinyl", H(.40f, .40f, .40f)); Tri("CarpetGrey", "Carpet");
             Tri("BlackRubber", "Rubber", H(.045f, .045f, .047f)); Tri("EvaFoam", "Rubber", H(.07f, .07f, .072f), new Vector2(.15f, .4f)); Tri("BootRubber", "Rubber", H(.17f, .17f, .10f), new Vector2(.35f, .75f)); Tri("BootBrown", "Rubber", H(.21f, .155f, .11f)); Tri("GripGrey", "Rubber", H(.15f, .16f, .17f)); Tri("BoxPlastic", "Plastic", H(.115f, .12f, .11f)); Tri("CoolerGreen", "Plastic", H(.20f, .27f, .18f)); Tri("FishTooth", "Plastic", H(.88f, .82f, .68f), new Vector2(.6f, .8f)); Tri("BucktailWhite", "Cotton", H(.92f, .90f, .85f)); Tri("BucktailGreen", "Cotton", H(.35f, .55f, .15f)); Tri("FlyDubbing", "Cotton", H(.42f, .32f, .18f)); Tri("FlyHackle", "Cotton", H(.40f, .28f, .15f)); Tri("FlyWing", "Cotton", H(.80f, .78f, .70f));
             Tri("OilskinYellow", "Oilskin", H(.97f, .72f, .045f), null, -1, -1, 1, true); Tri("LifeVest", "Canvas", H(.84f, .27f, .06f)); Tri("GloveNeoprene", "Neoprene", H(.10f, .11f, .12f)); Tri("GloveFabric", "WetCloth", H(.265f, .275f, .215f)); Tri("GloveLeather", "LeatherGrey", H(.185f, .175f, .15f)); Tri("JacketOlive", "WetCloth", H(.265f, .27f, .205f), null, -1, -1, 1, true); Tri("JacketCloth", "Ripstop", H(.30f, .32f, .25f)); Tri("VestCloth", "Cotton", H(.50f, .44f, .30f)); Tri("TrouserCloth", "Cotton", H(.36f, .33f, .26f)); Tri("CapCloth", "Cotton", H(.24f, .28f, .23f)); Tri("PackCloth", "Canvas", H(.24f, .30f, .18f)); Tri("WaderCloth", "Canvas", H(.42f, .38f, .29f)); Tri("Hair", "Cotton", H(.17f, .11f, .07f)); Uv("AwningCanvas", "Canvas", .3f, H(.80f, .76f, .66f)); Uv("AwningSign", "Canvas", .3f, H(.86f, .82f, .72f)); Tri("SignText", "Paint", H(.10f, .09f, .08f));
-            Uv("Cork", "Cork"); Uv("CarbonWeave", "Carbon", 1, null, null, -1, 1, true); Uv("CarbonRod", "CarbonBlank", 1, null, null, 1); Uv("ThreadWrap", "Wrap", 1, null, null, 1); Uv("LineBraid", "BraidGreen"); Uv("LineOlive", "BraidOlive"); Uv("LineClear", "ClearLine", 1, null, null, 1); Uv("Rope", "Rope"); Tri("Leather", "LeatherTan"); Tri("LeatherDark", "LeatherTan", H(.62f, .55f, .5f)); Uv("PaperEdge", "Paper", .1f);
+            Uv("SeaLife", "SeaLife"); Uv("Cork", "Cork"); Uv("CarbonWeave", "Carbon", 1, null, null, -1, 1, true); Uv("CarbonRod", "CarbonBlank", 1, null, null, 1); Uv("ThreadWrap", "Wrap", 1, null, null, 1); Uv("LineBraid", "BraidGreen"); Uv("LineOlive", "BraidOlive"); Uv("LineClear", "ClearLine", 1, null, null, 1); Uv("Rope", "Rope"); Tri("Leather", "LeatherTan"); Tri("LeatherDark", "LeatherTan", H(.62f, .55f, .5f)); Uv("PaperEdge", "Paper", .1f);
             foreach (var n in new[] { "LurePerch", "LureFireTiger", "LureShadBlue" }) defs[n] = new Def { Set = n, Tri = false, Tile = 1, Coat = 1, Iri = true, IriMask = .5f }; defs["LureTroutPaint"] = new Def { Set = "LureTrout", Tri = false, Tile = 1, Coat = 1, Iri = true, IriMask = .5f }; defs["ShadPaint"] = new Def { Set = "LureShadGhost", Tri = false, Tile = 1, Coat = .5f, Iri = true, IriMask = .4f }; defs["ShadGreen"] = new Def { Set = "LureShadGreen", Tri = false, Tile = 1, Coat = .5f }; defs["RigSquid"] = new Def { Set = "LureShadGhost", Tri = false, Tile = 1, Coat = .8f, Tint = H(1f, .45f, .5f) }; defs["LureEye"] = new Def { Set = "EyeLure", Tri = false, Tile = 1, Coat = 1 };
             foreach (var n in new[] { "Trout", "Grayling", "Chinook", "Char", "Cod", "Halibut", "Leviathan", "Flounder", "SeaBass" })
             {
@@ -75,8 +75,26 @@ namespace Leviathan.EditorTools
             HDMaterial.ValidateMaterial(m); EditorUtility.SetDirty(m);
         }
 
+        /// <summary>
+        /// The Jersey sea floor: four kinds of bottom at their real size, near and further out alike. Where two meet, their heights decide: shell and gravel stick out of the sand, sand fills the gaps between them.
+        /// The numbers are the same as in the test pictures (docs/SEAFLOOR.md).
+        /// </summary>
+        static void SeaFloor(string ring)
+        {
+            var m = Slot("Terrain_jersey_" + ring, Shader.Find("HDRP/LayeredLit")); m.name = "M_Terrain_jersey_" + ring; string mask = $"Assets/_Project/Generated/Splat/jersey_{ring}.png"; var mt = AssetDatabase.LoadAssetAtPath<Texture2D>(mask); if (mt == null) throw new Exception("missing " + mask);
+            m.SetTexture("_LayerMaskMap", mt); m.SetFloat("_LayerCount", 4); m.SetFloat("_UVBlendMask", 0); m.SetFloat("_UseHeightBasedBlend", 1); m.SetFloat("_HeightTransition", .12f); string[] sets = { "SeaSand", "SeaCoarse", "SeaShell", "SeaSilt" };
+            for (int i = 0; i < 4; i++)
+            {
+                Texture2D T(string map) { var t = TextureForge.Get(sets[i], map); if (t == null) throw new Exception($"texture {sets[i]}_{map} is missing"); return t; }
+                m.SetTexture("_BaseColorMap" + i, T("Albedo")); m.SetTexture("_NormalMap" + i, T("Normal")); m.SetTexture("_MaskMap" + i, T("MaskMap")); m.SetTexture("_HeightMap" + i, T("Height")); m.SetFloat("_HeightAmplitude" + i, 1); m.SetFloat("_HeightCenter" + i, 0);
+                m.SetFloat("_NormalScale" + i, 1); m.SetFloat("_UVBase" + i, 4); m.SetFloat("_TexWorldScale" + i, 1f / TextureForge.Sets[sets[i]].Tile); m.SetColor("_BaseColor" + i, Color.white); m.SetFloat("_SmoothnessRemapMin" + i, 0); m.SetFloat("_SmoothnessRemapMax" + i, 1);
+            }
+            m.enableInstancing = true; HDMaterial.ValidateMaterial(m); EditorUtility.SetDirty(m);
+        }
+
         static void Terrain(string sector, string ring)
         {
+            if (sector == "jersey" && ring != "far") { SeaFloor(ring); return; }
             var m = Slot($"Terrain_{sector}_{ring}", Shader.Find("HDRP/LayeredLit")); m.name = $"M_Terrain_{sector}_{ring}"; string mask = $"Assets/_Project/Generated/Splat/{sector}_{ring}.png"; var mt = AssetDatabase.LoadAssetAtPath<Texture2D>(mask); if (mt == null) throw new Exception("missing " + mask);
             m.SetTexture("_LayerMaskMap", mt); m.SetFloat("_LayerCount", 4); m.SetFloat("_UVBlendMask", 0); string[] sets = { sector == "fjord" ? "FjordTurf" : "ForestFloor", sector == "fjord" || sector == "alpine" && ring == "far" ? "FjordRock" : "Granite", "Pebbles", sector == "alpine" && ring == "far" ? "Snow" : sector == "jersey" ? "Sand" : "Silt" }; float[] k = ring == "near" ? new[] { 1f, 1f, 1f, 1f } : ring == "mid" ? new[] { 4f, 6.5f, 3f, 4f } : new[] { 34f, 52f, 20f, 22f };
             for (int i = 0; i < 4; i++)

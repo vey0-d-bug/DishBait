@@ -1,5 +1,5 @@
 """Heightfields, terrain meshes, splat maps and scatter lists for the four waters."""
-import numpy as np, struct, os, math
+import glob, numpy as np, struct, os, math
 from concurrent.futures import ThreadPoolExecutor
 from lvlib import *
 import lvlib, seabed
@@ -140,6 +140,7 @@ def chunk(name, tag, size, n, hole, splat_n, centre=(0, 0), parts=1):
 def paint(name, tag, size, splat_n, centre=(0, 0)):
     """The splat texture of one ring: how much of each ground lies where."""
     cx, cz = centre; p = os.path.join(lvlib.OUT, 'splat'); os.makedirs(p, exist_ok=True); p = os.path.join(p, f'{name}_{tag}_{splat_n}.rgba'); s = np.linspace(-size / 2, size / 2, splat_n, dtype=F); rows = []
+    [os.remove(f) for f in glob.glob(os.path.join(lvlib.OUT, 'splat', f'{name}_{tag}_*.rgba')) if f != p]      # the same ring in another size
     if name == 'jersey' and tag != 'far':   # out there is nothing but sea floor: fine sand, coarse sand, shell, silt
         seabed.over(lambda x, z: (seabed.weights(seabed.ground(x, z, tag == 'near')) * 255 + .5).astype(np.uint8), s + cx, s + cz, 64).tofile(p); return
     for i in range(0, splat_n, 128):
@@ -148,17 +149,28 @@ def paint(name, tag, size, splat_n, centre=(0, 0)):
 
 # ---------------------------------------------------------------- the sand of the Jersey reef
 TILE, FULL = 12.5, (-37.5, 50., -37.5, 50.)   # side of a tile in metres; the part with the wrecks (x from and to, z from and to) gets a point every 5 cm, the rest every 10
+def drawn(x, z):
+    """Height of the sand as the tiles show it: with its ripples, which run out towards the smoother ring outside so that the two meet."""
+    half = seabed.NEAR / 2; far = 1600 / 1024; h = height('jersey', x, z, True); rim = half - np.maximum(np.abs(x), np.abs(z))     # far: distance between the points of the ring outside
+    if rim.min() < 4: u, v = (x + 800) / far, (z + 800) / far; iu, iv = np.floor(u), np.floor(v); fu, fv = u - iu, v - iv; g = lambda p, q: height('jersey', (iu + p) * far - 800, (iv + q) * far - 800); h = lerp((g(0, 0) * (1 - fu) + g(1, 0) * fu) * (1 - fv) + (g(0, 1) * (1 - fu) + g(1, 1) * fu) * fv, h, smooth(0, 4, rim))
+    return h
+
+def write_sand():
+    """The same sand for everything that touches it: sinkers, fish and crabs. A point every 10 cm, in the format of the depth map, found by Bathymetry.Load beside it."""
+    n = 2001; a = np.linspace(-seabed.NEAR / 2, seabed.NEAR / 2, n, dtype=F); h = seabed.over(drawn, a, a, 64); p = os.path.join(lvlib.OUT, 'world'); os.makedirs(p, exist_ok=True)
+    with open(os.path.join(p, 'jersey_sand.lvh'), 'wb') as f: f.write(struct.pack('<Iif', 0x3148564C, n, seabed.NEAR)); f.write(h.astype('<f4').tobytes())
+    print(f'  jersey_sand.lvh {h.min():.2f}..{h.max():.2f} m')
+
 def sand_tiles():
     """
     The square of sea floor round the wrecks, 200 m across, as tiles with their own distance versions. Every ripple from half a metre up is in the mesh, so it casts its shadow, hides what lies
     behind it and shows in ray tracing. The edge of a tile hangs down a little all round, which closes the cracks between two tiles of different detail.
     """
-    half = seabed.NEAR / 2; k = int(round(seabed.NEAR / TILE)); far = 1600 / 1024     # far: distance between the points of the ring outside
+    half = seabed.NEAR / 2; k = int(round(seabed.NEAR / TILE))
+    if not SAND_TILES: [os.remove(f) for f in glob.glob(os.path.join(lvlib.OUT, 'meshes', 'terrain', 'jersey_near_*.lvm'))]      # the big pieces this square was made of before
     def tile(ij):
         i, j = ij; x0, z0 = -half + i * TILE, -half + j * TILE; mid = (x0 + TILE / 2, z0 + TILE / 2); close = FULL[0] < mid[0] < FULL[1] and FULL[2] < mid[1] < FULL[3]; n = 240 if close else 120; e = TILE / n
-        a = np.arange(-1, n + 2, dtype=F) * e; x, z = np.meshgrid(a + x0, a + z0); h = height('jersey', x, z, True); rim = half - np.maximum(np.abs(x), np.abs(z))
-        if rim.min() < 4:       # towards the ring outside, which has no ripples, they fade out and the two meet
-            u, v = (x + 800) / far, (z + 800) / far; iu, iv = np.floor(u), np.floor(v); fu, fv = u - iu, v - iv; g = lambda p, q: height('jersey', (iu + p) * far - 800, (iv + q) * far - 800); h = lerp((g(0, 0) * (1 - fu) + g(1, 0) * fu) * (1 - fv) + (g(0, 1) * (1 - fu) + g(1, 1) * fu) * fv, h, smooth(0, 4, rim))
+        a = np.arange(-1, n + 2, dtype=F) * e; x, z = np.meshgrid(a + x0, a + z0); h = drawn(x, z)
         out = []; level = 0
         for step in ((1, 2, 4, 8) if close else (1, 2, 4)):
             if step == 1: H, X, Z = h[1:-1, 1:-1], x[1:-1, 1:-1], z[1:-1, 1:-1]; gx, gz = (h[1:-1, 2:] - h[1:-1, :-2]) / (2 * e), (h[2:, 1:-1] - h[:-2, 1:-1]) / (2 * e)
@@ -207,6 +219,6 @@ def scatter(name, seed=5):
 def build():
     for name in os.environ.get('LVN_SECTORS', 'alpine marina fjord river jersey').split():
         write_field(name)
-        if name == 'jersey': sand_tiles(); paint(name, 'near', seabed.NEAR, 8192)
+        if name == 'jersey': write_sand(); sand_tiles(); paint(name, 'near', seabed.NEAR, 8192)
         else: chunk(name, 'near', 160, 1025, 0, 4096, parts=2)
         chunk(name, 'mid', 1600, 1025, 99.5 if name == 'jersey' else 79.5, 4096, parts=2); chunk(name, 'far', 9000, 1201, 796, 4096, parts=2); scatter(name)
