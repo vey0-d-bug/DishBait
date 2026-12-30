@@ -57,10 +57,13 @@ namespace Leviathan.Tackle.Tests
     public sealed class PullingFish : IHookedFishBody
     {
         public float3 Position, Velocity, Thrust; public float Kg = 2; public HookContact Contact = HookContact.Hooked; public float Bed = -1000; public TackleToFish Last; public int Steps; public double Clock; public Func<double, float3> Pulls;
+        /// <summary>Steel the fish cannot swim through. It keeps 3 cm off.</summary>
+        public ISolidField Wall;
         public FishToTackle StepMicro(in TackleToFish pull, float dt)
         {
             Steps++; Clock += dt; Last = pull; if (Pulls != null) Thrust = Pulls(Clock); float area = 0.0072f * math.pow(Kg, 2f / 3f); float3 f = Thrust + pull.LineDirection * pull.LineTensionN - Velocity * (0.5f * 1025 * area * math.length(Velocity) + 1.5f);
             Velocity += f / (Kg * 1.2f) * dt; Position += Velocity * dt; if (Position.y < Bed) { Position.y = Bed; Velocity.y = math.max(0, Velocity.y); }
+            if (Wall != null) { var s = Wall.Sample(Position); if (s.Distance < 0.03f) { Position += s.Normal * (0.03f - s.Distance); Velocity -= s.Normal * math.min(0, math.dot(Velocity, s.Normal)); } }
             return new FishToTackle { Time = pull.Time, FishId = 7, AnglerId = pull.AnglerId, ThrustN = Thrust, HookHoldIntegrity = 1, MouthPosition = Position, MouthVelocity = Velocity, MassKg = Kg, Contact = Contact };
         }
     }

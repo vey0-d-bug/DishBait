@@ -21,6 +21,8 @@ One bottom rig on a conventional reel, for drift fishing in 20 to 40 m: rod, ree
 - The line stretches and never pushes. Pieces are added and removed at the tip. Water pushes across the line (White's formula for a cylinder) and rubs along it.
 - The bottom is a stiff, damped surface with friction that holds until it slips. Friction uses the load of the step before, 4 ms back. Load and friction of the same step feed each other, and on a rocking boat that made the solver hunt. Small bumps and crevices come from a fixed pattern of the place, the same on every PC. No dice are rolled while fishing.
 - Wreck plates are 5 cm thick, so every piece of line looks for the spot where it comes closest to steel (`TackleSim.Closest`), and an edge pushes the line straight across itself. Each piece has one such spot at a time.
+- Close to steel, line that moves more than 2 mm is looked up again at every step (`Follow`), not 60 times a second. A leader behind a running fish moves 4 cm in a 60th. A piece that does get inside is lifted out to the side it came from and asked again there, because inside a corner or a plate the nearest way out flips. If a new look finds it deeper than the last one, that depth is not pushed out like a spring; the surface eases back at 0.7 m/s (`Meet`). Near a joint of two pieces the push stands halfway between them (`Bend`), as with a real line running round a corner. Before this, line sank up to 6 cm into steel and was thrown out again, with false jolts of over 100 N.
+- `Follow` asks `ITackleContext.Solids` from inside a step, on the thread that solves the rod. The shapes must not change during a step.
 - The first 0.03 % of stretch in the line builds up gently, as strands bed in, instead of switching from slack to taut.
 - AI anglers use the same physics with fewer pieces (`light: true`), at the same 240 steps a second. At 60 steps they failed on a rocking boat. The ADR planned separate simple formulas for them; one solver means one set of rules, and 16 of them are cheap enough.
 
@@ -69,7 +71,7 @@ Other players' rods are still drawn by the existing `TackleView`. `AnglerPose` i
 
 ## What was checked
 
-26 checks (39 cases), run on .NET outside Unity with the real `Unity.Mathematics` source. All pass.
+27 checks (41 cases), run on .NET outside Unity with the real `Unity.Mathematics` source. All pass.
 
 | Check | Result |
 |---|---|
@@ -81,12 +83,25 @@ Other players' rods are still drawn by the existing `TackleView`. `AnglerPose` i
 | Steady fish | pull changes at most 0.3 mN from one 60th to the next |
 | Whipping, jigging, heaving boat | 1,920 ticks, none unsolved |
 | Boat rocking 0.35 m every 3 s and 0.8 m every 6 s, on sand, gravel and steel, full and light rods | 57,600 steps, none unsolved, at most 15 rounds, 3 to 4.5 on average |
-| Line dragged over a 5.5 cm wall | on the wall for 2,167 ticks; in the steel for none (full rod) or 3 (light rod) |
+| Line dragged over a 5.5 cm wall | on the wall for 2,141 ticks at most; never more than 2.3 mm in the steel, full or light rod |
+| A 1 kg fish tearing round a steel edge at 2.4 m/s, 12 fights | peaks 59 N on average, 124 N at most, no leader lost |
 | Lead that holds bottom | 4 oz at 0.9 knots, 6 oz at 1.7, 20 oz at 2.5 |
 | Rod held too high | breaks at 73 N at 80 degrees, 143 N at 20 degrees |
 | Wreck | 5 of 8 drifts caught, all 5 came free by pulling back from the other side |
 
 Also tried, not in the test suite: 28 drifts of 170 s over the wrecks of `WreckShapes` from the branch `reef-water` (20ec8ce), on a flat bottom 30 m down, with a current of a quarter knot and a rocking boat. None of 1.1 million steps was unsolved. The rig never entered steel. Line was more than 4 mm inside steel in at most 0.3 % of a drift's ticks. The current was even everywhere; the reef's own current map and seabed were not used.
+
+Repeated on 2026-12-30 after the change at steel: again none of 1.1 million steps unsolved, and line at most 6 mm inside steel (29 mm before). One drift parted its line, after sawing on a wreck at 30 N for 45 s. Without the change the same rig jammed at the same spot 15 s later and wore at about the same rate.
+
+The fast leader was also tried in 96 fights, with the peaks compared to a leader of 16 pieces instead of 4:
+
+| | Average peak | Hardest | Over 100 N | Leaders lost |
+|---|---|---|---|---|
+| Before | 111 N | 232 N | 50 | 19 |
+| Now | 66 N | 154 N | 8 | 0 |
+| Now, 16 pieces | 66 N | 121 N | 4 | 0 |
+
+What is left is the real jerk of a fish that runs out of leader. Fast pulls over 120 N are still a little more common than with the finer leader.
 
 Time for each 60 Hz tick, without Burst, on a shared cloud processor that varies by about half from run to run:
 
