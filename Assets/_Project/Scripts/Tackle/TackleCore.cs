@@ -17,7 +17,7 @@ namespace Leviathan.Tackle
     {
         public const int SinkerBase = 0, SinkerEye = 1, BaitTail = 2, Hook = 3, LeaderTop = 6, Swivel = 7, FirstLine = 8, MaxNodes = 160, MaxRod = 24, MaxGuides = 12, Band = 12;
 
-        public double H, HistoryH; public int Top, RodCount, GuideCount, Iterations; public double Residual;
+        public double H, HistoryH; public int Top, RodCount, GuideCount, Iterations; public double Residual; /** Metres: a step is solved when nothing moves further than this in a round. */ public double Tolerance;
 
         // Line and rig nodes. X0 and V0 are one step back, X1 and V1 two.
         public double3* X, X0, X1, V0, V1, Flow; public double* PointMass, PointVolume, Wet, Radius; public int* Parent;
@@ -58,7 +58,7 @@ namespace Leviathan.Tackle
             for (int i = 1; i <= nr; i++) c->R[i] = c->R0[i] + h * c->RV0[i];
             c->S = c->Mode == SpoolMode.Held ? c->SpoolTarget : c->S0 + h * c->SpoolV;
             int it = 0; double step = 1;
-            for (; it < 40 && step > 1e-7; it++)
+            for (; it < 40 && step > c->Tolerance; it++)
             {
                 Assemble(c);
                 // Line that goes taut and slack inside one step makes a full Newton move overshoot. Follow the last move back to where the forces along it balance.

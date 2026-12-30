@@ -74,7 +74,7 @@ namespace Leviathan.Tackle
                 z.Dg = (double3x3*)Take(n * M); z.Eg = (double3x3*)Take(n * M); z.Fg = (double3*)Take(n * D3); z.Gg = (double3*)Take(n * D3); z.Z1 = (double3*)Take(n * D3); z.Z2 = (double3*)Take(n * D3); z.MoveX = (double3*)Take(n * D3); z.KeptF = (double3*)Take(n * D3); z.MoveR = (double*)Take(r * 3 * D); z.KeptR = (double*)Take(r * 3 * D); z.BandA = (double*)Take(r * 3 * CoreData.Band * D); z.RodF = (double*)Take(r * 3 * D); z.RodG = (double*)Take(r * 3 * D);
                 if (pass == 1) { *d = z; core = d; }
             }
-            return block;
+            core->Tolerance = 1e-7; return block;
         }
         public void Dispose() { if (block != IntPtr.Zero) Marshal.FreeHGlobal(block); block = IntPtr.Zero; c = null; GC.SuppressFinalize(this); }
         ~TackleSim() { if (block != IntPtr.Zero) Marshal.FreeHGlobal(block); }

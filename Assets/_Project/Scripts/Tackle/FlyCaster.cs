@@ -21,10 +21,10 @@ namespace Leviathan.Tackle
         public CastPhase Phase { get; private set; } = CastPhase.Fishing; public bool Busy => Phase != CastPhase.Fishing;
         /// <summary>Rod angle and how far the hand is forward of the shoulder.</summary>
         public double Angle { get; private set; } = Low; public double Reach { get; private set; } = 0.35;
-        double near, far, clock, from, fromReach, unrolled, fastest; double wanted; double3 forward = new double3(0, 0, 1);
+        double near, far, least, clock, from, fromReach, unrolled, fastest; double wanted; double3 forward = new double3(0, 0, 1);
 
         /// <summary>Starts a cast that puts the fly so many metres from the angler. In wind a good caster puts full speed into short casts too.</summary>
-        public void Cast(double metres, double3 towards, double3 wind = default) { if (Busy) return; towards.y = 0; forward = math.normalizesafe(towards, new double3(0, 0, 1)); wanted = metres; near = math.saturate((16 - metres) / 7) * math.saturate(1.5 - math.length(wind.xz) / 4); far = math.saturate((metres - 18) / 2); Go(CastPhase.Lift); }
+        public void Cast(double metres, double3 towards, double3 wind = default) { if (Busy) return; towards.y = 0; forward = math.normalizesafe(towards, new double3(0, 0, 1)); wanted = metres; near = math.saturate((16 - metres) / 7) * math.saturate(1.5 - math.length(wind.xz) / 4); least = 10 + math.min(2, 0.5 * math.length(wind.xz)); far = math.saturate((metres - 18) / 2); Go(CastPhase.Lift); }
         // A long cast carries more line in the air and is a little faster. A short cast is a smaller, softer one: less turn, stopped higher, so the leader opens above the water instead of being driven into it.
         double Behind => BackStop * (1 - 0.49 * near); double Ahead => ForwardStop * (1 - 0.23 * near); double InAir => Carry + 1.18 * far; double Settle => LowerAfter + 0.30 * near;
         /// <summary>Which way the rod points across the river, radians from straight ahead towards the caster's right. The rod gets there at the pace of an arm.</summary>
@@ -45,7 +45,7 @@ namespace Leviathan.Tackle
             switch (Phase)
             {
                 case CastPhase.Lift: // draw the line tight and off the water before the stroke starts
-                    { double t = math.saturate(clock / 0.75), e = t * t * (3 - 2 * t); Angle = math.lerp(from, LiftTo, e); Reach = math.lerp(fromReach, 0.40, e); double air = math.min(InAir, math.max(10, wanted)); hand.Strip = s.Out > air ? 2.5f : 0; if (t >= 1 && (s.Out <= air + 0.3 || clock > 6)) Go(CastPhase.Back); break; }
+                    { double t = math.saturate(clock / 0.75), e = t * t * (3 - 2 * t); Angle = math.lerp(from, LiftTo, e); Reach = math.lerp(fromReach, 0.40, e); double air = math.min(InAir, math.max(least, wanted)); hand.Strip = s.Out > air ? 2.5f : 0; if (t >= 1 && (s.Out <= air + 0.3 || clock > 6)) Go(CastPhase.Back); break; }
                 case CastPhase.Back: Stroke(h, LiftTo, Behind, 0.40, -0.02, BackSeconds, ref hand); if (Angle == Behind) Go(CastPhase.BackWait); break;
                 case CastPhase.BackWait: Shoot(s, math.min(InAir, wanted), ref hand); if (Unrolled(s, -forward, 1.6) && clock >= unrolled + PauseError || PauseError < 0 && clock > 0.055 * s.Out + PauseError) Go(CastPhase.Forward); break;
                 case CastPhase.Forward: Stroke(h, Behind, Ahead, -0.02, Arm, ForwardSeconds * (1 - 0.09 * far), ref hand); if (Angle == Ahead) Go(CastPhase.Lay); break;

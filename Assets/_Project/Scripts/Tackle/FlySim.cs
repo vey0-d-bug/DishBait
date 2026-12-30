@@ -25,6 +25,9 @@ namespace Leviathan.Tackle
     {
         const double Far = -1e6, PinStiff = 1e8, Film = 0.008; public const int Bend = 0, Eye = 1, FirstLeader = 2;
         public const double LeaderPiece = 0.25;
+        /// <summary>Metres. Looser than the drift rod, whose tip has to feel a tap; a fly line moves centimetres in a step. At 1e-7 it takes 30% more rounds and lands the fly in the same place.</summary>
+        public const double Accuracy = 5e-6;
+        internal void Solve(double accuracy) => c->Tolerance = accuracy;
         IntPtr block; CoreData* c; public FlySetup Setup { get; private set; } int firstLine;
         readonly double[] lineAt = new double[CoreData.MaxNodes], level = new double[CoreData.MaxNodes], bedY = new double[CoreData.MaxNodes], filmN = new double[CoreData.MaxNodes], volume = new double[CoreData.MaxNodes]; readonly bool[] drowned = new bool[CoreData.MaxNodes]; readonly double3[] stream = new double3[CoreData.MaxNodes];
         readonly float3[] ask = new float3[CoreData.MaxNodes]; readonly WaterColumnSample[] told = new WaterColumnSample[CoreData.MaxNodes]; double3 wind, butt, axis; bool posed;
@@ -48,7 +51,7 @@ namespace Leviathan.Tackle
         public int Nodes => c->Top + 1; public int Iterations => c->Iterations; public double Residual => c->Residual; public double3 Node(int i) => c->X[i]; public double3 NodeVelocity(int i) => c->V0[i]; public int FirstLineNode => firstLine; public double Pull(int i) => c->SegT[i]; public double3 RodNode(int i) => c->R[i]; public int RodCount => c->RodCount;
         internal CoreData* Raw => c;
 
-        public FlySim(FlySetup setup) { block = TackleSim.NewCore(out c); Setup = setup; Fit(); }
+        public FlySim(FlySetup setup) { block = TackleSim.NewCore(out c); Setup = setup; c->Tolerance = Accuracy; Fit(); }
         public void Dispose() { if (block != IntPtr.Zero) Marshal.FreeHGlobal(block); block = IntPtr.Zero; c = null; GC.SuppressFinalize(this); }
         ~FlySim() { if (block != IntPtr.Zero) Marshal.FreeHGlobal(block); }
 
@@ -98,6 +101,20 @@ namespace Leviathan.Tackle
             int n = c->Top + 1; wind = air; for (int i = 0; i < n; i++) ask[i] = (float3)c->X[i]; water.Sample(new ReadOnlySpan<float3>(ask, 0, n), new Span<WaterColumnSample>(told, 0, n));
             for (int i = 0; i < n; i++) { stream[i] = told[i].Flow; bedY[i] = -told[i].Depth; level[i] = bedY[i] > 0 ? Far : surface.Sample(ask[i].x, ask[i].z, time).Height; }
         }
+
+        // ---- drawing -------------------------------------------------------------------------------------------------
+
+        /// <summary>The fly's bend, leader, line, tip, rings and reel, each point with its own thickness. Before is how many seconds ago the last picture was.</summary>
+        public int WriteLine(Span<LineCurvePoint> into, double before)
+        {
+            int n = 0, nr = c->RodCount; void Add(Span<LineCurvePoint> o, double3 p, double3 v, double d, double opacity) { if (n < o.Length) o[n++] = new LineCurvePoint { Position = (float3)p, PrevPosition = (float3)(p - v * before), Radius = (float)(d * 0.5), Opacity = (float)opacity }; }
+            for (int i = 0; i <= c->Top; i++) { bool leader = i < firstLine; double d = i <= Eye ? Setup.Leader.TippetDiameter : leader ? c->SegWidth[i] : Setup.Line.Diameter(lineAt[i]); Add(into, c->X[i], c->V0[i], d, leader ? 0.35 : 1); if (i == Eye && Parted) { Add(into, c->X[i], c->V0[i], d, 0); Add(into, c->X[i + 1], c->V0[i + 1], d, 0); } }
+            double run = Setup.Line.Diameter(lineAt[c->Top] + c->FreeLength); Add(into, c->R[nr], c->RV0[nr], run, 1); for (int g = c->GuideCount - 1; g >= 0; g--) if (c->Guide[g] < nr) Add(into, c->R[c->Guide[g]], c->RV0[c->Guide[g]], run, 1); Add(into, c->ReelPoint, 0, run, 1); return n;
+        }
+        /// <summary>The blank from the end of the grip to the tip.</summary>
+        public int WriteRod(Span<float3> now, Span<float3> was, double before) { int n = math.min(math.min(now.Length, was.Length), c->RodCount + 1); for (int i = 0; i < n; i++) { now[i] = (float3)c->R[i]; was[i] = (float3)(c->R[i] - c->RV0[i] * before); } return n; }
+        /// <summary>Where the fly is and which way it points, eye first.</summary>
+        public void FlyPose(out float3 at, out quaternion rotation) { double3 to = math.normalizesafe(c->X[Eye] - c->X[Bend], new double3(0, 0, 1)); at = (float3)c->X[Bend]; rotation = quaternion.LookRotationSafe((float3)to, math.abs(to.y) > 0.98 ? new float3(0, 0, 1) : new float3(0, 1, 0)); }
 
         // ---- one step ------------------------------------------------------------------------------------------------
 
