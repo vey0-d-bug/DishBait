@@ -22,6 +22,11 @@ namespace Leviathan.FishSim
         const float Settled = 0.42f;                        // share of the urge that is left after many days in the pool [E]
 
         /// <summary>1 for a fish just in from the sea, falling with the days it has spent in the pool. Rod catches fall that way too [M]; how steeply is [E].</summary>
+        /// <summary>
+        /// 0 = silver from the sea, 1 = full spawning look. Nothing shows in the first week, "a few weeks" bring the first colour, and it is complete when they spawn:
+        /// half the Humber's fish come in around mid July and they spawn in October and November, so about 100 days. Each fish is up to 15 % quicker or slower [E].
+        /// </summary>
+        public static float Spawn(FishSpecies s, in FishCore f) { if (s.SpawnDays <= 0f) return 0f; float t = math.saturate((f.Days * (0.4f + 0.6f * f.Metabolism) - 7f) / (s.SpawnDays - 7f)); return t * t * (3f - 2f * t); }
         public static float Freshness(FishSpecies s, float days) => Settled + (1f - Settled) * math.exp(-days / s.FreshDays);
         /// <summary>Low light makes it bold, bright sun puts it down. lux where the fish lies [E].</summary>
         static float Dim(float lux) => math.lerp(1f, 0.75f, math.saturate((math.log10(math.max(1f, lux)) - 2.5f) / 2f));

@@ -108,8 +108,15 @@ Added 30 December 2026 on `sea-bass` 0d84866 joined with `fight-pace` 6b17b64, `
 3. Call `TryTakeSurfaceBreak` in a loop each tick for splash and sound. `Out` says whether it left or entered the water. A fish that climbs is taken out of the pool, so nothing swims above the lip.
 4. The river module must give depth, current, turbulence and `SurfaceY` at any height. `SurfaceY + Depth <= 0` is dry land. White water hides noise through `Turbulence`. `Falls` may be null; where it isn't, the falling water beats a leaping fish down.
 5. Add id 9 to `Core/Species.cs` for its price and name. This branch doesn't.
-6. The packet mark is now FSH5. Every PC needs the same build.
+6. The packet mark is now FSH6. Every PC needs the same build.
 7. Build the leap spots from the ground and the water, as `Spots` in `Tools/salmonriver/Main.cs` does: the falls in pieces 6 m wide, each 1.6 m out from the rock, `Rise` from the water below to the water above, and the first notch of the ladder at x 48.25, z 36.6, `Gap` 0.9, `Width` 1. Do it again when the flow changes, because `Rise` changes with it.
+8. Draw its sex and spawning look: `TryGetDetail` gives `Male` and `Spawn`, 0 for silver to 1 for the full look. Put `Spawn` times 100 on the blend shape `SpawnMale` or `SpawnFemale` of `AtlanticSalmon.fbx`, and the same number on the second set of skin pictures. A friend's PC doesn't get it yet: `FishAgentState` has no field for it.
+
+### Sex and spawning look
+
+Both follow from the fish and its days in the river, and the change never goes back. Nothing shows in the first week. At 3 weeks `Spawn` is about 0.06, at 45 days 0.38, at 70 days 0.77, at 100 days 0.99; each fish is up to 15 % quicker or slower. The game's day is 48 minutes, so a full change takes about 80 hours of play: what a player sees is the mix. Without `days`, `Populate` makes three of four fish at most 14 days in the river and one of four 20 to 100 days (a game choice), so silver and spawning fish share the pool. The long-stayers snap at fewer flies.
+
+100 days is our reading of three facts, not a measured course: in two years half of the Humber's run came in after 11 July, they spawn in October and November, and the first colour comes "after a few weeks in the river" and is complete, with the male's hooked jaw, at spawning.
 
 ### Where its numbers come from
 
@@ -121,6 +128,9 @@ Added 30 December 2026 on `sea-bass` 0d84866 joined with `fight-pace` 6b17b64, `
 | Catches fall with days in the river and are best below 16 C | [PMC5606871](https://pmc.ncbi.nlm.nih.gov/articles/PMC5606871) |
 | Newfoundland catches fall as the river warms; mean time to land 4 minutes, mean length 54 cm | [Hook and release study](https://www.gov.nl.ca/ffa/files/FINAL-Complete-Study-Newfoundland-and-Labrador-Altantic-Salmon-Hook-and-Release-Scientific-Manuscript.pdf) |
 | Lies about 1.3 m deep, 0.2 m/s, within a metre of a boulder | [bioRxiv 2021.04.19.440497](https://www.biorxiv.org/content/10.1101/2021.04.19.440497.full.pdf) |
+| Humber River, females: 59.9 % of small salmon (under 63 cm, 1996), 68.6 % of large ones (1991). In 1990 and 1991 half the run came in after 11 July | [DFO 97/37](https://waves-vagues.dfo-mpo.gc.ca/library-bibliotheque/228538.pdf) |
+| Spawning in October and November; silver is lost in fresh water | [Newfoundland and Labrador](https://www.gov.nl.ca/fal/wildlife/all-species/animals/inland-fish/atlantic-salmon/salmon-general-information/) |
+| First colour after a few weeks in the river, full colour and hooked jaw when ready to spawn, females duller | [Norske Lakseelver](https://lakseelver.no/sites/default/files/Gjenkjenningsfolder%2C%20engelsk%2C%202019.pdf) |
 | Burst speed 4.1 m/s | [Colavecchia 1998](https://www.umesc.usgs.gov/data_library/fisheries/fish_passage/colavecchia.html) |
 
 Estimates: strength of the urge and how fast it grows and wears out, best pace and size of a fly, reach, jaw strength, muscle force and endurance, how it chooses between running, leaping and sulking. Fight length is a choice for the game: a real fish the size of the small ones takes about 4 minutes.
@@ -134,7 +144,7 @@ Estimates: strength of the urge and how fast it grows and wears out, best pace a
 | The same fly again and again | fresh 35 then 38; a week 9 then 15, and no more. A larger fly at cast 7 brings it to 21 |
 | Lift after the take, of 8 hooked | 0.1 s 0, 0.3 s 0, 0.9 s 7, 1.5 s 7, 4 s 0 |
 | Noise 7 m away, of 20 fresh fish that still took | none 15, a mild knock (158 dB) 15, a hard bang (188 dB) 0, the same bang by white water 15. The levels are test inputs, not measured wading |
-| 60 salmon for 15 minutes | 132 leaps, 77 at the falls. 16 went up the ladder, none over the 3 m fall |
+| 60 salmon for 15 minutes | 129 leaps, 70 at the falls. 15 went up the ladder, none over the 3 m fall |
 | Hook to beaten and within 4.2 m on the real fly rod, rod lowered on leaps | 2 kg 30 and 34 s, 4 kg 84 and 118 s, 6 kg 140 to 155 s, 10 kg 162 to 182 s. 12 fish, all landed |
 | The same with a tight line on every leap | 4 kg 1 of 2 lost, 6 kg 1 of 4, 10 kg 1 of 4 |
 | Time | 60 salmon and 4 flies 0.13 ms a tick alone, 0.37 beside every other test; .NET, without Burst, test river included |
@@ -145,9 +155,9 @@ Estimates: strength of the urge and how fast it grows and wears out, best pace a
 
 | Test | Result |
 |---|---|
-| 60 salmon, 15 minutes, 70 m3/s | 129 leaps, 49 at the falls; 10 up the ladder, none over the falls. 89 % of looks find a fish holding still, 96 % of those nose to the current |
-| Where they rest (10, 50, 90 %) | current 0.18, 0.31, 0.45 m/s; depth 1.4, 2.4, 3.7 m |
-| 40 and 100 m3/s | 143 and 135 leaps; 0 and 1 up the ladder. Its steps suit about 70 m3/s |
+| 60 salmon, 15 minutes, 70 m3/s | 130 leaps, 47 at the falls; 10 up the ladder, none over the falls. 90 % of looks find a fish holding still, 97 % of those nose to the current |
+| Where they rest (10, 50, 90 %) | current 0.18, 0.32, 0.47 m/s; depth 1.4, 2.4, 3.7 m |
+| 40 and 100 m3/s, measured before the mix of days changed | 143 and 135 leaps; 0 and 1 up the ladder. Its steps suit about 70 m3/s |
 | Time | 0.19 ms a tick with an angler near, 0.09 without; .NET, without Burst |
 | Whole fights, rod lowered on leaps, 5 each | 2 kg 38 to 54 s, twice 124 and 145 s; 4 kg 1 landed at 114 s, 2 lost, 2 unfinished; 6 kg 125 to 153 s, all landed; 10 kg 166 and 173 s, 2 lost, 1 unfinished |
 | The same with a tight line | 2 kg 4 of 5 lost, 4 kg 3, 6 kg 2 and 2 unfinished, 10 kg 3 |

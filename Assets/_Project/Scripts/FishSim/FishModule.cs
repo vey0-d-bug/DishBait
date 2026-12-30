@@ -10,7 +10,8 @@ namespace Leviathan.FishSim
     public struct HookedView { public uint FishId; public ushort Species; public float Kg, LengthM, Wet, HalfWide, HalfHigh; public float3 Mouth, Middle, Tail, Velocity, Up; public HookContact Contact; public NetHold Hold; public int LastRuns; public bool Running, Touched, LineGone; }
 
     /// <summary>What a drawn fish needs beyond FishAgentState.</summary>
-    public struct FishDetail { public float3 Gaze; public bool HasGaze; public float Jaw, Bury, TailPhase, Stamina, Swing, Bend; }
+    public struct FishDetail { public float3 Gaze; public bool HasGaze; public float Jaw, Bury, TailPhase, Stamina, Swing, Bend; /// <summary>Salmon only: 0 = silver, 1 = full spawning look. Drives SpawnMale or SpawnFemale of the model, whichever Male says.</summary>
+        public float Spawn; public bool Male; }
 
     /// <summary>
     /// Workstream 03. Asks the world what reaches each fish, lets Mind decide on that alone, and moves the bodies.
@@ -51,7 +52,7 @@ namespace Leviathan.FishSim
             if (kind == null) throw new ArgumentNullException(nameof(kind)); if (id == 0) { while (byId.ContainsKey(nextId)) nextId++; id = nextId++; } else if (byId.ContainsKey(id)) throw new ArgumentException("fish " + id + " already exists");
             float a = Hash(seed, 1), b = Hash(seed, 2), c = Hash(seed, 3), d = Hash(seed, 4), e = Hash(seed, 5) * 2f * math.PI; var w = world.Water.Sample(position);
             var g = new Agent { Home = this, HeardTo = soundSeen, Kind = kind, F = new FishCore { Id = id, Species = kind.Id, Kg = kg, Length = kind.LengthFor(kg), Boldness = a, Metabolism = 0.75f + 0.5f * b, Vigour = 0.8f + 0.4f * c, Hand = d < 0.5f ? -1f : 1f, Full = 0.1f + 0.8f * Hash(seed, 6), White = 1, Red = 1, Pos = position, Home = position, Goal = position, Forward = new float3(math.sin(e), 0, math.cos(e)), Up = new float3(0, 1, 0), Activity = FishActivity.Rest, ScentAge = 1000, GoalTimer = 20f * Hash(seed, 7), Wander = seed } };
-            if (kind.Flat) g.F.Pos.y = -w.Depth + kind.WidthShare * g.F.Length * 0.5f; if (kind.Cover > 0f) { g.F.Pos.y = math.max(position.y, 0.3f - w.Depth); g.F.Home.y = 0.3f - w.Depth; g.F.Goal = g.F.Pos; } if (kind.River) { g.F.Full = 1f; g.F.Pos.y = math.max(position.y, 0.35f * g.F.Length - w.Depth); g.F.Home = g.F.Goal = g.F.Pos; g.F.Forward = math.normalizesafe(new float3(-w.Flow.x, 0, -w.Flow.z), g.F.Forward); g.F.Days = 14f * Hash(seed, 8) * Hash(seed, 9); g.F.LeapTimer = 200f * Hash(seed, 10); }
+            if (kind.Flat) g.F.Pos.y = -w.Depth + kind.WidthShare * g.F.Length * 0.5f; if (kind.Cover > 0f) { g.F.Pos.y = math.max(position.y, 0.3f - w.Depth); g.F.Home.y = 0.3f - w.Depth; g.F.Goal = g.F.Pos; } if (kind.River) { g.F.Full = 1f; g.F.Pos.y = math.max(position.y, 0.35f * g.F.Length - w.Depth); g.F.Home = g.F.Goal = g.F.Pos; g.F.Forward = math.normalizesafe(new float3(-w.Flow.x, 0, -w.Flow.z), g.F.Forward); g.F.Days = Hash(seed, 12) < 0.25f ? 20f + 80f * Hash(seed, 8) : 14f * Hash(seed, 8) * Hash(seed, 9); g.F.Male = (byte)(Hash(seed, 11) < (g.F.Length < 0.63f ? kind.Females : kind.FemalesLarge) ? 0 : 1); g.F.LeapTimer = 200f * Hash(seed, 10); }
             fish.Add(g); byId[id] = g; g.Pose = g.PosePrev = PoseOf(g); return id;
         }
 
@@ -449,7 +450,7 @@ namespace Leviathan.FishSim
         public bool TryGetDetail(uint id, out FishDetail d)
         {
             d = default; if (!byId.TryGetValue(id, out var a)) return false; ref var f = ref a.F;
-            d = new FishDetail { Gaze = f.BaitAt, HasGaze = f.BaitToken != 0 && !a.HasBones, Jaw = f.Jaw, Bury = f.Bury, TailPhase = f.TailPhase, Stamina = f.White, Swing = a.HasBones ? (float)a.Bones.Swing : math.saturate(f.TailHz / 2f), Bend = a.HasBones ? (float)a.Bones.Bend : 0 }; return true;
+            d = new FishDetail { Gaze = f.BaitAt, HasGaze = f.BaitToken != 0 && !a.HasBones, Jaw = f.Jaw, Bury = f.Bury, TailPhase = f.TailPhase, Stamina = f.White, Swing = a.HasBones ? (float)a.Bones.Swing : math.saturate(f.TailHz / 2f), Bend = a.HasBones ? (float)a.Bones.Bend : 0, Spawn = a.Kind.River ? River.Spawn(a.Kind, f) : 0f, Male = f.Male != 0 }; return true;
         }
         /// <summary>Angle of each joint from head to tail, radians, for a fish on the hook. Returns 0 for a free fish, which the drawing bends from TailPhase.</summary>
         public unsafe int CopyJoints(uint id, Span<float> into) { if (!byId.TryGetValue(id, out var a) || !a.HasBones || into.Length < SpineShape.N) return 0; for (int i = 0; i < SpineShape.N; i++) into[i] = (float)a.Bones.Q[i]; return SpineShape.N; }
@@ -457,7 +458,7 @@ namespace Leviathan.FishSim
         // ---- moving a fish to another PC ---------------------------------------------------------------------------------
 
         [StructLayout(LayoutKind.Sequential)] struct Packet { public uint Mark; public int HasBones; public FishCore Core; public SpineState Bones; public SpineOutput Last; }
-        const uint Mark = 0x35485346; // "FSH5"; change it whenever FishCore or SpineState changes
+        const uint Mark = 0x36485346; // "FSH6"; change it whenever FishCore or SpineState changes
         public static unsafe int PacketBytes => sizeof(Packet);
 
         public unsafe int Pack(uint fishId, uint toPlayer, Span<byte> into)
