@@ -13,7 +13,7 @@ namespace Leviathan.Tests.FishSim
     public class SalmonTests
     {
         static readonly FishSpecies S = FishSpecies.AtlanticSalmon;
-        static FishCore Core(FishLab w, uint id) { var bytes = new byte[FishModule.PacketBytes]; Assert.Greater(w.Fish.Pack(id, w.Player, bytes), 0); return FishModule.Peek(bytes); }
+        public static FishCore Core(FishLab w, uint id) { var bytes = new byte[FishModule.PacketBytes]; Assert.Greater(w.Fish.Pack(id, w.Player, bytes), 0); return FishModule.Peek(bytes); }
         public static RigDescriptor Fly(uint id = 1, float length = 0.035f) => new RigDescriptor { RigId = id, LengthM = length, SilhouetteAreaM2 = length * length * 0.35f, MassKg = 0.0005f, LeaderDiameterMm = 0.28f, Reflectance = new float3(0.12f, 0.10f, 0.12f), Scent = CompoundProfile.None, Feel = MouthFeel.SoftPlastic };
         /// <summary>A run 1.8 m deep, slower near the bottom.</summary>
         static FishLab Run(float speed = 0.7f) { var w = new FishLab { Murk = 0.5f, Temp = 13, Oxygen = 10, Lux = 20000 }; w.Shape = p => (1.8f, new float3(speed * math.pow(math.saturate(math.max(0.02f, p.y + 1.8f) / 1.8f), 0.3f), 0, 0), 0.05f); return w; }
@@ -47,7 +47,7 @@ namespace Leviathan.Tests.FishSim
         }
 
         /// <summary>A pool below a fall of 3 m at x = -40: 3 m deep there and 0.7 m at the tail, fastest in the middle, with 14 boulders and a ladder of low steps on the left.</summary>
-        static FishLab Falls(bool ladder = true)
+        public static FishLab Falls(bool ladder = true)
         {
             var w = new FishLab { Murk = 0.5f, Temp = 13, Oxygen = 10, Lux = 20000 };
             w.Shape = p => { float along = math.saturate((p.x + 40) / 90f), depth = math.abs(p.z) > 22 ? 0.1f : math.lerp(3.2f, 0.7f, along) * (1f - 0.5f * math.pow(p.z / 22f, 2)), up = math.saturate((p.y + depth) / depth), fast = 0.95f * (1f - 0.7f * math.pow(p.z / 22f, 2)) * math.lerp(0.6f, 1f, along) * math.pow(math.max(0.02f, up), 0.3f); return (depth, new float3(fast, 0, 0), 0.04f + 0.7f * math.exp(-(p.x + 40) / 4f)); };
@@ -92,10 +92,16 @@ namespace Leviathan.Tests.FishSim
             var f = Swim(kg, 9, 8, out var g, out float top); TestContext.WriteLine($"   flat out {math.length(f.Centre - g) / 4:F2} m/s, top {top:F2}, free fish {S.BurstFor(S.LengthFor(kg)):F2}");
         }
 
+        /// <summary>The pool with one salmon in its lie, fresh from the sea and bold.</summary>
+        public static FishLab Fresh(uint seed, float kg, out uint id, out float3 lie)
+        {
+            var w = Falls(false); w.Fish.SetLeaps(default); id = w.Fish.Add(S, kg, new float3(0, -1.6f, -4), seed); w.Run(2); lie = w.Look(id).Position; w.Fish.Remove(id); id = 0; for (uint k = seed * 100; id == 0; k++) { uint n = w.Fish.Add(S, kg, lie, k); if (Core(w, n).Boldness > 0.6f && Core(w, n).Days < 3) id = n; else w.Fish.Remove(n); }
+            return w;
+        }
         /// <summary>One fight against a scripted fly fisher on the bank with a soft rod. They follow on foot, wind when it rests, and lower the rod when it leaps, or not.</summary>
         static (string end, double seconds, int leaps, int runs, float longest, float high, float down, float tear, bool hooked) Fight(uint seed, float kg, bool bows = true, float drag = 13, bool print = false)
         {
-            var w = Falls(false); w.Fish.SetLeaps(default); uint id = w.Fish.Add(S, kg, new float3(0, -1.6f, -4), seed); w.Run(2); float3 lie = w.Look(id).Position; w.Fish.Remove(id); id = 0; for (uint k = seed * 100; id == 0; k++) { uint n = w.Fish.Add(S, kg, lie, k); if (Core(w, n).Boldness > 0.6f && Core(w, n).Days < 3) id = n; else w.Fish.Remove(n); }
+            var w = Fresh(seed, kg, out uint id, out float3 lie);
             double t0 = w.Now; w.Baits.Add(new Bait { Rig = Fly(), Wobble = 2, Flash = .1f, LineSeen = .1f, Path = t => new float3(lie.x - 0.6f + 0.07f * (float)(t - t0), -0.05f, lie.z - 5 + 0.6f * (float)(t - t0)) }); var line = w.Lines[1] = new FishLab.Line { RodTip = lie + new float3(-12, 3, 14), DragN = drag, StrikeN = 12, Belly = 1.2f }; for (int n = 0; n < 4 && !w.Heard(TraceReason.Took); n++) { t0 = w.Now; w.Baits[0].Cast++; w.Run(17, () => w.Heard(TraceReason.Took)); } if (!w.Heard(TraceReason.Took)) return ("no take", 0, 0, 0, 0, 0, 0, 0, false);
             double bit = w.Now; line.StrikeAt = bit + 1.1; w.Run(1.5); if (line.Seen.Last() != HookContact.Hooked) return ("not hooked: " + line.Seen.Last(), 0, 0, 0, 0, 0, 0, 0, false);
             int leaps = 0, runs = 0, was = 0; float high = -9, longest = 0, quiet = 0; double next = 0; string end = "still on"; float3 feet = line.RodTip; w.Run(300, () =>

@@ -34,7 +34,8 @@ namespace Leviathan.Tests.FishSim
         struct Puff { public float3 P; public float Size, Amount, Decay, Swirl; public CompoundProfile What; } readonly List<Puff> puffs = new List<Puff>(); int odorSeen;
 
         /// <summary>A stand-in for the angler: a spring for a line, a drag, and a strike at a set moment.</summary>
-        public sealed class Line { public float3 RodTip; public double StrikeAt = double.MaxValue; public float StrikeN = 20, DragN = 25, Rest = 0.2f, Out, Reel; public float Tension, Slack, Belly; /* N: the river dragging on the line keeps this much on it, whatever the angler does */ public FishToTackle Last; public bool SlackLine; public readonly List<HookContact> Seen = new List<HookContact>(); public float MaxThrust, MaxSpeed; }
+        public sealed class Line { public float3 RodTip; public double StrikeAt = double.MaxValue; public float StrikeN = 20, DragN = 25, Rest = 0.2f, Out, Reel; public float Tension, Slack, Belly; /* N: the river dragging on the line keeps this much on it, whatever the angler does */ public FishToTackle Last; public bool SlackLine; public readonly List<HookContact> Seen = new List<HookContact>(); public float MaxThrust, MaxSpeed; /// <summary>A real rod in place of the spring: gets the time and what the fish did last, gives what the line does to it.</summary>
+            public Func<double, FishToTackle, TackleToFish> Rod; }
 
         public FishLab() { Fish = new FishModule(this); }
         static readonly float3 A = new float3(0.32f, 0.08f, 0.10f), B = new float3(0.22f, 0.25f, 0.28f);
@@ -113,6 +114,7 @@ namespace Leviathan.Tests.FishSim
         void Micro(uint angler, Line l, double t, float dt)
         {
             if (!Fish.TryGetHookedFish(angler, out var body)) { l.Out = 0; return; }
+            if (l.Rod != null) { var real = l.Rod(t, l.Last); l.Tension = real.LineTensionN; l.Slack = real.SlackSeconds; l.Out = 1; l.Last = body.StepMicro(real, dt); if (l.Seen.Count == 0 || l.Seen[l.Seen.Count - 1] != l.Last.Contact) l.Seen.Add(l.Last.Contact); return; }
             float3 to = l.RodTip - l.Last.MouthPosition; float d = math.length(to); if (l.Out <= 0) { to = default; d = 0; l.Slack = 0; }
             bool struck = t >= l.StrikeAt; float stretch = l.Out > 0 ? d - l.Out : 0, pull = struck && !l.SlackLine ? math.clamp(stretch * 30f, 0, l.DragN) : l.Rest; if (l.SlackLine) pull = 0; else if (struck) pull = math.max(pull, l.Belly); l.Out = l.Out <= 0 ? 0 : struck ? math.max(1f, l.Out - l.Reel * dt) : d; if (struck && stretch * 30f > l.DragN) l.Out = d - l.DragN / 30f;
             bool hit = struck && t < l.StrikeAt + 0.35; if (hit && !l.SlackLine) pull = math.max(pull, l.StrikeN); l.Tension = pull; l.Slack = pull < 0.1f ? l.Slack + dt : 0;

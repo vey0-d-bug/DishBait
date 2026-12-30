@@ -11,7 +11,7 @@ namespace Leviathan.FishSim
     {
         // How the hook goes in. No measured values for fish jaws were found, so all of these are [E].
         public const float HookAt = 0.67f;         // the hook sits a third of the way from the bait's front end, and fish take it from the back
-        const float InTheAir = 18f; /* a salmon that leaps on a tight line falls back on it with its whole weight, which is how many are lost. With the rod lowered hardly anything happens */ const float Working = 0.04f, Rough = 0.1f, Easy = 0.4f; const float PointN = 2f, PerMm = 2.5f, BarbMm = 4f, FullMm = 9f, SpeedPerN = 0.025f; // force to start, extra per mm, depth where the barb holds, deepest, mm per N and millisecond
+        const float InTheAir = 34f; /* a salmon that leaps on a tight line falls back on it with its whole weight, which is how many are lost. [E], tuned on the real fly rod, whose bend takes much of the jerk: about half of the big ones are lost on a tight line, a quarter with the rod lowered */ const float Working = 0.04f, Rough = 0.1f, Easy = 0.4f; const float PointN = 2f, PerMm = 2.5f, BarbMm = 4f, FullMm = 9f, SpeedPerN = 0.025f; // force to start, extra per mm, depth where the barb holds, deepest, mm per N and millisecond
 
         /// <summary>Seconds to get a whole bait down, from how long it is next to the fish. Fitted through the fastest and slowest of Staudinger's squid trials (0.10 s at 0.26, 42 s at 0.51).</summary>
         public static float SwallowSeconds(float ratio) => math.clamp(0.10f * math.exp(24.2f * (ratio - 0.26f)), 0.06f, 60f);

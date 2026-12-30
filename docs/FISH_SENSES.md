@@ -93,7 +93,7 @@ The 53 older fish tests print the same results as before for flounder.
 
 ## Atlantic salmon
 
-Added 30 December 2026 on `sea-bass` 0d84866 joined with `fight-pace` 6b17b64, for the pool below Big Falls. `FishSpecies.AtlanticSalmon`, id 9; its own rules are in `River.cs`. It has no model yet. There is no random number in any decision: the same situation gives the same answer.
+Added 30 December 2026 on `sea-bass` 0d84866 joined with `fight-pace` 6b17b64, `reef-join` 7f1f94c and `fly-casting` 19e6293, for the pool below Big Falls. `FishSpecies.AtlanticSalmon`, id 9; its own rules are in `River.cs`. It has no model yet. There is no random number in any decision: the same situation gives the same answer.
 
 - **Urge, not hunger.** A salmon in the river doesn't feed. It snaps at a fly that crosses in front of it at the right pace, size and distance. Fish fresh from the sea do it most. Each pass winds it up a little and wears the same fly out, so a second pass can work, a tenth does nothing new, and a different fly wakes it up. Dusk helps; noon sun, warm water and cold water hurt.
 - **The take.** It closes its mouth and turns away over about 0.9 s. Lifting the rod at once pulls the fly out.
@@ -134,14 +134,16 @@ Estimates: strength of the urge and how fast it grows and wears out, best pace a
 | Lift after the take, of 8 hooked | 0.1 s 0, 0.3 s 0, 0.9 s 7, 1.5 s 7, 4 s 0 |
 | Noise 7 m away, of 20 fresh fish that still took | none 15, a mild knock (158 dB) 15, a hard bang (188 dB) 0, the same bang by white water 15. The levels are test inputs, not measured wading |
 | 60 salmon for 15 minutes | 142 leaps, 77 at the falls. 11 went up the ladder, none over the 3 m fall |
-| Hook to landed, rod lowered on leaps, 8 fish of each size, all landed | 1.5 kg 38 to 45 s, 2 kg 40 to 51 s, 2.5 kg 45 to 54 s, 4 kg 76 to 112 s, 6 kg 157 to 192 s, 10 kg 204 to 246 s |
-| The same with a tight line on every leap | up to 2.5 kg all landed, 4 kg 5 of 8 lost, 6 and 10 kg all lost |
+| Hook to landed on the real fly rod (`fly-casting` 19e6293), rod lowered on leaps | 1.5 kg 28 to 34 s, 2 kg 33 to 37 s, 2.5 kg 36 to 37 s, 4 kg 90 to 113 s, 3 fish each, all landed. 6 kg 134 to 189 s, 7 of 8 landed. 10 kg 163 to 194 s, 5 of 8 landed, one lost when the leader broke |
+| The same with a tight line on every leap | up to 2.5 kg all landed, 4 kg 1 of 3 lost, 6 kg 3 of 8 lost, 10 kg 5 of 8 lost |
 | Time | 60 salmon and 4 flies about 0.13 ms a tick, 0.36 while every other test ran beside it; .NET, without Burst, test river included |
 
 ### Known limits
 
-- The fights were timed with a scripted angler and a stand-in line, not with the real fly rod, and not on the real river. Time them again when both are in. `TackleAssist.StopForNet` stops the reel at 1.3 rod lengths of line, which may be too much with a fly rod.
-- A 4 kg fish takes about a minute and a half, less than the 2 minutes meant for big fish.
+- The fights were timed with a scripted angler in a test pool. The script holds a loose loop of line until it lifts, 1.1 s after the take: with a tight line the fish feels the rod while it turns and spits the fly. A person will do better or worse.
+- A 4 kg fish takes a bit over a minute and a half, less than the 2 minutes meant for big fish.
+- How much a leap on a tight line tears the hook hole (`Mouth.InTheAir`) was tuned on the real rod, whose bend takes much of the jerk.
+- `FlySim` can't wind loose line back onto the reel, so a fish that runs takes the stripped line against the hand first.
 - Never compiled in Unity or with Burst.
 - The explanation after the cast has no words of its own for "seen this fly too often", "settled in", "too bright" and "too far from its lie", so it uses the nearest existing reason. A leaping fish has no `FishActivity` of its own either.
 
