@@ -65,7 +65,7 @@ Whole fights on the reef's own water and wrecks, with sea bass that live there, 
 | 0.9 kg | late | 39 | 5 (13 %) | 19 s |
 | 2.3 kg | late | 50 | 10 (20 %) | 34 s |
 
-Quick together 8 %, late together 17 %. A late strike also hooks fewer: 49 % of the drops against 66 %. Nearly every loss is a leader sawn or snapped round steel; one hook fell out. In 7 of the 24 the leader was less than a third worn, so a jerk round the edge parted it.
+Quick together 8 %, late together 17 %. The same drops before this change: 1 of 119 and 4 of 111. A late strike also hooks fewer now: 49 % of the drops against 66 %, because the fish runs off with the bait, feels the line and lets go (62 % before). Nearly every loss is a leader sawn or snapped round steel; one hook fell out. In 7 of the 24 the leader was less than a third worn, so a jerk round the edge parted it.
 
 Open points: giving slack works in the small test (`BurrowTests`), but a scripted angler who opened the reel for 4 to 6 s whenever the line touched steel lost more fish, not fewer, because the slack line caught on the wreck or the hook fell out. Try it by hand in the game. All forces and times here are estimates [E]. Looking costs 12 microseconds a step for a hooked fish, 0.34 ms at worst, .NET without Burst.
 
