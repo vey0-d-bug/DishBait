@@ -39,7 +39,7 @@ def half(W, L, H, grid, a=(0, 1), t0=None, t1=None, seed=0, skew=0., low=.42):
     """The curved face of a valve, see there: points, place along the edge, growth line."""
     nu, nv = grid; s = np.linspace(a[0], a[1], nu); q = np.linspace(0, 1, nv) ** .8; lo = np.zeros(nu) if t0 is None else t0(s); hi = np.ones(nu) if t1 is None else t1(s); t = np.maximum(.015, lo[None] + (hi - lo)[None] * q[:, None]); s = np.broadcast_to(s, t.shape)
     ay, cy = low * L, (1 - low) * L; g = (2 * s - 1) * math.acos(-ay / cy); x = W / 2 * np.sin(g) * (1 + skew * np.sin(g)); z = cy + ay * np.cos(g); w = 2 * t ** .72 - 1; f = np.clip(1 - np.abs(w) ** 2.3, 0, 1) ** .78 * np.clip(1 - np.abs(2 * s - 1) ** 3.2, 0, 1) ** .55; step = 1 + .035 * np.sin(t * 26 + 2.4 * np.sin(t * 9 + seed)) * smooth(.15, .5, t)
-    return np.stack([t * x, H * f * step, t * z - L * .5], -1), s, t
+    d = t * z; b = .085 * L; return np.stack([t * x, H * f * step, d + .75 * b * np.exp(-d / b) - L * .5], -1), s, t      # the last term makes the beak blunt
 
 def valve(m, W, L, H, grid, fields, thick=.0024, a=(0, 1), t0=None, t1=None, seed=0, skew=0., low=.42, place=None):
     """
@@ -101,11 +101,14 @@ def clams():
     for k, (a, t0, t1, c) in enumerate(cuts): both(f'SeaShard{k}', lambda near: ground(centre((lambda m: valve(m, .128, .096, .030, (18, 9) if near else (6, 4), (c, INSIDE), .0032, a, t0, t1, k) or m)(Mesh()))))
 
 def bowls():
-    """Valves that lie hollow side up soon fill with sand, as in every photo that shows one."""
-    for k, (W, L, H, sk, c, full) in enumerate(((.128, .096, .030, .05, CLAM, .60), (.106, .081, .026, -.06, RUST, .74))):
+    """Valves that lie hollow side up soon fill with sand, as in every photo that shows one. The rim is chipped, and across the beak runs the hinge with the little spoon that held its cushion."""
+    for k, (W, L, H, sk, c, full) in enumerate(((.128, .096, .030, .05, CLAM, .72), (.106, .081, .026, -.06, RUST, .84))):
+        rim = jag(60 + k, .86, 1.10, 9); worn = lambda s: np.minimum(1, rim(s))
         def make(near):
-            g = (30, 16) if near else (11, 6); m = Mesh(); valve(m, W, L, H, g, (c, INSIDE), .0032, seed=k, skew=sk, place=T(0, H, 0) @ R('x', 180)); P, _, _ = half(W, L, H, g, seed=k, skew=sk); x, y, z = P[..., 0], H - P[..., 1], -P[..., 2]
-            level = H * full + .0016 * f2(x / .034 + 5 * k, z / .034, 3, 321) + .05 * x + .10 * z; y = np.where(y + .0045 < level, level, np.minimum(level, y - .0012)); sheet(m, np.stack([x, y, z], -1), at(COLLAR, x / .40 + .3 + .35 * k, .30 + z / .17), out=(0, -9, 0)); return ground(m)
+            g = (44, 16) if near else (13, 6); m = Mesh(); face = T(0, H, 0) @ R('x', 180); valve(m, W, L, H, g, (c, INSIDE), .0040, seed=k, skew=sk, t1=worn, place=face); P, _, _ = half(W, L, H, g, seed=k, skew=sk, t1=worn); x, y, z = P[..., 0], H - P[..., 1], -P[..., 2]
+            level = H * full + .0024 * f2(x / .034 + 5 * k, z / .034, 3, 321) + .05 * x + .10 * z; y = np.where(y + .0045 < level, level, np.minimum(level, y - .0012)); sheet(m, np.stack([x, y, z], -1), at(COLLAR, x / .40 + .3 + .35 * k, .30 + z / .17), out=(0, -9, 0))
+            q = np.linspace(-1, 1, 9 if near else 3); E, _, t = half(W, L, 0, (2, 5 if near else 2), t0=lambda s: 0 * s + .05, t1=lambda s: 0 * s + .30, seed=k, skew=sk); u = (q + 1) / 2; Q = E[:, :1] * (1 - u)[None, :, None] + E[:, 1:] * u[None, :, None]; Q[..., 2] -= (Q[..., 2] + L * .44) * .45 * (1 - q ** 2)[None]; Q[..., 1] = .0010 + .0042 * np.exp(-(q / .24) ** 2)[None] * smooth(.05, .30, t[:, :1])
+            h = Mesh(); sheet(h, Q, at(INSIDE, .5 + .22 * np.broadcast_to(q, t.shape[:1] + q.shape), .97 - .5 * np.broadcast_to(t[:, :1], t.shape[:1] + q.shape) * .5), out=(0, 9, 0)); m.merge(h, face); return ground(m)
         both(f'ClamBowl{k}', make)
 
 def centre(m):
@@ -353,7 +356,7 @@ def p_clam(u, v, tone, seed):
     return c, h, .30 + .12 * worn - .10 * pit, (.26, .096)
 
 def p_inside(u, v):
-    fine = f2(v * 60, u * 2, 3, 201); pal = .82 + .015 * np.sin(u * 9) - .10 * np.exp(-((u - .72) / .09) ** 2); outer = smooth(pal - .008, pal + .008, v); c = mix(C(.700, .680, .610), C(.610, .575, .485), outer); scar = sum(smooth(1.05, .92, np.hypot((u - a) / .055, (v - .56) / .085)) for a in (.18, .82)); c = mix(c, C(.60, .57, .50), scar * .7); c = mix(c, C(.42, .33, .20), smooth(.05, .6, f2(u * 4, v * 4, 4, 202)) * .60); c = mix(c, C(.205, .186, .142), smooth(.05, .55, f2(u * 6 + 5, v * 6, 5, 205)) * .55)
+    fine = f2(v * 60, u * 2, 3, 201); pal = .82 + .015 * np.sin(u * 9) - .10 * np.exp(-((u - .72) / .09) ** 2); outer = smooth(pal - .008, pal + .008, v); c = mix(C(.600, .580, .515), C(.585, .550, .465), outer); scar = sum(smooth(1.05, .92, np.hypot((u - a) / .055, (v - .56) / .085)) for a in (.18, .82)); c = mix(c, C(.60, .57, .50), scar * .7); c = mix(c, C(.42, .33, .20), smooth(.05, .6, f2(u * 4, v * 4, 4, 202)) * .60); c = mix(c, C(.205, .186, .142), smooth(.05, .55, f2(u * 6 + 5, v * 6, 5, 205)) * .55); c = mix(c, C(.235, .215, .165), smooth(.95, .70, v + .16 * f2(u * 9, v * 5, 4, 206)) * .52)      # silt clings deeper in
     c = mix(c, C(.34, .30, .24), smooth(.10, .02, v) * .7) * (1 + .05 * fine + .05 * f2(u * 60, v * 60, 3, 203))[..., None]; return c, .00005 * fine - .00035 * smooth(pal - .01, pal, v) * smooth(pal + .02, pal, v) - .00025 * scar + .00003 * f2(u * 80, v * 80, 2, 204), .56 - .18 * outer - .10 * scar, (.26, .096)
 
 def round_(u, v): x, y = (u - .5) / .48, (v - .5) / .48; return x, y, np.hypot(x, y), np.arctan2(y, x)
