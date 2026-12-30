@@ -21,10 +21,12 @@ namespace Leviathan.Client
         sealed class Patch { public uint Id; public int X, Z; public float[] Was = new float[N * N], Now = new float[N * N]; public bool Known, Seen; }
         readonly List<Patch> patches = new(); readonly float[] spare = new float[N * N]; double wasAt, nowAt; NativeArray<float3> ask, found, normal, candidate, way; NativeArray<float> error; NativeArray<int> steps;
 
-        /// <summary>at is the simulation time that belongs to this picture.</summary>
-        public void Refresh(WaterSurface water, ReadOnlySpan<BoatState> boats, double at)
+        /// <summary>Milliseconds the last lookup took, and the average. It may cost 0.3 at most.</summary>
+        public double LastMs { get; private set; } public double AverageMs { get; private set; }
+        /// <summary>at is the simulation time that belongs to this picture. False when the drawn water can't be read just now; the caller then uses the reef water's own waves.</summary>
+        public bool Refresh(WaterSurface water, ReadOnlySpan<BoatState> boats, double at)
         {
-            var search = new WaterSimSearchData(); if (water == null || boats.Length == 0 || !water.FillWaterSearchData(ref search)) return; wasAt = nowAt; nowAt = at; Room(boats.Length * N * N); foreach (var p in patches) p.Seen = false; int n = 0;
+            var search = new WaterSimSearchData(); if (water == null || boats.Length == 0 || !water.FillWaterSearchData(ref search)) { patches.Clear(); return false; } var clock = System.Diagnostics.Stopwatch.StartNew(); wasAt = nowAt; nowAt = at; Room(boats.Length * N * N); foreach (var p in patches) p.Seen = false; int n = 0;
             foreach (var b in boats)
             {
                 Patch p = null; foreach (var q in patches) if (q.Id == b.BoatId) p = q; if (p == null) patches.Add(p = new Patch { Id = b.BoatId }); p.Seen = true; int x = (int)math.round(b.Position.x / Cell) - N / 2, z = (int)math.round(b.Position.z / Cell) - N / 2;
@@ -34,7 +36,7 @@ namespace Leviathan.Client
             }
             new WaterSimulationSearchJob { simSearchData = search, targetPositionWSBuffer = ask, startPositionWSBuffer = ask, error = .01f, maxIterations = 6, includeDeformation = false, excludeSimulation = false, outputNormal = false, projectedPositionWSBuffer = found, normalWSBuffer = normal, candidateLocationWSBuffer = candidate, directionBuffer = way, errorBuffer = error, stepCountBuffer = steps }.Schedule(n, 32).Complete();
             n = 0; foreach (var b in boats) foreach (var p in patches) if (p.Id == b.BoatId) { for (int i = 0; i < N * N; i++) p.Now[i] = found[n++].y; if (!p.Known) { Array.Copy(p.Now, p.Was, p.Now.Length); p.Known = true; } }
-            patches.RemoveAll(p => !p.Seen);
+            patches.RemoveAll(p => !p.Seen); LastMs = clock.Elapsed.TotalMilliseconds; AverageMs = AverageMs == 0 ? LastMs : AverageMs + (LastMs - AverageMs) * .02; return true;
         }
         void Room(int n) { if (ask.IsCreated && ask.Length >= n) return; Dispose(); ask = new(n, Allocator.Persistent); found = new(n, Allocator.Persistent); normal = new(n, Allocator.Persistent); candidate = new(n, Allocator.Persistent); way = new(n, Allocator.Persistent); error = new(n, Allocator.Persistent); steps = new(n, Allocator.Persistent); }
         public void Dispose() { if (!ask.IsCreated) return; ask.Dispose(); found.Dispose(); normal.Dispose(); candidate.Dispose(); way.Dispose(); error.Dispose(); steps.Dispose(); }

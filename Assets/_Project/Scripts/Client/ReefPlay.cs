@@ -42,7 +42,7 @@ namespace Leviathan.Client
         public ReefPlay(App a, Bathymetry seabed)
         {
             app = a; bed = seabed; me = a.Net.Id; root = new GameObject("Reef simulation").transform; UnityEngine.Object.DontDestroyOnLoad(root.gameObject);
-            Sim = new ReefSim(bed, this, a.Net.SeaSeed, a.Assets.Sonar) { LocalAngler = me }; gpu = new WaterGpu(Sim.Sea); Sim.Sea.Drawn = sea; devices = FeelDevices.Create(Sim.Feel); Sim.Feel.Angler = me;
+            Sim = new ReefSim(bed, this, a.Net.SeaSeed, a.Assets.Sonar) { LocalAngler = me }; gpu = new WaterGpu(Sim.Sea); devices = FeelDevices.Create(Sim.Feel); Sim.Feel.Angler = me;
             if (a.Assets.HasNew("LandingNet")) { net = a.Assets.Spawn("LandingNet", root).GetComponent<LandingNetModel>(); net.Hide(); }
             Replay = new ReplayView(Sim.Feel, a.Hud.Root, "[Y] What happened?"); Panel = new FeelPanel(devices); a.Hud.AddReef(this); Sim.Net.Raised += OnNet; Sim.Net.Landed += OnLanded; Wrecks(); Stock();
         }
@@ -129,9 +129,13 @@ namespace Leviathan.Client
                 boatWas[id] = (at, q); boats[n++] = b; if (hulls.Add(id)) Sim.SetHull(id, new HullShape { Length = WorldLayout.BoatLength, Beam = WorldLayout.BoatBeam, Gunwale = WorldLayout.BoatDeckSpots[0].y + LandingNetBody.RailHeight, Keel = -.9f });
                 if (Sim.Screen != null && app.Assets.SonarGlow != null && id == Boat && screens.Add(v.transform)) SonarScreen.AddTo(v.transform, id, Sim.Screen, app.Assets.SonarGlow);
             }
-            sea.Refresh(app.Rig != null ? app.Rig.Water : null, boats.AsSpan(0, n), Sim.Time + Sim.Behind + dt); Sim.SetBoats(boats.AsSpan(0, n)); Sim.LocalBoat = Boat;
+            Sim.Sea.Drawn = sea.Refresh(app.Rig != null ? app.Rig.Water : null, boats.AsSpan(0, n), Sim.Time + Sim.Behind + dt) ? sea : null; Cost(dt); Sim.SetBoats(boats.AsSpan(0, n)); Sim.LocalBoat = Boat;
         }
         uint Boat => app.Player.Boat != null ? app.Player.Boat.Id : uint.MaxValue;
+
+        float costT = 10; double simSum; int simN;
+        /// <summary>One line in the log every half minute: what the simulation and the lookup of the drawn sea cost.</summary>
+        void Cost(float dt) { simSum += Sim.LastMs; simN++; costT -= dt; if (costT > 0) return; costT = 30; Debug.Log($"[LVN] reef: {simSum / simN:0.00} ms a frame on average, slowest tick {Sim.TakeWorst():0.00} ms, drawn sea {sea.AverageMs:0.000} ms, {Sim.Fish.Count} fish, {drawn.Count} drawn, {others.Count + 1} rods"); simSum = 0; simN = 0; }
 
         void Bodies()
         {
