@@ -72,7 +72,7 @@ namespace Leviathan.Client
     {
         /// <summary>The end of the rod's handle and the way the rod points, held by the hands. The reef simulation bends the rod from here.</summary>
         public Vector3 RodButt { get; private set; } public Quaternion RodTurn { get; private set; } = Quaternion.identity;
-        public static Vector3 ReefButt = new(-.13f, -.50f, .17f); const float LowRod = 15, HighRod = 78, RestLift = .45f; float reefLift = RestLift, liftSpeed, rodYaw, rodYawSpeed, turnedAt = -9;
+        public static Vector3 ReefButt = new(-.07f, -.56f, .24f); const float LowRod = 15, HighRod = 78, RestLift = .45f; float reefLift = RestLift, liftSpeed, rodYaw, rodYawSpeed, turnedAt = -9;
 
         /// <summary>
         /// The right button raises the rod and Ctrl lowers it, for as long as they are held. A quick press is a jig, or a strike. The rod does not follow the view up and down.

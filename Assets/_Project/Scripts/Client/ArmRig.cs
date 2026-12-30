@@ -10,7 +10,7 @@ namespace Leviathan.Client
         const float Knuckle = .034f;
         /// <summary>arm is the way of the forearm the hand was modelled with, for a left hand. The numbers are those of Tools/blender/people.py.</summary>
         static Hold Make(Vector3 centre, Vector3 along, Vector3 arm, bool right) { Vector3 u = arm.normalized, w = new Vector3(.001f, -.001f, .004f) + (Vector3.back + u).normalized * Knuckle; Vector3 M(Vector3 v) => right ? new Vector3(-v.x, v.y, v.z) : v; return new Hold { Centre = M(centre), Along = M(along), Wrist = M(w), Stub = M(u) }; }
-        public static readonly Hold Rod = Make(new Vector3(-.002f, -.033f, .083f), Vector3.right, new Vector3(-.17f, .05f, -.36f), false), Net = Make(new Vector3(-.002f, -.033f, .083f), Vector3.right, new Vector3(-.17f, .05f, -.36f), true), Knob = Make(new Vector3(.035f, -.060f, .098f), Vector3.zero, new Vector3(-.03f, -.02f, -.40f), true), Cradle = Make(new Vector3(0, -.026f, .065f), Vector3.zero, new Vector3(-.06f, .05f, -.40f), false), Tail = Make(new Vector3(0, -.036f, .080f), Vector3.right, new Vector3(-.08f, .05f, -.40f), true);
+        public static readonly Hold Rod = Make(new Vector3(-.002f, -.033f, .083f), Vector3.right, new Vector3(-.27f, .03f, -.25f), false), Net = Make(new Vector3(-.002f, -.033f, .083f), Vector3.right, new Vector3(-.17f, .05f, -.36f), true), Knob = Make(new Vector3(.035f, -.060f, .098f), Vector3.zero, new Vector3(-.03f, -.02f, -.40f), true), Cradle = Make(new Vector3(0, -.026f, .065f), Vector3.zero, new Vector3(-.06f, .05f, -.40f), false), Tail = Make(new Vector3(0, -.036f, .080f), Vector3.right, new Vector3(-.08f, .05f, -.40f), true);
     }
 
     /// <summary>
@@ -20,7 +20,7 @@ namespace Leviathan.Client
     public sealed class ArmRig
     {
         const int Bones = 24; const float Upper = .335f, Fore = .315f, Length = .68f, Cuff = .014f; // metres. The sleeve's own length runs from the cuff to the shoulder
-        readonly Transform[] bones = new Transform[Bones]; readonly GameObject sleeve; readonly float side; /** Where the shoulder sits from the eye, and which way the elbow hangs, both for the right arm. */ public static Vector3 ShoulderAt = new(.185f, -.235f, -.045f), ElbowTo = new(.55f, -.83f, -.06f); readonly Vector3[] path = new Vector3[49]; readonly float[] run = new float[49]; Transform hand; public Transform Hand => hand;
+        readonly Transform[] bones = new Transform[Bones]; readonly GameObject sleeve; readonly float side; /** Where the shoulder sits from the eye, and which way the elbow hangs, both for the right arm. */ public static Vector3 ShoulderAt = new(.185f, -.25f, -.05f), ElbowTo = new(.75f, -.66f, -.10f), ElbowLeft = new(.90f, -.45f, 0); /* the left arm holds the rod from the side, so its elbow stands out further */ readonly Vector3[] path = new Vector3[49]; readonly float[] run = new float[49]; Transform hand; public Transform Hand => hand;
 
         public ArmRig(GameAssets a, Transform parent, bool right)
         {
@@ -37,7 +37,7 @@ namespace Leviathan.Client
         /// </summary>
         public void Reach(in Hold h, Vector3 at, Vector3 along, Quaternion hint, Vector3 eye, Quaternion body, float ease = 1)
         {
-            if (hand == null) return; Vector3 shoulder = eye + body * new Vector3(side * ShoulderAt.x, ShoulderAt.y, ShoulderAt.z), bend = body * new Vector3(side * ElbowTo.x, ElbowTo.y, ElbowTo.z).normalized; Quaternion q = hint; bool held = along != Vector3.zero; if (held) q = Quaternion.FromToRotation(q * h.Along, along) * q; Vector3 wrist = default, elbow = default, reach = shoulder;
+            if (hand == null) return; Vector3 shoulder = eye + body * new Vector3(side * ShoulderAt.x, ShoulderAt.y, ShoulderAt.z), to = side < 0 ? ElbowLeft : ElbowTo, bend = body * new Vector3(side * to.x, to.y, to.z).normalized; Quaternion q = hint; bool held = along != Vector3.zero; if (held) q = Quaternion.FromToRotation(q * h.Along, along) * q; Vector3 wrist = default, elbow = default, reach = shoulder;
             for (int pass = 0; pass < 4; pass++)
             {
                 wrist = at + q * (h.Wrist - h.Centre); reach = shoulder; elbow = Elbow(ref reach, wrist, bend); Vector3 want = (elbow - wrist).normalized, stub = q * h.Stub;
