@@ -27,6 +27,19 @@ namespace Leviathan.Tests.FishSim
         {
             var weak = Swim(1.5f, 9, 6, new float3(-4, 0, 0), out var a, out _); var hard = Swim(1.5f, 9, 6, new float3(-45, 0, 0), out var b, out _); TestContext.WriteLine($"against 4 N {(weak.Centre.x - a.x) / 3:F2} m/s, against 45 N {(hard.Centre.x - b.x) / 3:F2} m/s"); Assert.Greater(weak.Centre.x, a.x); Assert.Less(hard.Centre.x, b.x);
         }
+        /// <summary>Fish that drop into the water in any position. Muscles can't add much in half a second, so none may be faster then than its fall made it. Flounder and skates once shot off at up to 16 m/s, because a part that dived in got the motion of the water beside it for nothing.</summary>
+        [TestCase((ushort)7)] [TestCase((ushort)8)] [TestCase((ushort)10)] [TestCase((ushort)11)] [TestCase((ushort)12)]
+        public void AFishThatFallsInDoesntComeOutFaster(ushort id)
+        {
+            var s = FishSpecies.Get(id); int fast = 0; float worst = 0, top = 0; var key = new object(); System.Threading.Tasks.Parallel.For(0, 120, k =>
+            {
+                var r = new System.Random(k * 7 + 1); float U(float a, float b) => a + (b - a) * (float)r.NextDouble(); float3 Any() => new float3(U(-1, 1), U(-1, 1), U(-1, 1)); float kg = U(0.6f, 3); SpineShape.Build(s, s.LengthFor(kg), kg, out var b);
+                var a = SpineState.At(new float3(0, U(0.4f, 1.5f), 0), math.normalize(Any()), math.normalize(Any()), new float3(U(-1.5f, 1.5f), U(-1, 1), U(-1.5f, 1.5f)), !s.Flat); float3 to = math.normalize(new float3(U(-1, 1), U(-0.5f, 0.2f), U(-1, 1))); float v0 = 0, y0 = 0, most = 0, quick = 0;
+                for (int i = 0; i < 240; i++) { var o = Spine.Step(ref a, b, new SpineInput { Toward = to, Speed = 3, Strength = 0.7f, SurfaceY = 0, BottomY = -14 }, 1f / 240); float v = math.length(o.Velocity); if (i == 0) { v0 = v; y0 = o.Centre.y; } most = math.max(most, v / math.sqrt(v0 * v0 + 19.62f * math.max(0, y0 - o.Centre.y) + 1)); quick = math.max(quick, v); }
+                lock (key) { if (most > 1.1f) fast++; worst = math.max(worst, most); top = math.max(top, quick); }
+            });
+            TestContext.WriteLine($"{s.Name}: {fast} of 120 faster than their fall, at most {worst:F2} times; fastest {top:F1} m/s"); Assert.AreEqual(0, fast);
+        }
         [Test] public void NoPullMakesItExplode()
         {
             // Yanks in a new random direction every step. At the surface a yank can throw it out of the water, and the line then goes slack above the rod, as a real one would. Steps eight times finer give the same top speeds, about 20 m/s for the smallest fish under a pull of 25 times its weight.

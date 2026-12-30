@@ -182,6 +182,11 @@ namespace Leviathan.FishSim
                         }
                     }
                     if (w <= 0) continue;
+                    if (w < 1)
+                    {   // A part that dives in sets the water beside it moving. That costs it speed; otherwise it would get the water's motion for nothing.
+                        double fall = -(r[3] * x + r[4] * (y + c * sx) + r[5] * (z - bb * sx)), more = Math.Max(0, fall) / (2 * half) * dt, ez1 = b->SMz[j] * more, ey1 = b->SMy[j] * more, vy1 = y + c * sx - fu, vz1 = z - bb * sx - fs; fy -= ey1 / dt * vy1; fz -= ez1 / dt * vz1; ty += sx * ez1 / dt * vz1; tz -= sx * ey1 / dt * vy1;
+                        I[7] += ez1 * sx * sx; I[11] -= ez1 * sx; I[31] -= ez1 * sx; I[35] += ez1; I[14] += ey1 * sx * sx; I[16] += ey1 * sx; I[26] += ey1 * sx; I[28] += ey1;
+                    }
                     double uu0 = x - fr, vy = y + c * sx - fu, vz = z - bb * sx - fs, mz = b->SMz[j] * w, my = b->SMy[j] * w;
                     // Water that has to move aside with the body joins its inertia.
                     I[0] += Rho * Math.PI / 8 * Math.Pow(sh * .5, 4) * ds * w; I[7] += mz * sx * sx; I[11] -= mz * sx; I[31] -= mz * sx; I[35] += mz; I[14] += my * sx * sx; I[16] += my * sx; I[26] += my * sx; I[28] += my;
