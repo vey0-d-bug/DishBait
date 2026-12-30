@@ -15,7 +15,7 @@ namespace Leviathan.EditorTools
     public static class ArmForge
     {
         const string Raw = "GeneratedRaw/items/PlayerArms", Dir = "Assets/_Project/Generated/Items/PlayerArms";
-        static readonly string[] HandShapes = { "Bar", "Knob", "Belly", "Tail", "Flat" }; // in the order that ArmRig counts them
+        static readonly string[] HandShapes = { "Bar", "Knob", "Belly", "Tail", "Flat", "Jaw", "Spool" }; // in the order that ArmRig counts them
 
         static Mesh Read(string name, out float3[] lies)
         {
@@ -26,6 +26,9 @@ namespace Leviathan.EditorTools
             m.RecalculateTangents(); lies = new float3[ns]; for (int s = 0; s < ns; s++) { string shape = Encoding.ASCII.GetString(r.ReadBytes(r.ReadInt32())); lies[s] = new float3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); m.AddBlendShapeFrame(shape, 100, Arr<Vector3>(nv, 12), Arr<Vector3>(nv, 12), null); }
             m.RecalculateBounds(); string p = $"{Dir}/{name}.asset"; var had = AssetDatabase.LoadAssetAtPath<Mesh>(p); if (had != null) AssetDatabase.DeleteAsset(p); AssetDatabase.CreateAsset(m, p); return m;
         }
+
+        /// <summary>Files from before the hand knew these two grips: the nearest shape does.</summary>
+        static int Older(string shape, Mesh hand) { Debug.LogWarning($"[LVN] arms: the hand has no shape {shape}, so the files in {Raw} are older than this code"); return hand.GetBlendShapeIndex(shape == "Jaw" ? "Knob" : "Bar"); }
 
         static Material Mat(string name, bool flesh)
         {
@@ -43,7 +46,7 @@ namespace Leviathan.EditorTools
             {
                 var root = new GameObject("PlayerArm" + side); var model = root.AddComponent<ArmModel>(); model.Bones = new Transform[ArmSolver.Bones]; for (int i = 0; i < model.Bones.Length; i++) { model.Bones[i] = new GameObject("Bone" + i).transform; model.Bones[i].SetParent(root.transform, false); }
                 SkinnedMeshRenderer Part(string name, Material m, int bone, out float3[] lies) { var o = new GameObject(name); o.transform.SetParent(root.transform, false); var r = o.AddComponent<SkinnedMeshRenderer>(); r.sharedMesh = Read(name + side, out lies); r.bones = model.Bones; r.rootBone = model.Bones[bone]; r.sharedMaterial = m; r.quality = SkinQuality.Bone4; r.updateWhenOffscreen = true; r.skinnedMotionVectors = true; return r; }
-                model.Hand = Part("Hand", skin, ArmSolver.Hand, out _); model.Nails = Part("Nails", nail, ArmSolver.Hand, out _); model.Sleeve = Part("Sleeve", cloth, ArmSolver.Ulna, out model.SleeveLies); model.HandShapes = HandShapes.Select(n => { int i = model.Hand.sharedMesh.GetBlendShapeIndex(n); return i >= 0 ? i : throw new Exception("the hand has no shape " + n); }).ToArray();
+                model.Hand = Part("Hand", skin, ArmSolver.Hand, out _); model.Nails = Part("Nails", nail, ArmSolver.Hand, out _); model.Sleeve = Part("Sleeve", cloth, ArmSolver.Ulna, out model.SleeveLies); model.HandShapes = HandShapes.Select(n => { int i = model.Hand.sharedMesh.GetBlendShapeIndex(n); return i >= 0 ? i : n is "Jaw" or "Spool" ? Older(n, model.Hand.sharedMesh) : throw new Exception("the hand has no shape " + n); }).ToArray();
                 PrefabUtility.SaveAsPrefabAsset(root, $"{Dir}/PlayerArm{side}.prefab"); UnityEngine.Object.DestroyImmediate(root);
             }
             AssetDatabase.SaveAssets(); Debug.Log("[LVN] arms: two hands and two sleeves");

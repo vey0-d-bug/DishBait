@@ -15,10 +15,10 @@ def lie(P):
     e=quat(P['humerus'][0].T@P['ulna'][0]); t=quat(P['ulna'][0].T@P['radius'][0]); turn=2*np.arctan2(t[1:]@nrm(PA),t[0]); turn=(turn+np.pi)%(2*np.pi)-np.pi; turn-=2*np.pi*(turn>0); return np.array([2*np.arccos(min(1,abs(e[0]))),turn,np.arcsin((P['humerus'][0]@nrm(E-S))[1])])
 LIE={k:lie(p) for k,p in P_.items()}
 G5=pickle.load(open('grips5.pkl','rb')); lnn=lambda a:np.linalg.norm(a,axis=-1)
-SLEEVES=['L_rod15','L_rod29','L_rod43','L_rod60','L_rod78','L_cradle','L_cradlebig','R_knob43_0','R_knob43_90','R_knob43_180','R_knob78_180','R_owndeep','R_ownup','R_ownaside']
-HANDS={'Bar':('L_rod43',('bar',.016)),'Knob':('R_knob43_0',('knob',)),'Belly':('L_8_43',('belly',)),'Tail':('R_8_43',('tail',)),'Flat':('L_7_56',('flat',))}
+SLEEVES=['L_rod15','L_rod29','L_rod43','L_rod60','L_rod78','L_cradle','L_cradlebig','L_jaw56','R_knob43_0','R_knob43_90','R_knob43_180','R_knob78_180','R_owndeep','R_ownup','R_ownaside']
+HANDS={'Bar':('L_rod43',('bar',.016)),'Knob':('R_knob43_0',('knob',)),'Belly':('L_8_43',('belly',)),'Tail':('R_8_43',('tail',)),'Flat':('L_7_56',('flat',)),'Jaw':('L_jaw56',('jaw',)),'Spool':('R_ride43',('spool',))}
 _c={l.split()[0]:list(map(float,l.split()[1:])) for l in open('poses.txt.fingers')}
-for _k,_n in (('belly','L_8_43'),('tail','R_8_43'),('flat','L_7_56')): _f=_c[_n]; G5[_k,]=(None,{1:tuple(_f[:5]),**{d:tuple(_f[5+(d-2)*4:9+(d-2)*4]) for d in range(2,6)}})
+for _k,_n in (('belly','L_8_43'),('tail','R_8_43'),('flat','L_7_56'),('jaw','L_jaw56'),('spool','R_ride43')): _f=_c[_n]; G5[_k,]=(None,{1:tuple(_f[:5]),**{d:tuple(_f[5+(d-2)*4:9+(d-2)*4]) for d in range(2,6)}})
 def four(W): i=np.argsort(-W,1)[:,:4]; w=np.take_along_axis(W,i,1); return i,w/w.sum(1,keepdims=True)
 def blend(P,idx,w): Q=np.stack([P[n][0] for n in NAMES]); t=np.stack([P[n][1] for n in NAMES]); return np.einsum('nk,nkab->nab',w,Q[idx]),np.einsum('nk,nka->na',w,t[idx])
 def back(P,idx,w,X,N_):

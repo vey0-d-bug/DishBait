@@ -41,6 +41,25 @@ namespace Leviathan.Tests
                 Assert.GreaterOrEqual(near, 3, what + ": fingers at the skin");
             }
         }
+        [Test] public void The_thumb_finds_the_spool_and_the_lever_at_every_angle_of_the_rod()
+        {
+            var f = new float[21]; var a = new ArmSolver(true); for (float lift = 15; lift <= 78; lift += 7)
+            {
+                quaternion q = Rod(lift); float3 spool = ArmHold.Butt(lift) + rotate(q, new float3(0, ArmHold.SeatHeight, .37f)); a.Restart(); var g = ArmHold.Spool(spool, rotate(q, ahead), rotate(q, new float3(0, 1, 0)), f); a.Solve(g); Assert.Less(distance(Held(a, g), g.Point), .001f); Assert.Less(a.Lean, .001f); Person(a, "behind the reel at " + lift);
+                float3 Tip(float on, float press, float lever) { ArmHold.Thumb(f, on, press, lever); a.Close(f); return rotate(conjugate(q), transform(a.Pose[ArmSolver.Fingers + 2], M(ArmData.Joints[3], true)) - spool); } float Off(float3 p) => length(p.yz);
+                float3 ride = Tip(1, 0, 0), press = Tip(1, 1, 0), off = Tip(0, 0, 0), push = Tip(1, 0, 1); Assert.Less(abs(ride.x), .0155f, "over the line"); Assert.That(Off(ride), Is.InRange(.024f, .040f), "rides"); Assert.Less(Off(press), Off(ride), "presses"); Assert.Greater(Off(off), Off(ride) + .005f, "lifted"); Assert.Greater(push.x, .015f, "the lever is on the right"); Assert.Less(distance(push, new float3(.0305f, .030f, -.024f)), .025f, "at the lever");
+            }
+        }
+        [Test] public void A_flounder_hangs_by_its_jaw_in_easy_reach([Values(.30f, .45f, .6f, .8f, 1.05f)] float size)
+        {
+            var f = new float[21]; ArmHold.ByTheMouth(7, out var jaw); quaternion turn = new FishHang().Pose(jaw.At); var a = new ArmSolver(false); var p = new ArmHold.FishPlace { At = FishHang.At(size), Along = rotate(turn, jaw.Along), Up = rotate(turn, jaw.Up), Wide = jaw.Wide * size }; var g = ArmHold.Jaw(p, f); a.Solve(g); a.Close(f); Assert.Less(distance(Held(a, g), g.Point), .001f); Assert.Less(a.Lean, .001f); Person(a, "jaw of " + size);
+            Assert.Greater(rotate(turn, ahead).y, .95f, "head up"); Assert.Less(rotate(turn, new float3(0, 1, 0)).z, -.8f, "the patterned side looks at the player"); float3 Tip(int d) => transform(a.Pose[ArmSolver.Fingers + d * 3 + 2], ArmData.Joints[d * 4 + 3]) - p.At; Assert.Greater(dot(Tip(0), p.Along), p.Wide, "the thumb is in the mouth"); Assert.Less(dot(Tip(1), p.Along), -p.Wide, "the finger is outside");
+        }
+        [Test] public void A_hanging_fish_swings_and_comes_to_rest_below_the_hand()
+        {
+            var h = new FishHang(); float3 at = new(0, 1, .4f); float most = 0; for (int i = 0; i < 60 * 60; i++) { float t = i / 60f; at.x = t < .5f ? .4f * smoothstep(0, .5f, t) : .4f; h.Step(at, .56f, 1 / 60f); if (t < 1) most = max(most, abs(h.Lean.x)); Assert.Less(length(h.Lean), t < 5 ? 1f : .35f, "at " + t); Assert.Less(abs(h.Turn), .6f); } Assert.Greater(most, .1f, "it lags behind the hand");
+            var one = new FishHang(); var two = new FishHang(); for (int i = 0; i < 40; i++) one.Step(at, .56f, 1 / 40f); for (int i = 0; i < 200; i++) two.Step(at, .56f, 1 / 200f); Assert.Less(distance(one.Lean, two.Lean), .02f, "the same at any frame rate");
+        }
         [Test] public void Bones_keep_their_length_and_meet_at_the_joints()
         {
             var f = new float[21]; foreach (bool r in new[] { false, true }) { var a = new ArmSolver(r); a.Solve(r ? ArmHold.Knob(Knob(43, 60), right, f) : Handle(43, f)); a.Close(f); var p = a.Pose; void Meet(int x, int y, float3 joint) { joint = M(joint, r); Assert.Less(distance(transform(p[x], joint), transform(p[y], joint)), .0005f, $"bones {x} and {y}"); }

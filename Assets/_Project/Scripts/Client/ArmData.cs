@@ -40,12 +40,27 @@ namespace Leviathan.Client
         /// <summary>Thumb, index and middle finger on the knob of a reel.</summary>
         public static readonly GripShape Knob =
             new(0f, new(-0.035917f, -0.074699f, 0.07354f), new(-0.89901f, -0.412733f, -0.1464f), new[] { 0.4978f, 0.6546f, 0.6974f, -0.2492f, -0.3462f, -0.0067f, 0.0767f, 0.6636f, 0.3055f, 0.0254f, 0.3009f, 0.7330f, 0.5825f, 0.0000f, 0.4922f, 0.7427f, 0.4456f, -0.0000f, 0.6170f, 0.7921f, 0.4752f });
+        /// <summary>The lower jaw of a fish between thumb and index finger, by half its thickness there. At is the middle of the jaw 16 mm below its tip, Way runs from the fingers through the jaw to the thumb, and Up along the jaw to its tip.</summary>
+        public static readonly GripShape[] Jaws =
+        {
+            new(0.0035f, new(-0.038353f, -0.05492f, 0.078563f), new(-0.902103f, 0.32991f, -0.278154f), new[] { 0.0619f, 0.4708f, -0.0502f, 0.0567f, -0.0480f, -0.1991f, 1.5242f, 0.2009f, -0.1742f, 0.1999f, 1.1812f, 0.3660f, 0.1264f, -0.0000f, 1.0631f, 0.5265f, 0.3159f, -0.0000f, 1.0275f, 0.6081f, 0.3649f }, new(0.225385f, -0.189456f, -0.955671f)),
+            new(0.005f, new(-0.039711f, -0.057916f, 0.079632f), new(-0.919278f, 0.278438f, -0.278209f), new[] { 0.0820f, 0.4631f, -0.0393f, 0.0363f, -0.0870f, -0.1999f, 1.5457f, 0.1808f, -0.1869f, 0.1999f, 1.1838f, 0.3696f, 0.1179f, -0.0000f, 1.0619f, 0.5276f, 0.3166f, -0.0000f, 1.0269f, 0.6095f, 0.3657f }, new(0.233534f, -0.183136f, -0.954947f)),
+            new(0.0065f, new(-0.04064f, -0.059919f, 0.082327f), new(-0.9302f, 0.245195f, -0.273143f), new[] { 0.0920f, 0.4609f, -0.0434f, 0.0202f, -0.1253f, -0.1999f, 1.5486f, 0.1488f, -0.2105f, 0.1999f, 1.1707f, 0.3612f, 0.1040f, -0.0000f, 1.0598f, 0.5294f, 0.3176f, -0.0000f, 1.0260f, 0.6119f, 0.3671f }, new(0.233946f, -0.177369f, -0.955934f)),
+            new(0.008f, new(-0.04103f, -0.061426f, 0.083836f), new(-0.947274f, 0.198067f, -0.251877f), new[] { 0.1177f, 0.4484f, -0.0493f, -0.0052f, -0.1658f, -0.2000f, 1.5496f, 0.1153f, -0.2307f, 0.2000f, 1.1567f, 0.3484f, 0.1005f, -0.0000f, 1.0553f, 0.5343f, 0.3206f, -0.0000f, 1.0239f, 0.6173f, 0.3704f }, new(0.220797f, -0.166173f, -0.961059f)),
+            new(0.0095f, new(-0.040994f, -0.062111f, 0.084838f), new(-0.966473f, 0.151037f, -0.207648f), new[] { 0.1316f, 0.4443f, -0.0582f, -0.0242f, -0.2382f, -0.2000f, 1.5500f, 0.1084f, -0.2349f, 0.2000f, 1.1399f, 0.3576f, 0.1205f, -0.0000f, 1.0447f, 0.5493f, 0.3296f, -0.0000f, 1.0193f, 0.6313f, 0.3788f }, new(0.184725f, -0.152705f, -0.970854f)),
+            new(0.011f, new(-0.040863f, -0.063865f, 0.084999f), new(-0.972638f, 0.084663f, -0.216351f), new[] { 0.1732f, 0.3455f, -0.0306f, 0.0386f, -0.2403f, -0.2000f, 1.4992f, 0.1709f, -0.1975f, 0.1990f, 0.9698f, 0.5269f, 0.2966f, -0.0000f, 0.9687f, 0.7306f, 0.4384f, -0.0000f, 0.9838f, 0.8194f, 0.4916f }, new(0.202683f, -0.145952f, -0.968306f))
+        };
+        /// <summary>Behind the drift reel, the thumb on the line of the spool. At lies on the rod's axis, SpoolBehind metres behind the spool's. Up is the side where the reel sits.</summary>
+        public static readonly GripShape Spool =
+            new(0.014f, new(-0.012765f, -0.061746f, 0.061902f), new(-0.792659f, -0.551478f, 0.25993f), new[] { 0.1587f, -0.1341f, 0.5293f, -0.2129f, -0.2563f, -0.1879f, 1.2132f, 0.9097f, 0.7194f, 0.0144f, 0.4068f, 0.6878f, 0.5610f, 0.0035f, 0.7038f, 0.6582f, 0.4260f, -0.0225f, 0.9517f, 0.3535f, 0.0639f }, new(-0.604095f, 0.652949f, -0.456867f)); public const float SpoolBehind = 0.06698f;
+        /// <summary>The thumb's five angles when it presses the spool hard, when it is lifted off, and on the lever that lets the spool go.</summary>
+        public static readonly float[] ThumbPress = new[] { 0.2309f, -0.1215f, 0.5550f, -0.1945f, -0.4500f }, ThumbLift = new[] { 0.0955f, -0.1571f, 0.5544f, -0.2052f, -0.4500f }, ThumbLever = new[] { -0.5595f, -0.5500f, 0.8000f, 0.9721f, -0.3163f };
     }
 
     /// <summary>One way to hold something: where its middle lies from the wrist, which way it runs through the hand, and the angles of the 21 finger joints.</summary>
     public sealed class GripShape
     {
-        public readonly float Radius; public readonly float3 At, Way; public readonly float[] Fingers;
-        public GripShape(float radius, float3 at, float3 way, float[] fingers) { Radius = radius; At = at; Way = way; Fingers = fingers; }
+        public readonly float Radius; public readonly float3 At, Way, /** For a grip that can't turn round what it holds: the thing's upper side. */ Up; public readonly float[] Fingers;
+        public GripShape(float radius, float3 at, float3 way, float[] fingers, float3 up = default) { Radius = radius; At = at; Way = way; Fingers = fingers; Up = up; }
     }
 }

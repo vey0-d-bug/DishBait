@@ -7,23 +7,27 @@ First person only. Other anglers keep their own bodies (`AvatarView`).
 - `ArmSolver.cs` finds the arm. The hand holds the thing exactly. Of all the ways to do that it takes the one that strains elbow, forearm and wrist least, starting from the last frame. It uses only Unity.Mathematics, so it is tested without Unity.
 - `ArmHold.cs` says where things are held. `Butt(lift)` is the end of the drift rod: low against the belly, higher as the rod points lower, because an arm could not reach the grip otherwise. `NetGrip` is where the right hand takes the net's handle.
 - `ArmHold.Fish(species)` says where hands take a landed fish: left palm under the belly, right hand round the stem of the tail, or both palms under a flatfish. The numbers are measured on the fish models, in fish lengths. **A new fish needs its own row**, and a flat one can't do without. `Wrap` then closes each finger until it touches the skin, once per grip. Both places hang on the nearest bone of the fish's back, so the hands follow when it droops.
-- The rod and the fish must never ask for the same hand in one frame: each change of grip starts the 0.28 seconds again, and the hand never arrives. `DrawReefRod` stays out of it while a fish is shown.
-- `ArmRig.cs` moves the bones and sets the shapes. A change of grip takes 0.28 seconds.
+- A flounder hangs by its lower jaw instead (`ArmHold.ByTheMouth`): the left thumb in the mouth, the fingers outside. `FishHang.cs` lets it swing below the hand and beat its tail. The hand hangs on the `Jaw` bone, so a new model needs that bone, or it is laid across both hands as before.
+- `HandMoves.cs` holds the small movements of the hands. They only show what the game does and never delay it. At the drift reel the right hand goes behind the spool: the thumb pushes the lever, rides on the line, presses, and stops the spool, as `ReefPlay.FreeSpool` and `ReefPlay.Thumb` say. It rests there when nobody winds, and winding brings it to the knob in 0.13 seconds. `RodView.ReelFrom` turns the spool, tips the lever and draws loose loops from `LooseTurns` and `TangleTurns`.
+- The rod and the fish must never ask for the same hand in one frame: each change of grip starts its time again, and the hand never arrives. `DrawReefRod` stays out of it while a fish is shown.
+- `ArmRig.cs` moves the bones and sets the shapes. A change of grip takes 0.28 seconds, less at the reel.
 - `ArmForge.cs` builds the two prefabs from `GeneratedRaw/items/PlayerArms`. Those files are too big for the repository. Without them the build stops and says so. `Tools/arms/build.sh` makes them.
 
 A bone's transform says how a point of the *resting* arm moves, so every bind pose is the identity. The rest is the left arm hanging, wrist at zero, in metres. The right arm is the mirror image.
 
-Plain four-bone skinning flattens palms and elbows. The hand has five shapes (bar, knob, belly, tail, flat) that put this back, in the order of `ArmForge.HandShapes`. The sleeve has one shape for each cloth simulation, and `ArmHold.Folds` mixes the ones whose arm lay most alike. The sleeve goes on over the shoulder and ends behind the player's eye, so nobody looks into an open sleeve when they look down.
+Plain four-bone skinning flattens palms and elbows. The hand has seven shapes (bar, knob, belly, tail, flat, jaw, spool) that put this back, in the order of `ArmForge.HandShapes`. The sleeve has one shape for each cloth simulation, and `ArmHold.Folds` mixes the ones whose arm lay most alike. The sleeve goes on over the shoulder and ends behind the player's eye, so nobody looks into an open sleeve when they look down.
 
 The net's handle slides: `ItemForge` gives its frame a longer and a shorter shape, and `LandingNetModel` sets them from the distance between hand and hoop.
 
 ## Checking a change
 - `Tools/armtests/run.sh` runs `ArmTests` without Unity in a few seconds.
 - `Tools/armtests/run.sh --poses poses.txt` prints elbow, twist, wrist and strain for every pose. A strain under 8 is comfortable.
+- `Tools/arms/moveview.py` draws the hold by the jaw and the thumb at the reel from the finished meshes.
 - `Leviathan.exe -reeftest -armlook name` photographs the arms in the game (see `ReefTest`).
 
 ## Known limits
 - On flatfish a ring or little finger can go up to 7 mm into the thin rear edge.
+- The flounder's jaw between the fingers is a little thinner on small fish than the thinnest grip that was worked out, so there is up to 2 mm of air.
 - At half a turn on the older boat reel a fingertip goes 2.4 mm into the crank.
 
 ## Credits, to be shown with the game
