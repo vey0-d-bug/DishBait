@@ -1,0 +1,1 @@
+{ "name": "Leviathan.Feel", "rootNamespace": "Leviathan.Feel", "references": ["Leviathan.Contracts", "Unity.Mathematics", "Unity.InputSystem"], "autoReferenced": true }
