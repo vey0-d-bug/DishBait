@@ -31,6 +31,28 @@ namespace Leviathan.Tackle.Tests
             Assert.Greater(falls[1], falls[0]); Assert.Greater(falls[2], falls[1]); Assert.Greater(falls[3], falls[1]); Assert.Less(falls[4], falls[1]); Assert.That(falls[1], Is.InRange(0.8, 2.5));
         }
 
+        /// <summary>A mouth that goes its own way, whatever the line does.</summary>
+        sealed class Jaw : IHookedFishBody { public double3 At, V; public uint Id = 7; public FishToTackle StepMicro(in TackleToFish pull, float dt) { At += V * dt; return new FishToTackle { Time = pull.Time, FishId = Id, AnglerId = pull.AnglerId, MouthPosition = (float3)At, MouthVelocity = (float3)V, MassKg = 1, Contact = HookContact.Mouthed }; } }
+
+        /// <summary>
+        /// A mouth closes 6 cm below the hook on a tight line. Drawing the hook in must not jerk, and a strike in that same moment must arrive as hard as with the hook already in the mouth.
+        /// The same when a second fish takes the bait over from the first without a step in between.
+        /// </summary>
+        [Test]
+        public void AHookBesideTheMouthIsDrawnInWithoutAJerk([Values] bool light, [Values] bool second)
+        {
+            (double Peak, double Gap) Take(double gap, double strike)
+            {
+                var s = Jig(3, 1, 2); var sea = new TestSea { DepthM = 14, Flow = new float3(0.13f, 0, 0) }; sea.Input.BrakeDial = s.Rig.BrakeDial; sea.Input.DragSetting = 0.28f; var m = new TackleModule(sea); var rod = sea.Drop(m, s, 40, light); rod.Assist = TackleAssist.NoTangles;
+                sea.Input.CrankRpm = 60; for (int i = 0; i < 1200 && !(rod.Bait.y > -13.6f && !rod.OnBottom); i++) sea.Run(m, 1 / 60.0); sea.Input.CrankRpm = 0; sea.Run(m, 1.5); Assert.IsFalse(rod.OnBottom); if (second) { sea.Fish = new Jaw { At = rod.Node(CoreData.Hook), Id = 6 }; sea.Run(m, 0.3); }
+                var jaw = new Jaw { At = rod.Node(CoreData.Hook) - new double3(0, gap, 0) }; sea.Fish = jaw; double peak = 0; int bad = 0;
+                for (int i = 0; i < 48; i++) { if (i % 4 == 0) m.Step(SimLoops.Meso, sea.Now, 1f / 60); sea.Input.RodButt.y += (float)strike / 240; sea.Input.RodVelocity = new float3(0, (float)strike, 0); m.Step(SimLoops.Micro, sea.Now, 1f / 240); sea.Now += 1 / 240.0; peak = math.max(peak, rod.SegmentPull(CoreData.Hook)); if (rod.Raw->Residual > 1e-6) bad++; }
+                double left = math.distance(rod.Node(CoreData.Hook), jaw.At); m.Dispose(); Assert.AreEqual(0, bad); return (peak, left);
+            }
+            var calm = Take(0.06, 0); var strike = Take(0.06, 4); var there = Take(0, 4); TestContext.Out.WriteLine($"hook 6 cm away: {calm.Peak:F1} N while it is drawn in; a strike {strike.Peak:F1} N, with the hook in the mouth {there.Peak:F1} N");
+            Assert.Less(calm.Peak, 8); Assert.Less(calm.Gap, 0.001); Assert.AreEqual(there.Peak, strike.Peak, 0.15 * there.Peak); Assert.Less(strike.Gap, 0.001);
+        }
+
         /// <summary>Every head with every bait, on the full rod and on an AI angler's: down, jigged hard, dragged over stones and wound back, and the solver has to finish every step.</summary>
         [Test]
         public void EveryCombinationSolves()
