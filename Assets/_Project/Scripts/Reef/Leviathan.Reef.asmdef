@@ -1,0 +1,1 @@
+{ "name": "Leviathan.Reef", "rootNamespace": "Leviathan.Reef", "references": ["Leviathan.Core", "Leviathan.Contracts", "Leviathan.Water", "Leviathan.Tackle", "Leviathan.FishSim", "Leviathan.Landing", "Leviathan.Electronics", "Leviathan.Feel", "Unity.Mathematics"], "autoReferenced": true, "noEngineReferences": false }
