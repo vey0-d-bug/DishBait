@@ -45,7 +45,7 @@ namespace Leviathan.Client
             while (n < 5 && Time.time < end)
             {
                 yield return new WaitForSecondsRealtime(1); foreach (var f in FindObjectsByType<FishView>(FindObjectsSortMode.None)) if (f.Species == SpeciesId.SummerFlounder && f.transform.position.y < -8 && seen.Add(f)) { watched = f.transform; break; }
-                if (watched == null) continue; from = watched.rotation * new Vector3(.75f, 0, .35f) + Vector3.up * .55f; yield return new WaitForSecondsRealtime(1.2f); for (int k = 0; k < 3 && watched != null; k++) { yield return Picture($"flounder{n}_{k}"); yield return new WaitForSecondsRealtime(.35f); } n++; watched = null;
+                if (watched == null) continue; from = watched.rotation * new Vector3(.75f, 0, .35f) + Vector3.up * .55f; yield return new WaitForSecondsRealtime(1.2f); for (int k = 0; k < 3 && watched != null; k++) { yield return Picture($"flounder{n}_{k}"); yield return new WaitForSecondsRealtime(.35f); } if (n == 0 && watched != null) { float L = watched.localScale.x; var head = new GameObject("Flounder eyes").transform; head.SetParent(watched, false); head.localPosition = new Vector3(.028f, .028f, .398f); watched = head; from = head.rotation * new Vector3(.10f, .34f, .14f) * L; yield return new WaitForSecondsRealtime(.6f); yield return Picture("flounder_eyes"); } n++; watched = null;
             }
             foreach (var (s, kg) in new[] { (SpeciesId.SmoothDogfish, 2.4f), (SpeciesId.ClearnoseSkate, 1.5f), (SpeciesId.Bluefish, 1.8f) })
             {   // one of each beside the bait, looked at from the side and from above
