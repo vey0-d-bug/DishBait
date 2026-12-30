@@ -171,7 +171,7 @@ namespace Leviathan.EditorTools
         {
             if (!assetPath.StartsWith("Assets/_Project/Generated/")) return; var t = (TextureImporter)assetImporter; t.maxTextureSize = 8192; t.mipmapEnabled = true; t.anisoLevel = 12; t.streamingMipmaps = false; /* a coarse mip of a weave turns into a false pattern */ t.textureCompression = TextureImporterCompression.CompressedHQ; t.filterMode = FilterMode.Trilinear; t.compressionQuality = 30;
             string n = Path.GetFileNameWithoutExtension(assetPath); bool splat = assetPath.Contains("/Splat/"); t.sRGBTexture = n.EndsWith("_Albedo") || n.EndsWith("_BaseColor");
-            if (n.EndsWith("_Normal")) { t.textureType = TextureImporterType.NormalMap; t.sRGBTexture = false; }
+            if (n.EndsWith("_Normal") || n.EndsWith("_CoatNormal")) { t.textureType = TextureImporterType.NormalMap; t.sRGBTexture = false; }
             if (splat) { t.wrapMode = TextureWrapMode.Clamp; t.sRGBTexture = false; t.alphaSource = TextureImporterAlphaSource.FromInput; }
             if (n.StartsWith("NetCard") && n.EndsWith("_BaseColor")) { t.mipMapsPreserveCoverage = true; t.alphaTestReferenceValue = 0.4f; t.alphaIsTransparency = true; } // twine keeps its width far away
             if (n == "T_Needles_Albedo") { t.mipMapsPreserveCoverage = true; t.alphaTestReferenceValue = 0.42f; t.alphaIsTransparency = true; }
