@@ -11,6 +11,7 @@ One bottom rig on a conventional reel, for drift fishing in 20 to 40 m: rod, ree
 |---|---|
 | `TackleModule.cs` | The way in. All rods of this PC, the loops, and what other workstreams read. |
 | `TackleSim.cs` | One rod: hands, reel, snags, wear, breaking, tangles, sounds, readouts. |
+| `SpoolHand.cs` | The player's hand on the free spool: slows or stops a drop, and notices the bottom in time or late. |
 | `TackleCore.cs` | The solver. Burst code, no managed memory. |
 | `RodCrew.cs` | A few threads that share out the rods of one step. |
 | `TackleSpecs.cs` | Rod, reel, line, rig and what each kind of bottom does. |
@@ -88,6 +89,8 @@ Today the host runs every fight. The move, in order:
 Other players' rods are still drawn by the existing `TackleView`. `AnglerPose` is relative to the angler's body in `AnglerSeat`, not in world space. The seat is in the space of the boat, so it takes both, plus `CopyBoats` (new in version 4) and `SpaceFormulas`, to reach world space. This workstream doesn't use it yet.
 
 **The bite on a long bait.** A mouth closes on the middle of the bait, so the hook of a jig can still be 5 to 7 cm away. `TackleSim` draws it in at 0.5 m/s (an estimate). It starts again for every fish, also when a second one takes the bait in the same moment. The fish always gets the pull that is really in the leader; only the small work of moving the hook those few centimetres is charged to nobody. Test: `AHookBesideTheMouthIsDrawnInWithoutAJerk`.
+
+**The drop and the spool.** For the player, `SpoolHand` splits the usual brake: the knob is almost open and the thumb rests on the spool, together as strong as the knob alone, so the rig falls as fast as before. A click on the way down slows the drop for 0.4 s and a press of 0.35 s stops it and puts the reel in gear. Whoever did either stops the spool at the touch. After a drop from the rod that nobody slowed, the hand comes 0.7 s late, and until then only the loose knob holds the spool. It turns on, and more than six loose turns knot, as before. No dice: weight and speed decide. In 9 drops each (12, 15 and 18 m, waves of 0, 0.2 and 0.4 m) a 6 oz sinker tangled in 6, 8 and 12 oz in all 9, and 4 oz and the jigs in none. With one click none tangled. AI anglers don't use it and drop as before. The delays, the split and the strength of the press are estimates. For the drawn hand: `ReefPlay.FreeSpool` (the lever), `ReefPlay.Thumb`, `TackleSim.SpoolRpm`, `LooseTurns`, `TangleTurns`. Tests: `SpoolHandTests`.
 
 ## What was checked
 

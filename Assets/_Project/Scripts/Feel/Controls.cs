@@ -12,7 +12,7 @@ namespace Leviathan.Feel
         public float Crank;
         /// <summary>0..1, thumb on the spool.</summary>
         public float Thumb;
-        public bool FreeSpool; /** Clicks of the drag, up or down. */ public int DragClicks;
+        public bool FreeSpool; /** 0..1, the spool brake. 0 = leave it as it is set for this rig. */ public float Brake; /** Clicks of the drag, up or down. */ public int DragClicks;
     }
 
     /// <summary>Turns hands and rod pose into the control record of the tackle. The rod pose is a pose of its own: nothing here knows where the head looks.</summary>
@@ -39,7 +39,7 @@ namespace Leviathan.Feel
                 }
             }
             if (!known) { aim = rodButt; pace = 0; }
-            var o = new AnglerControlInput { RodButt = rodButt, RodRotation = rodRotation, CrankRpm = crank, DragSetting = DragSetting, ThumbPressure = Math.Clamp(h.Thumb, 0, 1), BrakeDial = BrakeDial, FreeSpool = (byte)(h.FreeSpool ? 1 : 0) };
+            var o = new AnglerControlInput { RodButt = rodButt, RodRotation = rodRotation, CrankRpm = crank, DragSetting = DragSetting, ThumbPressure = Math.Clamp(h.Thumb, 0, 1), BrakeDial = h.Brake > 0 ? Math.Min(h.Brake, 1) : BrakeDial, FreeSpool = (byte)(h.FreeSpool ? 1 : 0) };
             if (known && dt > 0)
             {
                 o.RodVelocity = new float3((rodButt.x - butt.x) / dt, (rodButt.y - butt.y) / dt, (rodButt.z - butt.z) / dt); var b = new quaternion { value = new float4(-turn.value.x, -turn.value.y, -turn.value.z, turn.value.w) }; float4 d = SpaceFormulas.Turn(rodRotation, b).value; float s = d.w < 0 ? -1 : 1, len = (float)Math.Sqrt(d.x * d.x + d.y * d.y + d.z * d.z);

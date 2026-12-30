@@ -36,6 +36,10 @@ namespace Leviathan.Client
         public FishState? Caught => caught != null ? shown : null;
         /// <summary>The player holds the landing net: the mouse moves the hoop, not the view.</summary>
         public bool NetInHand => On && netHands.Now.Held;
+        /// <summary>The reel's lever is on free spool.</summary>
+        public bool FreeSpool => open;
+        /// <summary>The thumb on the spool, for the drawn hand: 0 = off it, 0.15 = rests on it, 0.6 = slows it, 1 = stops it.</summary>
+        public float Thumb => On ? spool.Look(open) : 0;
         /// <summary>A hooked fish is close enough to lead it over the net.</summary>
         public bool FishBeside => hooked && Rod.State == RigState.Out && Rod.LineOut < 5;
         /// <summary>Where the hands want the net to be.</summary>
@@ -182,22 +186,23 @@ namespace Leviathan.Client
         }
 
         float drag = .28f;
-        /// <summary>Left button: with the rig at the rod it lets go, and any later press puts the reel in gear and winds.</summary>
-        float pressedFor; bool stopped; readonly DropBack back = new();
+        /// <summary>Left button: with the rig at the rod it lets go. On the way down a click slows the drop, and a longer press stops it, puts the reel in gear and winds. See SpoolHand.</summary>
+        float pressedFor; bool stopped; readonly DropBack back = new(); readonly SpoolHand spool = new(); int drops;
         /// <summary>
         /// Letting the rig down again while it's out. A short tap on the reel does it, for when the boat drifts over deeper water. After a missed strike it happens by itself, see DropBack.
         /// </summary>
         void LetDown(in PlayerControls c, float dt, bool still)
         {
             var rod = Rod; bool can = rod.State == RigState.Out && rod.Fight.Fish.Contact is not (HookContact.Hooked or HookContact.Mouthed) && !rod.OnBottom && caught == null && !still && !NetInHand;
-            Vector3 at = rod.Setup.Rig.IsJig ? rod.Bait : rod.Sinker; if (back.Step(rod, Biting, hooked, c.Reel || c.Pump || c.Lower && rod.Setup.Rig.IsJig, can, at.y - Sim.Sea.Bed.HeightAt(at.x, at.z), dt)) { open = true; Say("It let go. Dropping back down.", 2); } else if (back.Stop(rod, c.Pump)) open = false;
-            if (c.Reel) { pressedFor += Mathf.Min(dt, .05f); /* a click during a stall is still a short one */ return; } if (pressedFor > 0 && pressedFor < .2f && !stopped && can && !open) { open = true; Say("Letting line out. Click to stop.", 1.5f); } pressedFor = 0; stopped = false;
+            Vector3 at = rod.Setup.Rig.IsJig ? rod.Bait : rod.Sinker; if (back.Step(rod, Biting, hooked, c.Reel || c.Pump || c.Lower && rod.Setup.Rig.IsJig, can, at.y - Sim.Sea.Bed.HeightAt(at.x, at.z), dt)) { open = true; spool.Open(false); Say("It let go. Dropping back down.", 2); } else if (back.Stop(rod, c.Pump)) open = false;
+            if (c.Reel) { pressedFor += Mathf.Min(dt, .05f); /* a click during a stall is still a short one */ return; } if (pressedFor > 0 && pressedFor < .2f && !stopped && can && !open) { open = true; spool.Open(false); Say("Letting line out. Hold to stop.", 1.5f); } pressedFor = 0; stopped = false;
         }
         void Hands(in PlayerControls c, float dt)
         {
-            var rod = Rod; bool modal = app.Hud.ModalOpen, still = app.Player.Body.Swimming || app.Player.Mover.Climbing, press = c.Reel && !pressed && !modal; pressed = c.Reel; drag = Mathf.Clamp(drag + c.Drag * .05f, .05f, 1);
-            if (press && caught == null && !still) { if (rod.State == RigState.AtRod) { if (NeedsRig) { rod.ResetLine(); app.Hud.Note("You tied on a new rig", 2); } open = stopped = true; } else { stopped = open; open = false; back.Forget(); } } if (rod.State == RigState.Lost && press) { rod.ResetLine(); open = false; app.Hud.Note("You tied on a new rig", 2); }
-            LetDown(c, dt, still || modal); Sim.SetHands(new RodHands { AnglerId = me, DragSetting = drag, FullCrankRpm = app.Player.LureCam && !c.Pump ? SlowCrank : FastCrank /* raising the rod to strike always winds fast */, Reel = new ReelHands { Crank = c.Reel && !open && !still && caught == null && rod.State == RigState.Out ? 1 : 0, FreeSpool = open } });
+            var rod = Rod; bool was = open, modal = app.Hud.ModalOpen, still = app.Player.Body.Swimming || app.Player.Mover.Climbing, press = c.Reel && !pressed && !modal; pressed = c.Reel; drag = Mathf.Clamp(drag + c.Drag * .05f, .05f, 1);
+            if (press && caught == null && !still) { if (rod.State == RigState.AtRod) { if (NeedsRig) { rod.ResetLine(); app.Hud.Note("You tied on a new rig", 2); } open = stopped = true; spool.Open(true); if (drops++ < 3) Say("Click on the way down to slow the spool, or it can tangle.", 4); } else { stopped = open; back.Forget(); } } if (rod.State == RigState.Lost && press) { rod.ResetLine(); open = false; app.Hud.Note("You tied on a new rig", 2); }
+            if (open && was) { bool late = spool.RunsOn; if (spool.Step(press && caught == null && !still, c.Reel && !modal && !still, Biting || c.Pump, dt)) { open = false; stopped = true; spool.Shut(); if (late && rod.TangleTurns <= 0) Say(Down, 3); } } else if (!open) spool.Rest(dt);
+            LetDown(c, dt, still || modal); var (thumb, brake) = spool.Press(rod.Setup); Sim.SetHands(new RodHands { AnglerId = me, DragSetting = drag, FullCrankRpm = app.Player.LureCam && !c.Pump ? SlowCrank : FastCrank /* raising the rod to strike always winds fast */, Reel = new ReelHands { Crank = c.Reel && !open && !still && caught == null && rod.State == RigState.Out ? 1 : 0, FreeSpool = open, Thumb = open ? thumb : 0, Brake = brake } });
             Sim.SetNet(me, netHands.Read(new NetButtons { Net = c.Net && !modal && !still && caught == null, Mouse = c.Mouse, Lift = c.NetLift }, dt));
         }
 
@@ -231,19 +236,20 @@ namespace Leviathan.Client
 
         // ---- what happens --------------------------------------------------------------------------------------------------
 
+        const string Down = "On the bottom. Raise and lower the rod to work the bait.";
         void Say(string text, float seconds = 3) => app.Hud.Note(text, seconds);
         void OnTackle(TackleSim r, TackleEvent e)
         {
             switch (e)
             {
                 case TackleEvent.Splash: Vector3 at = r.Sinker; at.y = 0; app.Audio.At("Plop1", at, 1); app.Ripples?.Splash(at, .16f, .075f, .5f); app.Fx.Spray(at + Vector3.up * .03f, Vector3.up * 1.7f, 26, .05f, .45f); break;
-                case TackleEvent.Bottom: if (open) { open = false; Say("On the bottom. Raise and lower the rod to work the bait.", 3); } break;
+                case TackleEvent.Bottom: if (open && spool.Bottom()) { open = false; spool.Shut(); Say(Down, 3); } break;
                 case TackleEvent.Snagged: Say("Hung up. Work the rod up and down to shake it loose, or drive back over it.", 4); break;
                 case TackleEvent.Freed: Say("It came free.", 2); break;
                 case TackleEvent.SinkerLost: Say("The sinker is gone. Press Q for a new one.", 4); break;
                 case TackleEvent.RigLost: open = false; app.Audio.At("LineSnap", app.Player.Pos + Vector3.up, 1); Say("The line parted and the rig is gone. Click to tie on a new one.", 4); break;
                 case TackleEvent.RodBroke: open = false; app.Audio.At("LineSnap", app.Player.Pos + Vector3.up, 1); Say("The rod broke. Press Q for the spare.", 5); break;
-                case TackleEvent.Tangled: Say("The spool overran and the line is in a knot. Wind to pick it out.", 4); break;
+                case TackleEvent.Tangled: Say("The spool ran on and the line is in a knot. It takes a few seconds to pick out. Next time, click on the way down to slow it.", 5); break;
                 case TackleEvent.TangleCleared: Say("The knot is out.", 2); break;
                 case TackleEvent.Back: open = false; break;
             }
