@@ -15,7 +15,7 @@ namespace Leviathan.EditorTools
     public static class ArmForge
     {
         const string Raw = "GeneratedRaw/items/PlayerArms", Dir = "Assets/_Project/Generated/Items/PlayerArms";
-        static readonly string[] HandShapes = { "Bar", "Knob", "Cradle" };
+        static readonly string[] HandShapes = { "Bar", "Knob", "Belly", "Tail", "Flat" }; // in the order that ArmRig counts them
 
         static Mesh Read(string name, out float3[] lies)
         {

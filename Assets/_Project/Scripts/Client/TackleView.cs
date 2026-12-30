@@ -90,6 +90,8 @@ namespace Leviathan.Client
         static readonly string[] Names = { "Trout", "Grayling", "Chinook", "Char", "Cod", "Halibut", "Leviathan", "Flounder", "SeaBass" }; public SpeciesId Species; Transform[] spine; Quaternion[] rest; bool flat; public float Phase, Speed, Bend, Limp;
         public static FishView Create(GameAssets g, SpeciesId s, float kg, Transform parent) { var go = g.Spawn(Names[(int)s], parent); var f = go.AddComponent<FishView>(); f.Species = s; f.Sense = new FishSense { Mode = FishMode.Cruise, Stamina = 1, Light = 1 }; f.flat = s is SpeciesId.AtlanticHalibut or SpeciesId.SummerFlounder; go.transform.localScale = Vector3.one * Core.Species.Get(s).LengthFor(kg); f.Init(); return f; }
         readonly List<Transform[]> chains = new();
+        /// <summary>The bone of the back that is nearest to this place. What a hand holds moves with it.</summary>
+        public Transform BoneNear(Vector3 at) { Transform best = transform; float least = float.MaxValue; foreach (var b in chains[0]) { float d = (b.position - at).sqrMagnitude; if (d < least) { least = d; best = b; } } return best; }
         static ulong born; Transform root, eyeL, eyeR, jaw, gillL, gillR; float breath, gape; Quaternion restL, restR; Vector3 posL, posR; FishEyes eyes; readonly List<SkinnedMeshRenderer> lids = new(); bool newEyes; float shut;
         /// <summary>What the fish is doing right now, straight from the simulation. This is what its eyes have to go on.</summary>
         public FishSense Sense;

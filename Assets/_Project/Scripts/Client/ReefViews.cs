@@ -87,10 +87,10 @@ namespace Leviathan.Client
         /// <summary>Draws hands, rod and line after the simulation has moved.</summary>
         public void DrawReefRod(float dt, in Net.PlayerState me)
         {
-            var sim = app.Reef.Rod; bool on = !ThirdPerson && !LureCam && app.Reef.Caught == null && FpBlend > .5f && !Body.Swimming && !Mover.Climbing; rod.gameObject.SetActive(on || LureCam); rod.Build(app.Assets, me.Gear); if (revealRoot == null) { armL.Show(on); armR.Show(on); }
+            var sim = app.Reef.Rod; bool on = !ThirdPerson && !LureCam && app.Reef.Caught == null && revealRoot == null && FpBlend > .5f && !Body.Swimming && !Mover.Climbing; rod.gameObject.SetActive(on || LureCam); rod.Build(app.Assets, me.Gear); if (revealRoot == null) { armL.Show(on); armR.Show(on); }
             Reeling = Controls.Reel && !app.Reef.NetInHand && sim.State == RigState.Out; float turns = Mathf.Abs((float)(sim.SpoolRpm / sim.Setup.Reel.GearRatio)); var tip = app.Reef.Sim.Feel.Tip; float shake = Feel.FeelSettings.TipShake; rod.HideLure = app.Reef.Caught != null; rod.PoseFrom(sim, RodButt, RodTurn, Reeling ? Mathf.Clamp(turns, 20, 420) : 0, new Vector2(tip.Across, tip.Up) * shake, dt); if (!on && !LureCam) return; rod.LineFrom(sim, app.Cam.transform.position); if (!on) return;
             Quaternion chest = Quaternion.Euler(0, rodYaw, 0); Transform h = rod.Handle; armL.Hold(Grip.Rod, h.TransformPoint(0, 0, ArmHold.DriftGrip), h.forward, ArmHold.DriftRadius, Shoulders, chest, dt);
-            if (app.Reef.NetInHand && app.Reef.Sim.Net.TryGetNet(app.Net.Id, out var n)) { Vector3 way = ((Vector3)n.Hoop - (Vector3)n.Grip).normalized; armR.Hold(Grip.Net, (Vector3)n.Grip + way * .42f, way, ArmHold.NetRadius, Shoulders, chest, dt); }
+            if (app.Reef.NetInHand && app.Reef.Sim.Net.TryGetNet(app.Net.Id, out var n)) { Vector3 way = ((Vector3)n.Hoop - (Vector3)n.Grip).normalized; armR.Hold(Grip.Net, (Vector3)n.Grip + way * ArmHold.NetGrip, way, ArmHold.NetRadius, Shoulders, chest, dt); }
             else armR.Hold(Grip.Knob, rod.CrankKnob.position, h.right, 0, Shoulders, chest, dt);
         }
         /// <summary>The mouse moves the net now, so the eyes follow it down to the water by themselves.</summary>

@@ -3,6 +3,11 @@ static class Program
 {
     /// <summary>The knob of the drift reel for a rod held at this angle, with the crank turned.</summary>
     public static float3 Knob(float lift, float crank) { quaternion rod = Quat.RotateX(-radians(lift)); float3 k = new float3(0, .0475f, .37f) + new float3(.0375f, -.0075f, -.0095f) + rotate(Quat.RotateX(radians(crank)), new float3(.0405f, -.061f, 0)); return ArmHold.Butt(lift) + rotate(rod, k); }
+    /// <summary>The places on a landed fish as PlayerRig shows it: across the view, head to the left, 14 degrees below the eye.</summary>
+    public static void Fish(int species, float length, out ArmHold.FishPlace belly, out ArmHold.FishPlace tail)
+    {
+        quaternion view = Quat.RotateX(radians(14)), turn = mul(view, mul(Quat.LookRotation(new float3(-1, 0, 0), new float3(0, 1, 0)), Quat.RotateX(radians(-4)))); ArmHold.Fish(species).Places(rotate(view, new float3(0, -.10f, .48f + .06f * clamp(length, .3f, 1.05f))), turn, length, out belly, out tail);
+    }
     static int Main(string[] a)
     {
         if (a.Length < 2 || a[0] != "--poses") return new NUnitLite.AutoRun(typeof(Program).Assembly).Execute(a.Length == 0 ? new[] { "--noresult", "--noheader" } : a);
@@ -22,8 +27,17 @@ static class Program
             }
             return 0;
         }
-        // A landed fish across the view, head to the left, as PlayerRig holds it: a small and a big one, seen from 14 degrees above.
-        foreach (float L in new[] { .55f, .35f, 1.05f }) { quaternion view = Quat.RotateX(radians(14)); float3 at = rotate(view, new float3(0, -.10f, .48f + .06f * L)), x = new float3(1, 0, 0), up = new float3(0, 1, 0); string n = L == .55f ? "" : L < .5f ? "small" : "big"; left.Restart(); left.Solve(ArmHold.Under(at + rotate(view, new float3(-.10f, -.112f, -.005f) * L), x, .10f * L, up, f)); left.Close(f); Say("L_cradle" + n, left); right.Restart(); right.Solve(ArmHold.Tail(at + rotate(view, new float3(.385f * L, 0, 0)), x, clamp(.04f * L, .012f, .026f), new float3(0, 1, 0), f)); right.Close(f); Say("R_tail" + n, right); }
+        // Under a round belly and round a tail, only for the sleeves: these poses, and the net's above, are the ones the cloth was simulated with. The game lays the hands by ArmHold.Fish.
+        ArmGoal Old(GripShape[] family, float3 lowest, float turn, float radius) { float3 up = new float3(0, 1, 0); var g = ArmHold.Bar(family, radius, lowest + up * radius, rotate(Quat.AxisAngle(up, turn), new float3(1, 0, 0)), true, f); g.Palm = up; return g; }
+        foreach (float L in new[] { .55f, .35f, 1.05f }) { quaternion view = Quat.RotateX(radians(14)); float3 at = rotate(view, new float3(0, -.10f, .48f + .06f * L)), x = new float3(1, 0, 0), up = new float3(0, 1, 0); string n = L == .55f ? "" : L < .5f ? "small" : "big"; left.Restart(); left.Solve(Old(ArmData.Cradles, at + rotate(view, new float3(-.10f, -.112f, -.005f) * L), .5f, .10f * L)); left.Close(f); Say("L_cradle" + n, left); right.Restart(); right.Solve(Old(ArmData.Bars, at + rotate(view, new float3(.385f * L, 0, 0)) - up * clamp(.04f * L, .012f, .026f), -.3f, clamp(.04f * L, .012f, .026f))); right.Close(f); Say("R_tail" + n, right); }
+        // The game's own way: every fish, as PlayerRig holds it. The fingers of a sea bass and of a flounder become shapes of the hand (export.py).
+        var close = new StringBuilder(); foreach (var (sp, L) in new[] { (8, .43f), (7, .56f), (0, .58f), (10, .89f), (11, .67f), (12, .57f), (2, 1.05f), (5, 1.05f), (6, 1.05f), (7, .33f), (8, .25f) })
+        {
+            Fish(sp, L, out var belly, out var tail); var h = ArmHold.Fish(sp); string n = $"_{sp}_{(int)round(L * 100)}"; void Fingers() { close.AppendLine(string.Join(" ", f)); }
+            left.Restart(); left.Solve(h.Left(belly, f)); ArmHold.Wrap(left, belly, f); left.Close(f); Say("L" + n, left); close.Append("L" + n + " "); Fingers(); right.Restart(); right.Solve(h.Right(tail, f)); ArmHold.Wrap(right, tail, f); right.Close(f); Say("R" + n, right); close.Append("R" + n + " "); Fingers();
+        }
+        File.WriteAllText(a[1] + ".fingers", close.ToString());
+        foreach (var (n, hoop) in new[] { ("deep", new float3(.4f, -2.85f, 1.5f)), ("up", new float3(.4f, -1.2f, 1.5f)), ("aside", new float3(1.2f, -2.7f, 1.4f)) }) { float3 grip = new float3(0, -.53f, 0), way = normalize(hoop - grip); right.Restart(); right.Solve(ArmHold.Bar(ArmData.Bars, ArmHold.NetRadius, grip + way * ArmHold.NetGrip, way, false, f)); right.Close(f); Say("R_own" + n, right); }
         // One whole sweep of the rod and ten turns of the crank, frame by frame at 60 per second: how far does the hand or the elbow jump?
         var w = Stopwatch.StartNew(); float jumpL = 0, jumpR = 0; float3 eL = default, eR = default; left.Restart(); right.Restart(); for (int i = 0; i < 1200; i++) { float lift = 46.5f - 31.5f * cos(i / 120f * PI); quaternion rod = Quat.RotateX(-radians(lift)); float3 z = rotate(rod, new float3(0, 0, 1)); left.Solve(ArmHold.Bar(ArmData.Bars, ArmHold.DriftRadius, ArmHold.Butt(lift) + z * ArmHold.DriftGrip, z, false, f)); left.Close(f); right.Solve(ArmHold.Knob(Knob(lift, i * 12), new float3(-1, 0, 0), f)); right.Close(f); float3 L = left.Pose[1].pos + rotate(left.Pose[1].rot, ArmData.Elbow), R = right.Pose[1].pos + rotate(right.Pose[1].rot, ArmData.Elbow * new float3(-1, 1, 1)); if (i > 0) { jumpL = max(jumpL, distance(L, eL)); jumpR = max(jumpR, distance(R, eR)); } eL = L; eR = R; }
         Console.WriteLine($"both arms {w.Elapsed.TotalMilliseconds / 1200:0.000} ms a frame, biggest elbow step left {jumpL * 100:0.0} cm, right {jumpR * 100:0.0} cm"); File.WriteAllText(a[1], o.ToString()); return 0;

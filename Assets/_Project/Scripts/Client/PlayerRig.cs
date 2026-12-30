@@ -9,7 +9,7 @@ namespace Leviathan.Client
     /// <summary>Local input, cameras (first person, third person, lure cam), first-person arms and the catch reveal.</summary>
     public sealed partial class PlayerRig : MonoBehaviour
     {
-        App app; RodView rod; Transform revealRoot; ArmRig armL, armR; bool heldFlat; float heldLength; FishView held; uint heldId;
+        App app; RodView rod; Transform revealRoot; ArmRig armL, armR; ArmHold.FishHold hold; Transform bellyBone, tailBone; ArmHold.FishPlace belly, tail; FishView held; uint heldId;
         /// <summary>Feet of the player.</summary>
         public Vector3 Pos;
         /// <summary>Where the player looks, in degrees.</summary>
@@ -122,13 +122,16 @@ namespace Leviathan.Client
         public Transform MakeReveal(SpeciesId s, float kg)
         {
             if (revealRoot != null) Destroy(revealRoot.gameObject); revealRoot = new GameObject("Reveal").transform; held = FishView.Create(app.Assets, s, kg, revealRoot); float L = held.transform.localScale.x; if (L > 1.05f) held.transform.localScale *= 1.05f / L; L = held.transform.localScale.x; held.transform.localRotation = Quaternion.LookRotation(Vector3.left, Vector3.up) * Quaternion.Euler(-4, 0, 0); held.Limp = .5f; held.Sense = new FishSense { Mode = FishMode.Hooked, Held = true, Stamina = .35f, Light = 1 };
-heldLength = L; heldFlat = s is SpeciesId.SummerFlounder or SpeciesId.AtlanticHalibut; return revealRoot;
+            hold = ArmHold.Fish((int)s); hold.Places(held.transform.position, held.transform.rotation, L, out belly, out tail); bellyBone = held.BoneNear(belly.At); tailBone = held.BoneNear(tail.At); belly = On(bellyBone, belly); tail = On(tailBone, tail); return revealRoot;
         }
+        /// <summary>A place on the skin as its bone sees it, and back. So the hands follow when the fish hangs down or moves its tail.</summary>
+        static ArmHold.FishPlace On(Transform bone, ArmHold.FishPlace p) { p.At = bone.InverseTransformPoint(p.At); p.Along = bone.InverseTransformDirection(p.Along); p.Up = bone.InverseTransformDirection(p.Up); return p; }
+        static ArmHold.FishPlace From(Transform bone, ArmHold.FishPlace p) { p.At = bone.TransformPoint(p.At); p.Along = bone.TransformDirection(p.Along); p.Up = bone.TransformDirection(p.Up); return p; }
         /// <summary>One hand under the fish, the other round its tail. Both arms come from the shoulders, wherever the fish is held.</summary>
         void LateUpdate()
         {
-            if (revealRoot == null || armL == null) return; var cam = app.Cam.transform; Quaternion chest = Quaternion.Euler(0, cam.eulerAngles.y, 0); float L = heldLength;
-            armL.Hold(Grip.Cradle, revealRoot.TransformPoint(-.10f * L, (heldFlat ? -.045f : -.112f) * L, -.005f), revealRoot.right, .10f * L, cam.position, chest, Time.deltaTime); armR.Hold(Grip.Tail, revealRoot.TransformPoint(.385f * L, 0, 0), revealRoot.right, Mathf.Clamp(.04f * L, .012f, .026f), cam.position, chest, Time.deltaTime);
+            if (revealRoot == null || armL == null) return; var cam = app.Cam.transform; Quaternion chest = Quaternion.Euler(0, cam.eulerAngles.y, 0);
+            armL.Hold(Grip.Belly, hold, From(bellyBone, belly), cam.position, chest, Time.deltaTime); armR.Hold(Grip.Tail, hold, From(tailBone, tail), cam.position, chest, Time.deltaTime);
         }
         /// <summary>For pictures: keeps a fish in the hands without a catch.</summary>
         public bool HoldReveal;
