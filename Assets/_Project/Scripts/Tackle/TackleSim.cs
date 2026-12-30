@@ -55,8 +55,11 @@ namespace Leviathan.Tackle
             AnglerId = anglerId; Light = light; Allocate(); Equip(setup); lure = new LureTelemetryState { AnglerId = anglerId, RigId = setup.RigId };
         }
 
-        void Allocate()
+        void Allocate() => block = NewCore(out c);
+        /// <summary>Zeroed memory for one rod. Free it with Marshal.FreeHGlobal. The fly rod uses the same solver.</summary>
+        internal static IntPtr NewCore(out CoreData* core)
         {
+            IntPtr block = IntPtr.Zero; core = null;
             const int n = CoreData.MaxNodes, r = CoreData.MaxRod + 1; int size = 0; byte* at = null; void* Take(int bytes) { void* p = at == null ? null : at + size; size += (bytes + 63) & ~63; return p; }
             for (int pass = 0; pass < 2; pass++)
             {
@@ -69,8 +72,9 @@ namespace Leviathan.Tackle
                 z.PinAt = (double3*)Take(n * D3); z.PinK = (double*)Take(n * D);
                 z.R = (double3*)Take(r * D3); z.R0 = (double3*)Take(r * D3); z.R1 = (double3*)Take(r * D3); z.RV0 = (double3*)Take(r * D3); z.RV1 = (double3*)Take(r * D3); z.RAcc = (double3*)Take(r * D3); z.RodK = (double*)Take(r * D); z.RodMass = (double*)Take(r * D); z.RodStrain = (double*)Take(r * D); z.RodOuter = (double*)Take(r * D); z.Guide = (int*)Take(CoreData.MaxGuides * 4);
                 z.Dg = (double3x3*)Take(n * M); z.Eg = (double3x3*)Take(n * M); z.Fg = (double3*)Take(n * D3); z.Gg = (double3*)Take(n * D3); z.Z1 = (double3*)Take(n * D3); z.Z2 = (double3*)Take(n * D3); z.MoveX = (double3*)Take(n * D3); z.KeptF = (double3*)Take(n * D3); z.MoveR = (double*)Take(r * 3 * D); z.KeptR = (double*)Take(r * 3 * D); z.BandA = (double*)Take(r * 3 * CoreData.Band * D); z.RodF = (double*)Take(r * 3 * D); z.RodG = (double*)Take(r * 3 * D);
-                if (pass == 1) { *d = z; c = d; }
+                if (pass == 1) { *d = z; core = d; }
             }
+            return block;
         }
         public void Dispose() { if (block != IntPtr.Zero) Marshal.FreeHGlobal(block); block = IntPtr.Zero; c = null; GC.SuppressFinalize(this); }
         ~TackleSim() { if (block != IntPtr.Zero) Marshal.FreeHGlobal(block); }
@@ -80,18 +84,24 @@ namespace Leviathan.Tackle
         /// <summary>Ties on new tackle. Only with the rig at the rod; returns false otherwise.</summary>
         public bool Equip(TackleSetup s)
         {
-            if (State == RigState.Out) return false; Setup = s; RodBroken = false; Array.Clear(wear, 0, wear.Length); var rod = s.Rod; int nr = c->RodCount = Light ? 5 : 16; double l = c->RodSeg = (rod.Length - rod.Handle) / nr;
+            if (State == RigState.Out) return false; Setup = s; RodBroken = false; Array.Clear(wear, 0, wear.Length); FitRod(c, s.Rod, Light ? 5 : 16);
+            for (int i = 0; i < CoreData.MaxNodes; i++) c->Parent[i] = i + 1; c->Parent[CoreData.SinkerEye] = CoreData.Swivel; ReTie(); return true;
+        }
+
+        /// <summary>Cuts a blank into pieces for the solver and hangs its rings on it.</summary>
+        internal static void FitRod(CoreData* c, RodSpec rod, int pieces)
+        {
+            int nr = c->RodCount = pieces; double l = c->RodSeg = (rod.Length - rod.Handle) / nr;
             for (int j = 0; j < nr; j++) { double at = rod.Handle + j * l; c->RodK[j] = rod.EI(j == 0 ? at + 0.25 * l : at) / l * (j == 0 ? 2 : 1); c->RodOuter[j] = rod.Radius(at); }
             c->GuideCount = 0; for (int i = 1; i <= nr; i++) { double at = rod.Handle + i * l; c->RodMass[i] = rod.MassPerMetre(at) * l * (i == nr ? 0.5 : 1) + (i == nr ? 0.0012 : 0); }
             // Every ring sits on the nearest node, and no two are more than three nodes apart, which the solver's band needs.
             int last = 0; void Ring(int node, double share) { if (node <= last) return; while (node - last > 3 && last > 0) { last += 3; c->Guide[c->GuideCount++] = last; c->RodMass[last] += 0.002; } c->Guide[c->GuideCount++] = node; c->RodMass[node] += math.lerp(0.006, 0.001, share); last = node; }
             foreach (double g in rod.Guides) Ring((int)math.round(g * nr), g); Ring(nr, 1);
-            c->RodAxialK = 3e6; double first = FirstSwing(); c->RodTau = 2 * rod.Damping / first; c->GuideMu = 0.10;
-            for (int i = 0; i < CoreData.MaxNodes; i++) c->Parent[i] = i + 1; c->Parent[CoreData.SinkerEye] = CoreData.Swivel; ReTie(); return true;
+            c->RodAxialK = 3e6; double first = FirstSwing(c); c->RodTau = 2 * rod.Damping / first; c->GuideMu = 0.10;
         }
 
         /// <summary>First natural swing of the bare blank, rad/s, by Rayleigh's method with the shape of a cantilever.</summary>
-        double FirstSwing()
+        static double FirstSwing(CoreData* c)
         {
             int nr = c->RodCount; double l = c->RodSeg, load = 0, work = 0; double* w = stackalloc double[nr + 1]; w[0] = 0; double slope = 0;
             for (int j = 0; j < nr; j++) { double m = 0; for (int i = j + 1; i <= nr; i++) m += c->RodMass[i] * 9.81 * (i - j) * l; slope += m / c->RodK[j]; w[j + 1] = w[j] + slope * l; }
