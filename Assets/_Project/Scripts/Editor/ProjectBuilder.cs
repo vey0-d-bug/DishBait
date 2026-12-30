@@ -118,7 +118,7 @@ namespace Leviathan.EditorTools
 
         [MenuItem("Leviathan/6 Build Windows player")] public static void Player()
         {
-            string dir = "Builds/Leviathan"; Directory.CreateDirectory(dir); var o = new BuildPlayerOptions { scenes = EditorBuildSettings.scenes.Select(s => s.path).ToArray(), locationPathName = dir + "/Leviathan.exe", target = BuildTarget.StandaloneWindows64, options = BuildOptions.CompressWithLz4 }; var r = BuildPipeline.BuildPlayer(o); Log($"player: {r.summary.result}, {r.summary.totalErrors} errors, {r.summary.totalSize / 1048576} MB, {r.summary.totalTime}"); if (r.summary.result != BuildResult.Succeeded && Application.isBatchMode) EditorApplication.Exit(4);
+            string dir = "Builds/Leviathan"; Directory.CreateDirectory(dir); var o = new BuildPlayerOptions { scenes = EditorBuildSettings.scenes.Select(s => s.path).ToArray(), locationPathName = dir + "/Leviathan.exe", target = BuildTarget.StandaloneWindows64, options = Environment.GetEnvironmentVariable("LVN_PACK") == "0" ? BuildOptions.None : BuildOptions.CompressWithLz4 /* packing needs about 32 GB of free space, not packing 27, for a game that is a third bigger */ }; var r = BuildPipeline.BuildPlayer(o); Log($"player: {r.summary.result}, {r.summary.totalErrors} errors, {r.summary.totalSize / 1048576} MB, {r.summary.totalTime}"); if (r.summary.result != BuildResult.Succeeded && Application.isBatchMode) EditorApplication.Exit(4);
         }
     }
     static class LightCompat { public static void shapeRadiusCompat(this HDAdditionalLightData h, float r) { h.legacyRadius(r); } static void legacyRadius(this HDAdditionalLightData h, float r) { var l = h.GetComponent<Light>(); l.shapeRadius = r; } }

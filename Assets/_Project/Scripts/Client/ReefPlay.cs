@@ -96,7 +96,7 @@ namespace Leviathan.Client
         /// </summary>
         (int Count, float2 Centre, float Radius)[] Crowd(SpeciesDef d)
         {
-            var wrecks = new float2(4, 14); if (d.Id == SpeciesId.BlackSeaBass) return new[] { (More(90), wrecks, 40f) }; if (d.Id == SpeciesId.Bluefish) return new[] { (More(30), wrecks, 25f) }; /* one school */ if (d.Id != SpeciesId.SummerFlounder) return new[] { (More(d.Population), wrecks, 130f) };
+            var wrecks = new float2(4, 14); if (d.Id == SpeciesId.BlackSeaBass) return new[] { (More(90), wrecks, 40f) }; if (d.Id == SpeciesId.Bluefish) { float way = (app.Net.SeaSeed % 360) * Mathf.Deg2Rad; return new[] { (More(30), wrecks + 75 * new float2(Mathf.Cos(way), Mathf.Sin(way)), 8f) }; } /* One school, close together from the start. It comes by the wrecks now and then: starting there, it took every bait within seconds. */ if (d.Id != SpeciesId.SummerFlounder) return new[] { (More(d.Population), wrecks, 130f) };
             float turn = app.Net.SeaSeed % 90 * Mathf.Deg2Rad; float2 Patch(int i) => wrecks + 65 * new float2(Mathf.Cos(turn + i * Mathf.PI / 2), Mathf.Sin(turn + i * Mathf.PI / 2));
             return new[] { (More(150), wrecks, 40f), (More(40), Patch(0), 30f), (More(40), Patch(1), 30f), (More(40), Patch(2), 30f), (More(40), Patch(3), 30f), (More(40), wrecks, 130f) };
         }
@@ -177,11 +177,22 @@ namespace Leviathan.Client
 
         float drag = .28f;
         /// <summary>Left button: with the rig at the rod it lets go, and any later press puts the reel in gear and winds.</summary>
+        float pressedFor; bool stopped, bit;
+        /// <summary>
+        /// Letting the rig down again while it's out. A short tap on the reel does it, for when the boat drifts over deeper water. After a missed strike it happens by itself as soon as the hands are still:
+        /// striking winds the bait up off the sand, and up there no flounder comes back for it.
+        /// </summary>
+        void LetDown(in PlayerControls c, float dt, bool still)
+        {
+            var rod = Rod; bool can = rod.State == RigState.Out && rod.Fight.Fish.Contact is not (HookContact.Hooked or HookContact.Mouthed) && !rod.OnBottom && caught == null && !still && !NetInHand;
+            if (Biting) bit = true; else if (hooked || rod.State != RigState.Out) bit = false; else if (bit && !c.Reel && !c.Pump) { bit = false; Vector3 at = rod.Sinker; if (can && at.y - Sim.Sea.Bed.HeightAt(at.x, at.z) < 6) { open = true; Say("It let go. Dropping back down.", 2); } }
+            if (c.Reel) { pressedFor += dt; return; } if (pressedFor > 0 && pressedFor < .2f && !stopped && can && !open) { open = true; Say("Letting line out. Click to stop.", 1.5f); } pressedFor = 0; stopped = false;
+        }
         void Hands(in PlayerControls c, float dt)
         {
             var rod = Rod; bool modal = app.Hud.ModalOpen, still = app.Player.Body.Swimming || app.Player.Mover.Climbing, press = c.Reel && !pressed && !modal; pressed = c.Reel; drag = Mathf.Clamp(drag + c.Drag * .05f, .05f, 1);
-            if (press && caught == null && !still) { if (rod.State == RigState.AtRod) { if (NeedsRig) { rod.ResetLine(); app.Hud.Note("You tied on a new rig", 2); } open = true; } else open = false; } if (rod.State == RigState.Lost && press) { rod.ResetLine(); open = false; app.Hud.Note("You tied on a new rig", 2); }
-            Sim.SetHands(new RodHands { AnglerId = me, DragSetting = drag, FullCrankRpm = app.Player.LureCam ? SlowCrank : FastCrank, Reel = new ReelHands { Crank = c.Reel && !open && !still && caught == null && rod.State == RigState.Out ? 1 : 0, FreeSpool = open } });
+            if (press && caught == null && !still) { if (rod.State == RigState.AtRod) { if (NeedsRig) { rod.ResetLine(); app.Hud.Note("You tied on a new rig", 2); } open = stopped = true; } else { stopped = open; open = false; } } if (rod.State == RigState.Lost && press) { rod.ResetLine(); open = false; app.Hud.Note("You tied on a new rig", 2); }
+            LetDown(c, dt, still || modal); Sim.SetHands(new RodHands { AnglerId = me, DragSetting = drag, FullCrankRpm = app.Player.LureCam && !c.Pump ? SlowCrank : FastCrank /* raising the rod to strike always winds fast */, Reel = new ReelHands { Crank = c.Reel && !open && !still && caught == null && rod.State == RigState.Out ? 1 : 0, FreeSpool = open } });
             Sim.SetNet(me, netHands.Read(new NetButtons { Net = c.Net && !modal && !still && caught == null, Mouse = c.Mouse, Lift = c.NetLift }, dt));
         }
 
@@ -232,9 +243,11 @@ namespace Leviathan.Client
                 case TackleEvent.Back: open = false; break;
             }
         }
-        /// <summary>No sign says that a fish has the bait. The player feels it, or sees it at the rod tip. Only a fish that is really on gets a word.</summary>
+        /// <summary>A fish has the bait in its mouth right now, so raising the rod can set the hook. The same state that the strike itself goes by.</summary>
+        public bool Biting => On && caught == null && Rod.State == RigState.Out && Rod.Fight.Fish.Contact == HookContact.Mouthed;
         void Fight(TackleSim r)
         {
+            if (Biting) Say("BITE!  Raise the rod and reel", .5f);
             bool on = r.State == RigState.Out && r.Fight.Fish.Contact == HookContact.Hooked; if (on && !hooked) { open = false; Say("Fish on!", 2); } hooked = on;
             if (on && r.Bait.y > -3.5f && !NetInHand && Time.time - notedAt > 25) { notedAt = Time.time; Say("Hold F for the net. Move it with the mouse, and lift with the left button.", 5); }
         }
