@@ -251,6 +251,21 @@ namespace Leviathan.Tackle.Tests
             TestContext.Out.WriteLine($"leader on steel in {touched} ticks, peak {sum / fights:F0} N on average, {most:F0} N at most, worn {wear:P0}, {bad} unsolved"); Assert.Greater(touched, 300); Assert.Less(sum / fights, 80); Assert.Less(most, 140); Assert.AreEqual(0, bad);
         }
 
+        /// <summary>Teeth at a steady 5 N m a second: fluorocarbon of 0.5 mm parts after about three seconds, one of 1 mm lasts four times as long, and wire outlasts the fight. No fish on, no bites.</summary>
+        [Test]
+        public void TeethCutTheLeaderByItsMaterialAndThickness()
+        {
+            double Cut(LineSpec leader, bool pulls = true)
+            {
+                var sea = new TestSea { DepthM = 20, Flow = new float3(0.2f, 0, 0) }; sea.Input.BrakeDial = 0.3f; var setup = TackleSetup.JerseyDrift(); if (leader != null) setup.Rig.Leader = leader; var m = new TackleModule(sea); var rod = sea.Drop(m, setup); m.Teeth(1, 1000); m.Teeth(99, 5); Assert.AreEqual(0, rod.Bitten, "nothing bites without a fish"); int lost = 0, bad = 0; rod.Raised += (_, e) => { if (e == TackleEvent.RigLost) lost++; };
+                sea.Fish = new PullingFish { Position = rod.Bait, Kg = 3, Bed = -20, Thrust = pulls ? new float3(20, 0, 0) : 0 }; sea.Run(m, 0.5); Assert.IsTrue(rod.HasFish); m.Teeth(1, -5); m.Teeth(1, float.NaN); Assert.AreEqual(0, rod.Bitten); double start = sea.Now, cut = 0; sea.Run(m, 30, _ => { if (rod.State == RigState.Out) { m.Teeth(1, 5f / 60); cut = sea.Now - start; } if (rod.Raw->Residual > 1e-6) bad++; });
+                Assert.AreEqual(0, bad); bool gone = rod.State != RigState.Out; Assert.AreEqual(gone ? 1 : 0, lost); if (gone) { rod.ResetLine(); Assert.AreEqual(0, rod.Bitten, "a new rig is whole"); } m.Dispose(); return gone ? cut : double.PositiveInfinity;
+            }
+            LineSpec Fluoro(double mm) => new LineSpec { Kind = LineKind.Fluorocarbon, Diameter = mm / 1000, BreakN = 176 * mm * mm * 4, StretchAtBreak = 0.14, AbrasionResistance = 0.95, KnotStrength = 0.9 };
+            double thin = Cut(null), slack = Cut(null, false), thick = Cut(Fluoro(1)), wire = Cut(LineSpec.WireLeader); TestContext.Out.WriteLine($"cut after {thin:F1} s, {slack:F1} s without a pull, {thick:F1} s at twice the thickness, wire {wire:F1} s");
+            Assert.That(thin, Is.InRange(1.8, 3.1)); Assert.That(slack, Is.InRange(thin, 3.2)); Assert.That(thick / thin, Is.InRange(3.5, 4.6)); Assert.IsTrue(double.IsPositiveInfinity(wire));
+        }
+
         /// <summary>A line that is reset or lost with a fish on leaves the fish behind, even while the fish's side still offers it. The next cast starts clean, and a new fish can bite.</summary>
         [Test]
         public void AResetLineLeavesItsFishBehind([Values] bool lost)

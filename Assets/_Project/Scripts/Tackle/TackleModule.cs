@@ -22,6 +22,11 @@ namespace Leviathan.Tackle
         }
         public void Remove(uint anglerId) { int i = rods.FindIndex(r => r.AnglerId == anglerId); if (i < 0) return; rods[i].Dispose(); rods.RemoveAt(i); }
         public TackleSim Find(uint anglerId) { foreach (var r in rods) if (r.AnglerId == anglerId) return r; return null; }
+        /// <summary>
+        /// A hooked fish's teeth run over the leader just above the hook. work is newton-metres since the last call: the force that presses the line on the teeth, times the way it slides over them.
+        /// Call it between steps, on the thread that calls Step. Does nothing for an angler without a rod here or without a fish on.
+        /// </summary>
+        public void Teeth(uint anglerId, float work) => Find(anglerId)?.Teeth(work);
         public void Dispose() { foreach (var r in rods) r.Dispose(); rods.Clear(); }
 
         /// <summary>True for an angler whose rod belongs to this PC. Without seats, such as in a bare test, everything here is ours.</summary>
