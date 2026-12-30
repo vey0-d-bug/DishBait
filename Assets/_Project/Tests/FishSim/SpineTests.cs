@@ -33,7 +33,7 @@ namespace Leviathan.Tests.FishSim
             var s = FishSpecies.SummerFlounder;
             foreach (bool deep in new[] { true, false }) foreach (float kg in new[] { 0.4f, 2f, 10f })
             {
-                float worst = 0, high = 0; var rng = new Random(3); SpineShape.Build(s, s.LengthFor(kg), kg, out var b); var a = SpineState.At(new float3(0, -3, 0), new float3(0, 0, 1), new float3(0, 1, 0), default);
+                float worst = 0, high = 0; var rng = new System.Random(3); SpineShape.Build(s, s.LengthFor(kg), kg, out var b); var a = SpineState.At(new float3(0, -3, 0), new float3(0, 0, 1), new float3(0, 1, 0), default);
                 for (int i = 0; i < 240 * 30; i++)
                 {
                     float k = (i % 200 < 20 ? 2 * 1.5f * 2.2f : 0.7f) * s.JawN * math.pow(kg, 1f / 3f); /* no jaw passes on more than this */ if (!deep && high > 2) k = 0;

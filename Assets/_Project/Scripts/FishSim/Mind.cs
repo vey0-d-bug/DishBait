@@ -19,6 +19,7 @@ namespace Leviathan.FishSim
         public float Smell; public float3 FlowDir; public CompoundProfile Compound; public float FilamentHz;
         public float Sound; public float3 SoundDir; public bool SoundIsBrief;
         public float Boat, Person, Shadow; public float3 OverheadDir;
+        public float BoatRate, PersonRate, ShadowRate;      // how suddenly each comes, as Senses.Suddenness gives it, rad/s
         public float TempC, Oxygen, Light; public float3 Flow; public SubstrateId Bottom; public float HeightOffBottom;
     }
 
@@ -69,6 +70,11 @@ namespace Leviathan.FishSim
             return appetite * meal * food - rise - chase - tired - f.Fear * 0.5f;
         }
 
+        const float FreezeSeconds = 1.5f, SlipAwaySeconds = 4f; // [E]; at its gliding speed the second is 2 m
+        static bool Freezes(FishSpecies s, TraceReason why) => s.Flat && (why == TraceReason.SpookedByBoat || why == TraceReason.SpookedByShadow);
+        /// <summary>0..1: how alarming a shape overhead is. Small fish flee from a shape that grows by 0.43 rad/s [R] Dill 1974, zebra danio. Below 0.1 nothing [E].</summary>
+        static float Alarm(float seen, float rate) => seen <= 1f ? 0f : (1f - 1f / seen) * math.saturate((rate - 0.1f) / 0.33f);
+
         public static Intent Decide(FishSpecies s, ref FishCore f, in Sensed w, ReadOnlySpan<BaitSensed> baits, double now, float dt, Span<Verdict> said, out int count)
         {
             count = 0; float wary = Wariness(s, f);
@@ -79,17 +85,22 @@ namespace Leviathan.FishSim
             // ---- danger first
             float db = 20f * math.log10(math.max(1e-3f, w.Sound)), startle = math.lerp(56f, 40f, wary) + 10f * f.Bored; TraceReason threat = TraceReason.Detected; float push = 0; SenseChannel by = SenseChannel.Sight; float3 from = w.OverheadDir;
             if (db > startle) { push = 0.25f + (db - startle) / 20f; threat = TraceReason.SpookedByNoise; by = SenseChannel.Hearing; from = w.SoundDir; f.Bored += 0.15f; }
-            float over = math.max(w.Boat, math.max(w.Person, w.Shadow)); if (over > 1f) { float p = (1f - 1f / over) * dt * (0.5f + wary) * 0.9f; if (p > push) { push = p; by = SenseChannel.Sight; from = w.OverheadDir; threat = w.Boat >= over ? TraceReason.SpookedByBoat : TraceReason.SpookedByShadow; } }
+            // Something overhead frightens it when it can make it out and when it comes suddenly. A shape that hangs or drifts there slowly is part of the scene.
+            float boat = Alarm(w.Boat, w.BoatRate), person = Alarm(w.Person, w.PersonRate), shadow = Alarm(w.Shadow, w.ShadowRate), alarm = math.max(boat, math.max(person, shadow)), over = boat >= alarm ? w.Boat : person >= alarm ? w.Person : w.Shadow;
+            if (alarm > 0f) { float p = alarm * dt * (0.5f + wary) * 3f; /* a fright takes a fraction of a second [E] */ if (p > push) { push = p; by = SenseChannel.Sight; from = w.OverheadDir; threat = boat >= alarm ? TraceReason.SpookedByBoat : TraceReason.SpookedByShadow; } }
             if (w.Smell > 1f && w.Compound == CompoundProfile.AlarmSubstance) f.Fear = math.min(1f, f.Fear + dt * 0.05f);
             if (push > 0) { f.Fear = math.min(1f, f.Fear + push); f.FleeWhy = threat; }
             if (f.Activity != FishActivity.Flee && push > 0 && f.Fear > math.lerp(0.75f, 0.4f, wary))
             {
                 Tell(said, ref count, threat, by, by == SenseChannel.Hearing ? w.Sound : over, by == SenseChannel.Hearing ? math.pow(10f, startle / 20f) : 1f, f.BaitToken);
-                float3 away = -from; away.y = 0; f.FleeDir = math.normalizesafe(away, f.Forward); f.FleeTimer = 2.5f + 3f * f.Fear; Drop(ref f); f.Activity = FishActivity.Flee;
+                float3 away = -from; away.y = 0; f.FleeDir = math.normalizesafe(away, f.Forward); f.FleeTimer = Freezes(s, threat) ? FreezeSeconds + SlipAwaySeconds : 2.5f + 3f * f.Fear; Drop(ref f); f.Activity = FishActivity.Flee;
             }
             if (f.Activity == FishActivity.Flee)
             {
-                f.FleeTimer -= dt; if (f.FleeTimer > 0) return new Intent { Activity = FishActivity.Flee, Toward = f.FleeDir, Speed = s.Burst * (0.4f + 0.6f * f.White), HugBottom = true };
+                f.FleeTimer -= dt;
+                // What a flounder does about a sudden sight: drop to the sand and lie rigid, then swim about 2 m and bury [M] Olla 1972. Only noise, or a hook, makes it bolt.
+                if (f.FleeTimer > 0 && Freezes(s, f.FleeWhy)) return new Intent { Activity = FishActivity.Flee, Toward = f.FleeDir, Speed = f.FleeTimer > SlipAwaySeconds ? 0f : s.Glide, HugBottom = true };
+                if (f.FleeTimer > 0) return new Intent { Activity = FishActivity.Flee, Toward = f.FleeDir, Speed = s.Burst * (0.4f + 0.6f * f.White), HugBottom = true };
                 f.Activity = FishActivity.Rest; f.GoalTimer = 0;
             }
 

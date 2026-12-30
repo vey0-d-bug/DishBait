@@ -17,6 +17,7 @@ namespace Leviathan.FishSim
     {
         public const float SenseRange = 100f;      // decision Bio-2: beyond this a fish only lives its simple life
         const float LureRange = 25f, HullArea = 22f, PersonArea = 0.45f, DaySpeed = 30f; // hull and person sizes [E]; the game's day takes 48 minutes
+        const float HullSize = 5.3f, PersonSize = 0.76f; // width of a disc of that area, m
         const int MaxLures = 32, MaxAnglers = 32, MaxBoats = 32, Heard = 64;
 
         sealed class Agent : IHookedFishBody
@@ -156,11 +157,11 @@ namespace Leviathan.FishSim
             a.HeardTo = soundSeen;
 
             float depth = math.max(0f, -eye.y); if (depth * beam > 9f) return; // no outline of anything at the surface is left down here
-            for (int i = 0; i < boatCount; i++) { float3 hull = boats[i].Position + new float3(0, -0.35f, 0); float r = math.distance(hull, eye); if (r * beam > 9f) continue; float v = Senses.Silhouette(s, world.Optics.Query(hull, eye), r, HullArea, false); if (v > w.Boat) { w.Boat = v; if (v > w.Person) w.OverheadDir = math.normalizesafe(hull - eye); } }
+            for (int i = 0; i < boatCount; i++) { float3 hull = boats[i].Position + new float3(0, -0.35f, 0); float r = math.distance(hull, eye); if (r * beam > 9f) continue; float v = Senses.Silhouette(s, world.Optics.Query(hull, eye), r, HullArea, false); if (v > w.Boat) { w.Boat = v; w.BoatRate = Senses.Suddenness(hull - eye, boats[i].Velocity, HullSize); if (v > w.Person) w.OverheadDir = math.normalizesafe(hull - eye); } }
             for (int i = 0; i < anglerCount; i++)
             {
-                float3 head = anglers[i].HeadPosition; float r = math.distance(head, eye); if (depth * beam > 9f || r > 60f) continue; float v = Senses.Silhouette(s, world.Optics.Query(head, eye), r, PersonArea, true); if (v > w.Person) { w.Person = v; if (v > w.Boat) w.OverheadDir = math.normalizesafe(head - eye); }
-                float3 sun = WaterFormulas.SunInWater(light.SunDirection), under = anglers[i].ShadowPoint + sun * (depth / -sun.y); if (math.distance(under.xz, eye.xz) < 0.7f + 0.5f * f.Length) { float dark = (1f - world.Weather.Cloud) * math.exp(-beam * depth) * 0.5f / Senses.NeededContrast(s, w.Light / math.PI); if (dark > w.Shadow) { w.Shadow = dark; if (dark > w.Person && dark > w.Boat) w.OverheadDir = math.normalizesafe(anglers[i].ShadowPoint - eye); } }
+                float3 head = anglers[i].HeadPosition; float r = math.distance(head, eye); if (depth * beam > 9f || r > 60f) continue; float v = Senses.Silhouette(s, world.Optics.Query(head, eye), r, PersonArea, true); if (v > w.Person) { w.Person = v; w.PersonRate = Senses.Suddenness(head - eye, anglers[i].Velocity, PersonSize); if (v > w.Boat) w.OverheadDir = math.normalizesafe(head - eye); }
+                float3 sun = WaterFormulas.SunInWater(light.SunDirection), under = anglers[i].ShadowPoint + sun * (depth / -sun.y); if (math.distance(under.xz, eye.xz) < 0.7f + 0.5f * f.Length) { float dark = (1f - world.Weather.Cloud) * math.exp(-beam * depth) * 0.5f / Senses.NeededContrast(s, w.Light / math.PI); if (dark > w.Shadow) { w.Shadow = dark; w.ShadowRate = 0.43f * math.length(anglers[i].Velocity) / (0.7f + 0.5f * f.Length); /* full alarm when it goes dark within a second [E] */ if (dark > w.Person && dark > w.Boat) w.OverheadDir = math.normalizesafe(anglers[i].ShadowPoint - eye); } }
             }
         }
 
