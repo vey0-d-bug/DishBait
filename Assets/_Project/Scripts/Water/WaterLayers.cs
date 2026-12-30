@@ -61,11 +61,11 @@ namespace Leviathan.Water
         static float AirDrag(float wind) => wind < 11f ? .0012f : (.49f + .065f * Mathf.Min(wind, 26f)) * .001f;
 
         /// <summary>
-        /// Clarity in dry weather. A diver sees a wreck from about 20 ft, at the upper end of the 15 to 20 ft that Divers Alert Network gives as the New Jersey average. Mike's wish: murky as it should be there,
-        /// but not to the letter. 1.5 would be 16 ft.
+        /// Clarity in dry weather. A diver sees a wreck from about 25 ft. Divers Alert Network gives 15 to 20 ft as the New Jersey average, so this is a good day there. Mike's wish: murky as it should be there,
+        /// but not to the letter, and a tad clearer than the 20 ft tried first. 1.1 would be 20 ft, 1.5 would be 16.
         /// </summary>
-        public const float DryNtu = 1.1f;
-        /// <summary>Silt that waves lift off the bottom, and what rain washes out of the bay. Estimate. The .4 brings rain and storms to the same murk as with 1.5 in dry weather.</summary>
+        public const float DryNtu = .8f;
+        /// <summary>Silt that waves lift off the bottom, and what rain washes out of the bay. Estimate. The .4 keeps rain and storms far murkier than dry weather.</summary>
         static float NtuTarget(in WeatherState w, float bedSpeed) { float stirred = 1.8f * w.Rain + 30f * Mathf.Pow(Mathf.Max(0, bedSpeed - .08f), 1.5f); return DryNtu + stirred + .4f * Mathf.Clamp01(stirred); }
 
         /// <summary>hours = hours on the world clock. depth = metres of water over the reef. bedSpeed = rms speed of the waves' sway at the bottom.</summary>

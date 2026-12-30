@@ -33,11 +33,11 @@ The warm layer does not get thinner over a shallower bottom, because wind and su
 
 | At 50 ft, noon | Diver sees a wreck | Pale bait | Flounder sees a drifting squid strip | Light at the bottom |
 |---|---|---|---|---|
-| Dry weather, 1.1 NTU | 20 ft | 21 ft | 22 ft | 4,200 lux |
-| Rainy day, 2.7 NTU | 9 ft | 9 ft | 8 ft | 370 lux |
-| Hurricane, 5.8 NTU | 5 ft | 4 ft | 3 ft | 30 lux |
+| Dry weather, 0.8 NTU | 25 ft | 29 ft | 29 ft | 5,500 lux |
+| Rainy day, 2.4 NTU | 10 ft | 10 ft | 9 ft | 460 lux |
+| Hurricane, 5.5 NTU | 5 ft | 4 ft | 3 ft | 30 lux |
 
-These are calculated, not seen on screen. Wrecks follow the published diver rule, 4.8 / (light lost per metre). Baits follow the shared light formulas, and for the flounder the fish module's own sight code. Divers Alert Network gives 15 to 20 ft as the New Jersey average (https://dan.org/alert-diver/article/new-jersey-the-underwater-garden-state/). The number to change is `WaterLayers.DryNtu`; rain and storms add to it.
+These are calculated, not seen on screen. Wrecks follow the published diver rule, 4.8 / (light lost per metre). Baits follow the shared light formulas, and for the flounder the fish module's own sight code. Divers Alert Network gives 15 to 20 ft as the New Jersey average (https://dan.org/alert-diver/article/new-jersey-the-underwater-garden-state/), so the game's normal day is a good day there. The number to change is `WaterLayers.DryNtu`; rain and storms add to it.
 
 ## What it replaces on the reef
 

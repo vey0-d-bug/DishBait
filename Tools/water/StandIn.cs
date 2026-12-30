@@ -3,7 +3,8 @@ using System;
 namespace Unity.Mathematics
 {
     public struct float2 { public float x, y; public float2(float x, float y) { this.x = x; this.y = y; } }
-    public struct float3 { public float x, y, z; public float3(float x, float y, float z) { this.x = x; this.y = y; this.z = z; } }
+    public struct float3 { public float x, y, z; public float3(float x, float y, float z) { this.x = x; this.y = y; this.z = z; } public static float3 operator +(float3 a, float3 b) => new float3(a.x + b.x, a.y + b.y, a.z + b.z); }
+    public static class math { public static float dot(float3 a, float3 b) => a.x * b.x + a.y * b.y + a.z * b.z; }
     public struct float4 { public float x, y, z, w; public float4(float x, float y, float z, float w) { this.x = x; this.y = y; this.z = z; this.w = w; } }
     public struct quaternion { public float4 value; }
 }
