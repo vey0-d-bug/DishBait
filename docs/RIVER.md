@@ -64,7 +64,7 @@ Between the worked-out levels the amount of water is blended, not the speed, so 
 
 For the architecture thread. Until then the code works as described above.
 
-1. `WaterColumnSample.Depth` counts from "mean water level", and readers use minus Depth as the height of the bed. On a river the level slopes. Here Depth stays minus the height of the bed, so it is negative above the falls and in the upper ladder. Fish code that asks for a least depth will treat those places as land. Request: `SurfaceY` at the end of `WaterColumnSample`, written by water, read by tackle, fish and feel.
+1. `WaterColumnSample.Depth` counts from "mean water level", and readers use minus Depth as the height of the bed. On a river the level slopes. Here Depth stays minus the height of the bed, so it is negative above the falls, in the upper ladder and on dry ground above y = 0. Fish code that asks for a least depth will treat those places as land. Request: `SurfaceY` at the end of `WaterColumnSample`, written by water, read by tackle, fish and feel.
 2. `_LvnRiverSurface`, `_LvnRiverSurfaceMap` and `_LvnFallStrips` as shared names, for the picture and the path tracer.
 3. A question for falling water, `IFallingWater.Falling(point)`, so that a line or a leaping salmon in the curtain is pushed down. Today a line there would feel wind.
 

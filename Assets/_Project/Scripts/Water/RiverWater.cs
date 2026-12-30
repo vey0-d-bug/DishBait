@@ -87,7 +87,7 @@ namespace Leviathan.Water
 
         public WaterColumnSample Sample(float3 pos)
         {
-            float ground = Bed.HeightAt(pos.x, pos.z); float3 f = River.At(pos, ground, state.Flow, out float t, out float level); var kind = Bottom.At(pos.x, pos.z); if (level <= ground + .005f) return new WaterColumnSample { Depth = Math.Max(0, -ground), Substrate = kind };
+            float ground = Bed.HeightAt(pos.x, pos.z); float3 f = River.At(pos, ground, state.Flow, out float t, out float level); var kind = Bottom.At(pos.x, pos.z); if (level <= ground + .005f) return new WaterColumnSample { Depth = -ground, Substrate = kind };
             return new WaterColumnSample { Depth = -ground, Flow = f, Turbulence = t, TempC = state.TempC, DissolvedOxygenMgL = SeaFormulas.OxygenSaturation(state.TempC, 0) / 1.025f, SalinityPpt = 0, TurbidityNtu = state.Ntu, Substrate = kind };
         }
         public void Sample(ReadOnlySpan<float3> pos, Span<WaterColumnSample> into) { for (int i = 0; i < pos.Length; i++) into[i] = Sample(pos[i]); }
