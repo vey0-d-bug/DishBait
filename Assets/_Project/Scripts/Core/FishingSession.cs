@@ -20,6 +20,8 @@ namespace Leviathan.Core
     }
 
     /// <summary>One angler with one rod. Runs on the server for players and AI alike.</summary>
+    public struct RodReport { public AnglerState State; public Vector3 Lure, LureVel, Tip, Butt, RodDir; public float LineOut, TensionN, DragSlip; public bool Wet, OnBottom; }
+
     public sealed class FishingSession
     {
         public readonly uint Id; public string AnglerName;
@@ -106,9 +108,21 @@ namespace Leviathan.Core
         void Unhook() { if (Hooked == null) return; Hooked.HeadShake = 0; Hooked.Effort = 0; shakeSize = 0; move = Move.Run; Hooked.HookedBy.Remove(this); Hooked = null; }
         float Level(float x, float z) => Surface != null ? Surface(x, z) : 0f;
 
+        /// <summary>True while the player's own PC works out rod, line and fish with the reef simulation. This session then only repeats what it is told.</summary>
+        public bool Elsewhere { get; private set; }
+        public void RunElsewhere(bool on) { if (on == Elsewhere) return; Elsewhere = on; if (State != AnglerState.TrophyReveal) Abort(); }
+        /// <summary>What the player's PC reports a few times a second, so the rest of the world sees the right rod and line.</summary>
+        public void Repeat(in RodReport r)
+        {
+            if (!Elsewhere || State == AnglerState.TrophyReveal) return; if (State != r.State) Set(r.State); LureVel = r.LureVel; LureSpeed = r.LureVel.magnitude; LurePos = r.Lure; LureWet = r.Wet; OnBottom = r.OnBottom; LineOut = r.LineOut; TensionN = r.TensionN; DragSlip = r.DragSlip;
+            RodTip = r.Tip; Butt = r.Butt; RodDir = r.RodDir; TipLoad = r.State >= AnglerState.LureInWater ? (r.Lure - r.Tip).normalized * r.TensionN : Vector3.zero;
+        }
+        /// <summary>The player's PC landed a fish of the reef simulation. From here on it is shown and booked like any other.</summary>
+        public void LandElsewhere(Fish f) { if (!Elsewhere || State == AnglerState.TrophyReveal) return; Hooked = f; f.HookedBy.Clear(); f.HookedBy.Add(this); LureWet = false; TensionN = 0; DragSlip = 0; Set(AnglerState.TrophyReveal); Raise(SessionEvent.Landed); }
+
         public void Step(float dt, in AnglerInput input)
         {
-            StateTime += dt;
+            StateTime += dt; if (Elsewhere) return;
             DragSetting = Mathf.Clamp(DragSetting + input.DragDelta * 0.02f, 0.05f, 1f);
             Butt = input.Butt;
             Vector3 aim = input.Aim.sqrMagnitude > 0.01f ? input.Aim.normalized : Vector3.forward;
@@ -362,7 +376,7 @@ namespace Leviathan.Core
         {
             bounty = 0; if (State != AnglerState.TrophyReveal || Hooked == null) return null;
             var f = Hooked; Hooked = null; f.HookedBy.Clear();
-            if (keep) bounty = eco.Keep(f); else { bounty = eco.ClaimBounty(f); eco.Release(f, this, Butt + new Vector3(RodDir.x, 0, RodDir.z).normalized * 3f); }
+            if (f.Visitor) { } else if (keep) bounty = eco.Keep(f); else { bounty = eco.ClaimBounty(f); eco.Release(f, this, Butt + new Vector3(RodDir.x, 0, RodDir.z).normalized * 3f); }
             Set(AnglerState.Idle); Raise(keep ? SessionEvent.Kept : SessionEvent.Released); return f;
         }
     }

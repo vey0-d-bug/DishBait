@@ -38,6 +38,8 @@ namespace Leviathan.Core
         public readonly List<LureMemory> Memory = new();
         public readonly List<byte> LuresInJaw = new();
         public string Name; public int TimesCaught, TimesEscaped;
+        /// <summary>It lives in the reef simulation of a player's PC, not in this ecosystem.</summary>
+        public bool Visitor;
         public readonly List<FishingSession> HookedBy = new();
         public float Length => Def.LengthFor(Kg);
         public bool IsTrophy => Kg >= Def.TrophyKg;
@@ -90,6 +92,9 @@ namespace Leviathan.Core
                 for (int i = 0; i < n; i++) Spawn(def, FishGenome.Random(rng), -1);
             }
         }
+
+        /// <summary>A fish that was caught in the reef simulation, for the catch screen and the logbook. It is not added to the water here.</summary>
+        public static Fish Guest(SpeciesDef def, float kg) { var f = new Fish { Id = uint.MaxValue, Def = def, Genome = default, Kg = kg, Visitor = true }; if (f.IsTrophy) f.Name = Titles[(int)(kg * 1000) % Titles.Length]; return f; }
 
         public Fish Spawn(SpeciesDef def, FishGenome g, float kg)
         {

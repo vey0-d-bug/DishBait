@@ -21,7 +21,7 @@ namespace Leviathan.Client
     }
 
     /// <summary>A rod with reel, guides, line and lure, bent by the real load.</summary>
-    public sealed class RodView : MonoBehaviour
+    public sealed partial class RodView : MonoBehaviour
     {
         Transform tipTop; Vector3 roller, reelTop; float rigLength; GameAssets g; Loadout gear; bool built; Transform handle, reel, rotor, crank, lure, bobber; Transform[] guides = new Transform[6]; Transform spool, lever; bool drift; float[] ringUp; MeshFilter blankMf, lineMf, runMf; LiveTube blank, line, run; readonly Vector3[] curve = new Vector3[RodFlex.Segments + 1]; Vector3[] run12 = new Vector3[8]; VerletLine rope; Vector3 lurePos; bool ropeReady; public float CrankAngle, SpoolTurn; /** Line running off the spool, m/s. */ public float PayOut; public Transform Reel => reel; public Transform Handle => handle; public Transform CrankKnob { get; private set; } public Vector3 Tip => curve[RodFlex.Segments]; public Transform LureT => lure; public Transform BobberT => bobber; public bool UseBobber; public float LineWidthScale = 1; public Vector3[] LinePoints => rope?.P; public bool HideLure;
         static readonly string[] LurePrefabs = { "LureCrank", "LureSpinner", "LureSpoon", "LureFly", "LureShad", "LureJig", "LureRig", "LureBucktail", "LureHiLo" };
@@ -55,7 +55,12 @@ namespace Leviathan.Client
         /// <summary>Places the rod. dir runs from butt to tip, down is the side the guides sit on for a spinning rod.</summary>
         public void Pose(Vector3 butt, Vector3 dir, Vector3 upHint, Vector3 load, float dt, float retrieve)
         {
-            var rod = gear.RodDef; handle.SetPositionAndRotation(butt, Quaternion.LookRotation(dir, upHint)); RodFlex.Solve(rod, butt, dir, load, curve); float start = drift ? .62f : rod.Handle; /* the drift rod's blank shows below its last thread wraps */ var pts = new Vector3[RodFlex.Segments + 1]; float skip = start / rod.Length; for (int i = 0; i < pts.Length; i++) pts[i] = Along(Mathf.Lerp(skip, 1, i / (pts.Length - 1f)));
+            var rod = gear.RodDef; handle.SetPositionAndRotation(butt, Quaternion.LookRotation(dir, upHint)); RodFlex.Solve(rod, butt, dir, load, curve); Dress(rod, dt, retrieve);
+        }
+        /// <summary>Lays blank, rings, reel and the line through the rings along the bent rod.</summary>
+        void Dress(RodDef rod, float dt, float retrieve)
+        {
+            float start = drift ? .62f : rod.Handle; /* the drift rod's blank shows below its last thread wraps */ var pts = new Vector3[RodFlex.Segments + 1]; float skip = start / rod.Length; for (int i = 0; i < pts.Length; i++) pts[i] = Along(Mathf.Lerp(skip, 1, i / (pts.Length - 1f)));
             blank.Set(transform.worldToLocalMatrix, pts, i => Mathf.Lerp(gear.Rod == 3 ? .0112f : gear.Rod == 4 ? .0066f : .0062f, gear.Rod == 4 ? .0013f : rod.TipRadius * 1.15f, Mathf.Pow(i / (float)RodFlex.Segments, .85f))); bool top = gear.ReelDef.Baitcaster; Vector3 side = top ? handle.up : -handle.up;
             for (int i = 0; i < guides.Length; i++) { float t = drift ? DriftAt[i] / rod.Length : 1 - Mathf.Pow(1 - (i + 1f) / guides.Length, 1.35f) * (1 - skip - .16f); Vector3 p = Along(t), q = (Along(Mathf.Min(1, t + .01f)) - Along(t - .02f)).normalized; guides[i].SetPositionAndRotation(p, Quaternion.LookRotation(q, (drift ? 1 : -1) * Vector3.ProjectOnPlane(side, q))); }
             if (tipTop != null) { Vector3 q = (curve[RodFlex.Segments] - curve[RodFlex.Segments - 1]).normalized; tipTop.SetPositionAndRotation(curve[RodFlex.Segments], Quaternion.LookRotation(q, (drift ? 1 : -1) * Vector3.ProjectOnPlane(side, q))); }
@@ -80,7 +85,7 @@ namespace Leviathan.Client
     /// <summary>What one fish is doing right now, as its eyes need it. Target is the lure it is minding, when HasTarget.</summary>
     public struct FishSense { public FishMode Mode; public float Stamina, Light, TurnAhead; public bool Held, HasTarget; public Vector3 Target; }
 
-    public sealed class FishView : MonoBehaviour
+    public sealed partial class FishView : MonoBehaviour
     {
         static readonly string[] Names = { "Trout", "Grayling", "Chinook", "Char", "Cod", "Halibut", "Leviathan", "Flounder", "SeaBass" }; public SpeciesId Species; Transform[] spine; Quaternion[] rest; bool flat; public float Phase, Speed, Bend, Limp;
         public static FishView Create(GameAssets g, SpeciesId s, float kg, Transform parent) { var go = g.Spawn(Names[(int)s], parent); var f = go.AddComponent<FishView>(); f.Species = s; f.Sense = new FishSense { Mode = FishMode.Cruise, Stamina = 1, Light = 1 }; f.flat = s is SpeciesId.AtlanticHalibut or SpeciesId.SummerFlounder; go.transform.localScale = Vector3.one * Core.Species.Get(s).LengthFor(kg); f.Init(); return f; }
@@ -94,9 +99,10 @@ namespace Leviathan.Client
         {
             float amp = Mathf.Lerp(2.2f, 9.5f, Mathf.Clamp01(Speed)) * (1 - Limp); Vector3 axis = flat ? Vector3.right : Vector3.up;
             foreach (var c in chains) for (int i = 0; i < c.Length; i++) { float k = i / (c.Length - 1f); c[i].localRotation = Quaternion.AngleAxis(Mathf.Sin(Phase - k * 3.6f) * amp * (.18f + 1.05f * k * k) + Bend * (.3f + .7f * k), axis) * Quaternion.AngleAxis(Limp * 5f * k, Vector3.right); }
+            if (bones > 0) BendBySimulation(axis);
             if (jaw != null)
             {   // Breathing pumps the jaw a little before the gill covers. A tired fish and one out of the water breathe harder; a striking one opens wide.
-                float dt = Time.deltaTime, need = Sense.Held ? 1 : Mathf.Clamp01(1 - Sense.Stamina + .5f * Mathf.Clamp01(Speed)); breath += dt * Mathf.Lerp(1.2f, 2.2f, need) * Mathf.PI * 2; float want = Sense.Mode == FishMode.Strike && !Sense.Held ? 26 : Sense.Held ? 9 : Sense.Mode == FishMode.Hooked ? 7 : 1.5f; gape = Mathf.Lerp(gape, want, 1 - Mathf.Exp(-dt * (want > gape ? 18 : 6)));
+                float dt = Time.deltaTime, need = Sense.Held ? 1 : Mathf.Clamp01(1 - Sense.Stamina + .5f * Mathf.Clamp01(Speed)); breath += dt * Mathf.Lerp(1.2f, 2.2f, need) * Mathf.PI * 2; float want = Sense.Mode == FishMode.Strike && !Sense.Held ? 26 : Sense.Held ? 9 : Sense.Mode == FishMode.Hooked ? 7 : 1.5f; if (Mouth >= 0) want = Mathf.Lerp(1.5f, 26, Mouth); gape = Mathf.Lerp(gape, want, 1 - Mathf.Exp(-dt * (want > gape ? 18 : 6)));
                 float mouth = gape + (.5f + .5f * Mathf.Sin(breath)) * Mathf.Lerp(2.5f, 7f, need), cover = (.5f + .5f * Mathf.Sin(breath - 1.3f)) * Mathf.Lerp(4, 12, need); jaw.localRotation = Quaternion.AngleAxis(mouth - shut, flat ? Vector3.down : Vector3.right); Vector3 open = flat ? Vector3.right : Vector3.up; gillL.localRotation = Quaternion.AngleAxis(cover, open); gillR.localRotation = Quaternion.AngleAxis(-cover, open);
             }
             if (eyes == null) return;

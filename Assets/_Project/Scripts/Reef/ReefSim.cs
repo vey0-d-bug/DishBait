@@ -38,6 +38,8 @@ namespace Leviathan.Reef
         public double Time => ticks / (double)SimRates.MesoHz;
         /// <summary>Milliseconds the last frame's ticks took, and the slowest single tick since the last call of TakeWorst.</summary>
         public double LastMs { get; private set; } double worst; public double TakeWorst() { double w = worst; worst = 0; return w; }
+        /// <summary>Seconds of real time that no tick has covered yet. Free things are drawn this much further on.</summary>
+        public double Behind => owed;
         public uint LocalAngler; public bool Practice, Tournament; public SonarSettings Knobs = SonarKnobs.Start; public uint LocalBoat { get; set; } = uint.MaxValue;
 
         public ReefSim(Bathymetry bed, ISkySource sky, uint seed, ComputeShader sonar)
@@ -50,7 +52,7 @@ namespace Leviathan.Reef
         /// <summary>Fills the reef. The same seed gives the same fish.</summary>
         public void Populate(IReadOnlyList<ReefStock> stock, float2 centre, float radius, uint seed) { uint s = seed; foreach (var k in stock) Fish.Populate(k.Kind, k.Count, centre, radius, k.TypicalKg, k.MinKg, k.MaxKg, s++); }
         /// <summary>Another world: every part forgets what it remembered.</summary>
-        public void NewWorld(uint localPlayer = 0) { session.WorldNumber++; session.LocalPlayer = localPlayer; shapers.Clear(); inputs.Clear(); boatsWere = bodiesWere = 0; owed = 0; }
+        public void NewWorld(uint localPlayer = 0) { session.WorldNumber++; session.LocalPlayer = localPlayer; shapers.Clear(); inputs.Clear(); boatsWere = bodiesWere = 0; owed = 0; Fish.Step(SimLoops.Frame, Time, 0); /* the fish of the old world go now, so that Populate can follow at once */ }
 
         // ---- what the game tells it, once a frame ------------------------------------------------------------------------
 

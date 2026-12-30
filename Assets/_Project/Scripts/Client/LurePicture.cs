@@ -43,11 +43,13 @@ namespace Leviathan.Client
             var net = app.Net; var s = net.Self; bool line = s.State is AnglerState.LureInWater or AnglerState.BiteAlert or AnglerState.HookSet or AnglerState.Fighting, on = Wanted && line && s.LureWet && app.Shots == null && app.HudOn && !app.Player.LureCam && !app.InBench && app.Rig != null && app.Rig.Outdoor && app.Rig.Water != null; if (on && !shown) { view.Begin(app.Player.Yaw + 90); view.Distance = .9f; drawn = false; }
             shown = on; strength = Mathf.MoveTowards(strength, on && drawn ? 1 : 0, dt * 4); if (!on) return;
             // A fish that comes close is taken into the picture: the camera swings to the side, so that lure and fish face each other in it.
-            Vector3 lure = s.Lure; float near = 7; Vector3 fish = default; bool any = false; foreach (var t in net.Fish.Values) { if (s.State == AnglerState.Fighting && t.B.Id != s.Fish) continue; float d = Vector3.Distance(t.B.Pos, lure); if (d < near) { near = d; fish = t.B.Pos; any = true; } }
+            Vector3 lure = s.Lure; float near = 7; Vector3 fish = default; bool any = false; foreach (var t in net.Fish.Values) { if (s.State == AnglerState.Fighting && t.B.Id != s.Fish) continue; float d = Vector3.Distance(t.B.Pos, lure); if (app.Reef != null && app.Reef.Replaces(t.B)) continue; if (d < near) { near = d; fish = t.B.Pos; any = true; } } if (app.Reef is { On: true } reef) { reefFish.Clear(); reef.Near(lure, near, reefFish); foreach (var (id, at) in reefFish) { if (s.State == AnglerState.Fighting && id != s.Fish) continue; float d = Vector3.Distance(at, lure); if (d < near) { near = d; fish = at; any = true; } } }
             if (any && near > .3f) { Vector3 to = fish - lure; float side = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg + 90, a = Mathf.DeltaAngle(view.Yaw, side), b = Mathf.DeltaAngle(view.Yaw, side + 180), go = Mathf.Abs(a) < Mathf.Abs(b) ? a : b; view.Yaw += go * (1 - Mathf.Exp(-dt * 1.4f)); }
             bool rig = s.State == AnglerState.LureInWater && net.Profile.Gear.Lure == 8; view.Raise = rig ? .42f : .03f; view.Distance = Mathf.Lerp(view.Distance, s.State == AnglerState.Fighting ? 1.35f : any && near < 2.2f ? 1.1f + near * .35f : rig ? 1.0f : .7f, 1 - Mathf.Exp(-dt * 2)); view.Pitch = s.OnBottom ? 10 : 6;
             var sector = net.World.Sector; var bed = app.Bed(sector); view.Tick(dt, lure, bed != null ? bed.HeightAt : null, app.Rig.Height(lure.x, lure.z), sector == SectorId.JerseyReef ? p => Wrecks.Distance(sector, bed, p) < .2f : null); cam.transform.SetPositionAndRotation(view.Eye, view.Look); Views.SetInset(cam);
         }
+
+        readonly System.Collections.Generic.List<(uint Id, Vector3 At)> reefFish = new();
 
         IEnumerator Draw()
         {
