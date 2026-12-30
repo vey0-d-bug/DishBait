@@ -56,6 +56,33 @@ PINCH = {'index': ((52, 62, 26), 3), 'middle': ((60, 70, 36), 0), 'ring': ((66, 
 CRADLE = {'index': ((18, 22, 14), 7), 'middle': ((16, 24, 16), 1), 'ring': ((20, 26, 16), -5), 'pinky': ((26, 28, 18), -13), 'thumb': ((.86, .12, .5), (.72, .36, .62), (.55, .4, .72)), 'thumb_up': (-.4, .9, 0)}
 WRAP = {'index': ((38, 42, 24), 5), 'middle': ((42, 46, 26), 0), 'ring': ((46, 48, 28), -4), 'pinky': ((50, 48, 28), -10), 'thumb': ((.75, -.5, .45), (.42, -.66, .62), (.12, -.6, .8)), 'thumb_up': (.8, .5, .2)}
 
+def long_sleeve(name, right, cuff=.040, fore=.060, elbow=.0585, upper=.070, shoulder=.082, L=.68, mat='JacketOlive'):
+    """A whole jacket sleeve, straight along -z from the cuff (z = 0) to the shoulder. The game lays it along the arm, so it bends at wrist and elbow. The elbow is 0.33 from the cuff."""
+    ring, turn = 260, 96; q = np.linspace(-.016, L, ring)[:, None]; th = np.linspace(0, 2 * np.pi, turn + 1)[None]; q, th = np.broadcast_to(q, (ring, turn + 1)).astype(F), np.broadcast_to(th, (ring, turn + 1)).astype(F); c, s_ = np.cos(th), np.sin(th); seed = 3 if right else 8
+    r = np.interp(q, [0, .055, .12, .20, .30, .36, .50, L], [cuff, cuff + .002, (cuff + fore) / 2 + .003, fore, elbow, elbow + .001, upper, shoulder]).astype(F)
+    # Under the arm the cloth hangs a little, and over the elbow it bunches up.
+    warp = fbm(c * 1.1 + seed, s_ * 1.1, q * 13, 3, seed + 2); fold = np.abs(noise(c * 1.5 + seed, s_ * 1.5, q * 19 + warp * 1.7, seed)); long = noise(c * 2.2 + seed, s_ * 2.2, q * 5, seed + 4); body = smooth(.065, .16, q); bunch = np.exp(-((q - .33) / .075) ** 2)
+    r = r + body * (.0046 * (fold - .30) + .0026 * warp + .0022 * long + .0042 * np.maximum(np.sin(q * 58 + 2.0 * np.sin(th - .6) + 2.8 * warp), -.4) * (.45 + .9 * bunch) * (.7 + .3 * np.cos(th - 2)) + .004 * np.maximum(0, -s_) * smooth(.12, .3, q))
+    # The cuff: a hem, two seams and a strap with a button.
+    r = np.where(q < .058, cuff + .0034 + .0007 * warp, r); r = r - .0016 * np.exp(-((q - .0585) / .0016) ** 2) - .0006 * np.exp(-((q - .052) / .0009) ** 2) - .0006 * np.exp(-((q - .006) / .0009) ** 2); strap = smooth(.0175, .0155, np.abs(q - .031)) * smooth(.95, .88, np.abs(th - 2.2)); r = r + .0030 * strap + .0016 * np.exp(-(((q - .031) / .0055) ** 2 + ((th - 2.75) / .13) ** 2) ** 2)
+    r = r + .0009 * np.exp(-(np.abs(th - 4.6) / .025) ** 2) * (q > .06)   # the seam along the back of the arm
+    lip = q < 0; r = np.where(lip, cuff + .0034 - .0042 * np.sqrt(np.clip(-q / .016, 0, 1)), r); z = np.where(lip, -np.abs(q), -q)
+    v = np.stack([r * c, r * s_, z], -1).reshape(-1, 3).astype(F); i = (np.arange(ring - 1)[:, None] * (turn + 1) + np.arange(turn)[None]).reshape(-1); t = np.concatenate([np.stack([i, i + turn + 1, i + 1], 1), np.stack([i + 1, i + turn + 1, i + turn + 2], 1)]); n = vertex_normals(v, t).reshape(ring, turn + 1, 3); n[:, 0] = n[:, -1] = norm(n[:, 0] + n[:, -1]); n = n.reshape(-1, 3)
+    if (n[turn * ring // 2] * v[turn * ring // 2] * [1, 1, 0]).sum() < 0: t = t[:, ::-1]; n = -n
+    uv = np.stack([(th / (2 * np.pi) * .40).reshape(-1), q.reshape(-1)], 1).astype(F); m = Mesh(); m.add(mat, v, t, uv, n)
+    if right: o = Mesh(); o.merge(m, S(-1, 1, 1)); m = o
+    m.save('people/' + name)
+
+def bare_hand(name, pose, glove, right, arm):
+    """A hand with a bit of wrist, for a sleeve that is a model of its own. Its forearm points along arm."""
+    m, J, TJ = hand(pose, glove=glove, wrist_len=.045, arm=arm)
+    if right: o = Mesh(); o.merge(m, S(-1, 1, 1)); m = o
+    m.save('people/' + name)
+
+def arms():
+    """What the player sees of themselves: hands that hold something, and two sleeves. The angle at the wrist is the one a hand has round a rod, a crank, a net's handle and a fish."""
+    bare_hand('FpRodL', GRIP, True, False, (-.17, .05, -.36)); bare_hand('FpReelR', PINCH, True, True, (-.03, -.02, -.40)); bare_hand('FpNetR', GRIP, True, True, (-.17, .05, -.36)); bare_hand('FpCradleL', CRADLE, False, False, (-.06, .05, -.40)); bare_hand('FpTailR', WRAP, False, True, (-.08, .05, -.40)); long_sleeve('SleeveL', False); long_sleeve('SleeveR', True)
+
 def save_hand(name, pose, glove, right, arm, mat='JacketOlive', wr=.0345, ro=.050):
     m, J, TJ = hand(pose, glove=glove, arm=arm); d = np.array(arm, float); u = norm(d); st = np.array([.001, -.001, .004]) + norm(np.array([0, 0, -1.]) + u) * .034 + u * .012; sleeve(m, st, st + d, wr, ro, mat, seed=len(name))
     if right: o = Mesh(); o.merge(m, S(-1, 1, 1)); m = o
@@ -158,7 +185,8 @@ def person(name, storm=False, h=.0036, vest=True, pack=False, beard=False, lod=0
     m.save(f'people/{name}_LOD{lod}')
 
 def build():
-    save_hand('HandRodL', GRIP, True, False, (-.27, .04, -.27)); save_hand('HandReelR', PINCH, True, True, (-.05, -.03, -.40)); save_hand('HandBareR', GRIP, False, True, (.03, -.09, -.30)); save_hand('HandCradleL', CRADLE, False, False, (-.13, .20, -.40)); save_hand('HandTailR', WRAP, False, True, (.02, .05, -.48)); characters()
+    arms()
+    characters()
 
 def characters(which=None, lods=(0, 1, 2)):
     for l, k in ((0, .0036), (1, .0085), (2, .018)):
