@@ -87,7 +87,7 @@ The simulation used to know 98% sand. Now, within 100 m: 70% sand, 28% gravel (c
 | Sonar | Same depths. Shows the hollows, the low coarse bands with a harder echo (`SeaSound`: gravel 3.7, silt 2.1), and soft patches behind wrecks. It reads the 1.5 m map, so no ripples. Its 24 tests pass, and a drift over the new reef shows the hollow beside a car. | Nothing |
 | Currents | Worked out again for the new shape, all water checks pass | Nothing |
 | Flounder's looks | On the bottom a flounder tilts with the ripple under it, and its skin slowly takes on the colour of the ground (`FishView.OnTheSand`). Only the picture changes. The tint assumes the skin's average colour is .197 .139 .077. | Change that number if the skin texture changes |
-| Path tracer | 256 tiles with distance versions, the flounder's tint comes in a property block, instanced things aren't in its world | Decide with that thread |
+| Path tracer | 256 tiles with distance versions, the flounder's tint is on a material copy of its own, instanced things aren't in its world | Decide with that thread |
 
 ## Cost
 

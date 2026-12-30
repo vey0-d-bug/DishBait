@@ -62,7 +62,7 @@ namespace Leviathan.Client
         // ---- flatfish ----
         // Average colour of the sands (Tools/blender/seasand.py) and of a flounder's upper side as it is painted, all linear. A summer flounder takes on how bright and how brown the bottom is.
         static readonly Vector3 OnSand = new(.206f, .189f, .151f), OnGravel = new(.213f, .191f, .152f), OnSilt = new(.112f, .101f, .077f), Skin = new(.197f, .139f, .077f);
-        static readonly int Tint = Shader.PropertyToID("_BaseColor"); Vector3 dress = Vector3.one; bool dressed; List<(Renderer r, int slot, Color own)> skin; MaterialPropertyBlock block;
+        static readonly int Tint = Shader.PropertyToID("_BaseColor"); Vector3 dress = Vector3.one, worn = Vector3.zero; bool dressed; List<(Material m, Color own)> skin;
 
         /// <summary>
         /// A flatfish on the bottom lies on the sand as it is: tilted with the ripple under it, not flat across the crests. And its skin slowly takes on the shade of the ground.
@@ -81,12 +81,24 @@ namespace Leviathan.Client
             var kind = ground.At(at.x, at.z); Vector3 floor = kind == SubstrateId.Silt ? OnSilt : kind == SubstrateId.Gravel ? OnGravel : OnSand; float M(float a, float b) => Mathf.Clamp(a / b, .4f, 1.8f);
             Vector3 want = Vector3.Lerp(new Vector3(M(floor.x, Skin.x), M(floor.y, Skin.y), M(floor.z, Skin.z)), Vector3.one, (off - .3f) / .9f); dress = dressed ? Vector3.Lerp(dress, want, 1 - Mathf.Exp(-dt / (off > .3f ? 8f : 40f))) : want; dressed = true;
             if (skin == null)
-            {   // body and fins, not the eyes and the mouth
-                skin = new List<(Renderer, int, Color)>(); block = new MaterialPropertyBlock();
-                foreach (var r in GetComponentsInChildren<Renderer>(true)) { var m = r.sharedMaterials; for (int i = 0; i < m.Length; i++) if (m[i] != null && m[i].HasProperty(Tint) && (m[i].name.Contains("Body") || m[i].name.Contains("Fin") || m[i].name.Contains("FishFlounder"))) skin.Add((r, i, m[i].GetColor(Tint).linear)); }
+            {   // Body and fins, not the eyes and the mouth. Each flounder gets its own copy of the material: a property block would take it out of the SRP batcher, the only skinned thing in the game drawn that way.
+                skin = new List<(Material, Color)>(); var mine = new Dictionary<Material, Material>();
+                foreach (var r in GetComponentsInChildren<Renderer>(true))
+                {
+                    var m = r.sharedMaterials; bool any = false;
+                    for (int i = 0; i < m.Length; i++)
+                    {
+                        var was = m[i]; if (was == null || !was.HasProperty(Tint) || !(was.name.Contains("Body") || was.name.Contains("Fin") || was.name.Contains("FishFlounder"))) continue;
+                        if (!mine.TryGetValue(was, out var own)) { mine[was] = own = new Material(was) { name = was.name }; skin.Add((own, was.GetColor(Tint).linear)); } m[i] = own; any = true;
+                    }
+                    if (any) r.sharedMaterials = m;
+                }
             }
-            foreach (var (r, slot, own) in skin) { r.GetPropertyBlock(block, slot); block.SetColor(Tint, new Color(own.r * dress.x, own.g * dress.y, own.b * dress.z, own.a).gamma); r.SetPropertyBlock(block, slot); }
+            if ((dress - worn).sqrMagnitude < 1e-6f) return; worn = dress;
+            foreach (var (m, own) in skin) m.SetColor(Tint, new Color(own.r * dress.x, own.g * dress.y, own.b * dress.z, own.a).gamma);
         }
+
+        void OnDestroy() { if (skin != null) foreach (var (m, _) in skin) Destroy(m); }
 
         /// <summary>The simulation has fewer joints than the model or more, so each bone takes its share of the joints that lie along it. The whole bend stays the same.</summary>
         void BendBySimulation(Vector3 axis)
