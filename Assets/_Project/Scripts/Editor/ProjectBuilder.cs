@@ -58,6 +58,16 @@ namespace Leviathan.EditorTools
         {
             string w = "Assets/StreamingAssets/World"; Directory.CreateDirectory(w); foreach (var f in Directory.GetFiles("GeneratedRaw/world", "*.lvh")) File.Copy(f, Path.Combine(w, Path.GetFileName(f)), true); Directory.CreateDirectory("Assets/StreamingAssets/Talk"); File.Copy("Assets/_Project/Scripts/Client/Talk/lines.txt", "Assets/StreamingAssets/Talk/lines.txt", true); MaterialForge.Build(); ExtraMaterials(); Free("materials");
         }
+        /// <summary>Loads every generated texture once and imports those again that can't be read. Unity's store of imported files can be damaged when a run is cut short, and then a texture seems to be missing although its file is there.</summary>
+        public static void Mend()
+        {
+            int seen = 0, broken = 0; foreach (var g in AssetDatabase.FindAssets("t:Texture2D", new[] { "Assets/_Project/Generated" }).Distinct())
+            {
+                string f = AssetDatabase.GUIDToAssetPath(g); seen++; if (AssetDatabase.LoadAssetAtPath<Texture2D>(f) == null) { broken++; AssetDatabase.ImportAsset(f, ImportAssetOptions.ForceUpdate | ImportAssetOptions.ForceSynchronousImport); Debug.Log($"[LVN] mend: {f} {(AssetDatabase.LoadAssetAtPath<Texture2D>(f) == null ? "STILL can't be read" : "imported again")}"); }
+                if (seen % 12 == 0) EditorUtility.UnloadUnusedAssetsImmediate();
+            }
+            Debug.Log($"[LVN] mend: {seen} textures looked at, {broken} could not be read");
+        }
         public static void AssetsMeshes() { MeshForge.Build(); Free("meshes"); }
         public static void AssetsItems() { ItemForge.Build(); Free("items"); }
         public static void AssetsRest() { ArmForge.Build(); Free("arms"); AudioForge.Build(); ExtraMeshes(); AssetDatabase.SaveAssets(); }
