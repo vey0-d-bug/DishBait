@@ -1,6 +1,9 @@
 # python Tools/shadergraph/fishskin.py   Writes Assets/_Project/Shaders/FishSkin.shadergraph: skin with a wet film on top that has its own normal map.
+# With the word fins behind it: FishFins.shadergraph, the same skin for fins. They are seen from both sides and let light through where the picture _ClearMap is white: a fine grain of holes that changes every frame, which TAA and DLSS
+# turn into an even veil. That way fins stay solid things for depth, haze and movement, which a transparent material would not be.
 # It starts from the StackLit sample in Unity's HDRP package, keeps its outputs and settings, and puts one node with our maps in front of them.
-import glob, json, os, uuid
+import glob, json, os, sys, uuid
+FINS = 'fins' in sys.argv[1:]
 root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
 src = glob.glob(os.path.join(root, 'Library/PackageCache/com.unity.render-pipelines.high-definition@*/Samples~/MaterialSamples/Materials/Stacklit/CoatedCarbonFiber_Stacklit.shadergraph'))[0]
 text = open(src, encoding='utf8').read(); dec = json.JSONDecoder(); i = 0; objs = []
@@ -9,14 +12,14 @@ while i < len(text):
     if i >= len(text): break
     o, i = dec.raw_decode(text, i); objs.append(o)
 by = {o['m_ObjectId']: o for o in objs}; graph = objs[0]; SG = 'UnityEditor.ShaderGraph.'
-name = uuid.UUID('6f1c1c1e-5b0f-4f43-9d0a-0f1a4c5e7d21'); count = 0
+name = uuid.UUID('b2d6a3f0-9c1b-4d52-8a77-31e0c5d9e614' if FINS else '6f1c1c1e-5b0f-4f43-9d0a-0f1a4c5e7d21'); count = 0
 def new():
     global count; count += 1; return uuid.uuid5(name, str(count)).hex
 kind = lambda o: o['m_Type'].split('.')[-1]
 # Two outputs more than the sample has, for the thin film that makes silver fish shimmer. They are copies of an output that takes one number.
 import copy
 one = next(o for o in objs if kind(o) == 'BlockNode' and o['m_Name'] == 'SurfaceDescription.CoatMask')
-for block, shown in (('IridescenceMask', 'Iridescence Mask'), ('IridescenceThickness', 'Iridescence Thickness')):
+for block, shown in (('IridescenceMask', 'Iridescence Mask'), ('IridescenceThickness', 'Iridescence Thickness')) + ((('AlphaClipThreshold', 'Alpha Clip Threshold'),) if FINS else ()):
     b, s = copy.deepcopy(one), copy.deepcopy(by[one['m_Slots'][0]['m_Id']]); b['m_ObjectId'], s['m_ObjectId'] = new(), new(); b['m_Name'] = b['m_SerializedDescriptor'] = 'SurfaceDescription.' + block; b['m_Slots'] = [{'m_Id': s['m_ObjectId']}]
     s.update(m_DisplayName=shown, m_ShaderOutputName=block, m_Value=0.0, m_DefaultValue=0.0); objs += [b, s]; by[b['m_ObjectId']], by[s['m_ObjectId']] = b, s; graph['m_FragmentContext']['m_Blocks'].append({'m_Id': b['m_ObjectId']})
 # Keep the outputs, the target and its settings.
@@ -25,6 +28,7 @@ keep = [graph] + [o for o in objs if kind(o) == 'HDTarget' or 'Rendering.HighDef
 for o in keep:
     if kind(o) == 'StackLitData': o['m_Anisotropy'] = False; o['m_Iridescence'] = True; o['m_RecomputeStackPerLight'] = False
     if kind(o) == 'LightingData': o['m_SpecularAA'] = True
+    if kind(o) == 'SystemData' and FINS: o['m_AlphaTest'] = True; o['m_DoubleSidedMode'] = 2  # the normal turns with the side one sees
 used = {o['m_ObjectId'] for o in keep}; target = next(o for o in keep if kind(o) == 'HDTarget'); target['m_Datas'] = [d for d in target['m_Datas'] if d['m_Id'] in used]
 
 def value(o, out, id_, what, side, val=None, label=None):
@@ -41,6 +45,7 @@ props = [('BaseMap', tex('_BaseColorMap', 'Skin colour', 0)), ('NormalMap', tex(
     ('ScaleDepth', num('_NormalScale', 'Scale depth', 1.0, 0, 2)), ('FilmDepth', num('_CoatNormalScale', 'Film depth', 1.0, 0, 2)), ('FilmShare', num('_CoatMask', 'Film strength', .3)), ('FilmSmooth', num('_CoatSmoothness', 'Film smoothness', .9)), ('FilmIor', num('_CoatIor', 'Film index of refraction', 1.34, 1, 2)), ('Lid', num('_LidFade', 'Eyelid', 0.0)),
     ('Shade', prop('_BaseColor', 'Shade', 'Color', m_Value={'r': 1.0, 'g': 1.0, 'b': 1.0, 'a': 1.0}, isMainColor=True, m_ColorMode=0)), ('ThinMap', tex('_ThinFilmMap', 'Thin film, 230 to 430 nm', 0)), ('Shimmer', num('_ThinFilm', 'Thin film strength', 0.0)),
     ('ToothMap', tex('_ToothNormalMap', 'Shark skin', 3)), ('ToothMask', tex('_ToothMaskMap', 'Shark skin, metal, occlusion, smoothness', 0)), ('Teeth', num('_ToothScale', 'Shark skin strength', 0.0, 0, 2))]
+if FINS: props += [('ClearMap', tex('_ClearMap', 'See-through, white lets light pass', 1)), ('ClearShare', num('_ClearShare', 'How see-through', 0.0))]
 outs = [('Base', 'Vector3', 'BaseColor'), ('Normal', 'Vector3', 'NormalTS'), ('Metal', 'Vector1', 'Metallic'), ('Occl', 'Vector1', 'Occlusion'), ('Smooth', 'Vector1', 'Smoothness'), ('Film', 'Vector3', 'CoatNormalTS'), ('Share', 'Vector1', 'CoatMask'), ('Gloss', 'Vector1', 'CoatSmoothness'), ('Ior', 'Vector1', 'CoatIor'), ('Thin', 'Vector1', 'IridescenceMask'), ('ThinNm', 'Vector1', 'IridescenceThickness')]
 body = '''float4 c = SAMPLE_TEXTURE2D(BaseMap.tex, BaseMap.samplerstate, UV.xy), m = SAMPLE_TEXTURE2D(MaskMap.tex, MaskMap.samplerstate, UV.xy);
 // An eyelid gets darker towards the eye. Its second coordinates say how close that is: 0 at the eye.
@@ -58,10 +63,19 @@ near *= saturate(2.0 - length(fwidth(UV1.xy)) * 48.0);
 #endif
 Normal = normalize(float3(Normal.xy + UnpackNormalScale(SAMPLE_TEXTURE2D(ToothMap.tex, ToothMap.samplerstate, UV1.xy), 1.0).xy * near, Normal.z));
 Occl *= lerp(1.0, SAMPLE_TEXTURE2D(ToothMask.tex, ToothMask.samplerstate, UV1.xy).g, saturate(near));'''
+if FINS:
+    outs += [('Solid', 'Vector1', 'Alpha'), ('Cut', 'Vector1', 'AlphaClipThreshold')]
+    body += '''
+Solid = 1.0 - SAMPLE_TEXTURE2D(ClearMap.tex, ClearMap.samplerstate, UV.xy).r * ClearShare; Cut = 0.5;
+#if !defined(SHADER_STAGE_RAY_TRACING) && !defined(SHADERGRAPH_PREVIEW)
+Cut = clamp(InterleavedGradientNoise(Screen.xy * _ScreenSize.xy, (int)_TaaFrameInfo.z), 0.02, 0.98);
+#endif'''
 made = []; edges = []; fslots = []; link = lambda a, ai, b, bi: edges.append({'m_OutputSlot': {'m_Node': {'m_Id': a}, 'm_SlotId': ai}, 'm_InputSlot': {'m_Node': {'m_Id': b}, 'm_SlotId': bi}})
 pending = []; sid = 0
 for k in range(2):
     s = value(None, 'UV' if k == 0 else 'UV1', sid, 'Vector4', 0); fslots.append(s); o = value(None, 'Out', 0, 'Vector4', 1); u = node('UVNode', 'UV', [o], -900.0, -200.0 + 130 * k, m_OutputChannel=k); made += [o, u]; pending.append((u['m_ObjectId'], sid)); sid += 1
+if FINS:
+    s = value(None, 'Screen', sid, 'Vector4', 0); fslots.append(s); o = value(None, 'Out', 0, 'Vector4', 1); u = node('ScreenPositionNode', 'Screen Position', [o], -900.0, -330.0, m_ScreenSpaceType=0); made += [o, u]; pending.append((u['m_ObjectId'], sid)); sid += 1
 for n, (arg, p) in enumerate(props):
     texture = p['m_Type'].endswith('Texture2DShaderProperty'); colour = p['m_Type'].endswith('ColorShaderProperty')
     s = {'m_SGVersion': 0, 'm_Type': SG + 'Texture2DInputMaterialSlot', 'm_ObjectId': new(), 'm_Id': sid, 'm_DisplayName': arg, 'm_SlotType': 0, 'm_Hidden': False, 'm_ShaderOutputName': arg, 'm_StageCapability': 3, 'm_BareResource': False, 'm_Texture': {'m_SerializedTexture': '', 'm_Guid': ''}, 'm_DefaultType': 0} if texture else value(None, arg, sid, 'Vector4' if colour else 'Vector1', 0)
@@ -69,7 +83,7 @@ for n, (arg, p) in enumerate(props):
     q = node('PropertyNode', 'Property', [o], -900.0, 80.0 + 45 * n, m_Property={'m_Id': p['m_ObjectId']}); fslots.append(s); made += [p, o, q]; pending.append((q['m_ObjectId'], sid)); sid += 1
 first = sid
 for k, (out, what, _) in enumerate(outs): fslots.append(value(None, out, first + k, what, 1))
-f = node('CustomFunctionNode', 'FishSkin (Custom Function)', fslots, -480.0, 60.0, m_SourceType=1, m_FunctionName='FishSkin', m_FunctionSource='', m_FunctionSourceUsePragmas=True, m_FunctionBody=body); f['m_SGVersion'] = 1; f['synonyms'] = ['code', 'HLSL']; made += fslots + [f]
+f = node('CustomFunctionNode', ('FishFins' if FINS else 'FishSkin') + ' (Custom Function)', fslots, -480.0, 60.0, m_SourceType=1, m_FunctionName='FishFins' if FINS else 'FishSkin', m_FunctionSource='', m_FunctionSourceUsePragmas=True, m_FunctionBody=body); f['m_SGVersion'] = 1; f['synonyms'] = ['code', 'HLSL']; made += fslots + [f]
 for a, s in pending: link(a, 0, f['m_ObjectId'], s)
 for k, (_, _, block) in enumerate(outs): link(f['m_ObjectId'], first + k, blocks['SurfaceDescription.' + block]['m_ObjectId'], 0)
 
@@ -84,5 +98,5 @@ def check(x):
     elif isinstance(x, list):
         for v in x: check(v)
 for o in every: check(o)
-out = os.path.join(root, 'Assets/_Project/Shaders/FishSkin.shadergraph') if 'FISHSKIN_OUT' not in os.environ else os.environ['FISHSKIN_OUT']
+out = os.path.join(root, 'Assets/_Project/Shaders/FishFins.shadergraph' if FINS else 'Assets/_Project/Shaders/FishSkin.shadergraph') if 'FISHSKIN_OUT' not in os.environ else os.environ['FISHSKIN_OUT']
 open(out, 'w', encoding='utf8', newline='\n').write('\n\n'.join(json.dumps(o, indent=4) for o in every) + '\n'); print(len(every), 'objects,', len(edges), 'links ->', os.path.basename(out))
