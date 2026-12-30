@@ -9,9 +9,9 @@ static class Program
         quaternion view = Quat.RotateX(radians(14)), turn = mul(view, mul(Quat.LookRotation(new float3(-1, 0, 0), new float3(0, 1, 0)), Quat.RotateX(radians(-4)))); ArmHold.Fish(species).Places(rotate(view, new float3(0, -.10f, .48f + .06f * clamp(length, .3f, 1.05f))), turn, length, out belly, out tail);
     }
     /// <summary>A flounder that hangs still from the hand, and its lower jaw where the hand has it, open by 21 degrees.</summary>
-    public static void Hang(float length, out float3 middle, out quaternion turn, out ArmHold.FishPlace jaw)
+    public static void Hang(int species, float length, out float3 middle, out quaternion turn, out ArmHold.FishPlace jaw)
     {
-        ArmHold.ByTheMouth(7, out jaw); float3 pivot = new(-.0371f, 0, .3825f); quaternion open = Quat.RotateY(-radians(21)); jaw.At = pivot + rotate(open, jaw.At - pivot); turn = new FishHang().Pose(jaw.At); middle = FishHang.At(length) - rotate(turn, jaw.At * length); jaw = new ArmHold.FishPlace { At = FishHang.At(length), Along = rotate(mul(turn, open), jaw.Along), Up = rotate(mul(turn, open), jaw.Up), Wide = jaw.Wide * length, High = jaw.High * length };
+        ArmHold.ByTheMouth(species, out jaw, out bool upright); float3 pivot = upright ? new(0, -.0617f, .3855f) : new(-.0371f, 0, .3825f); quaternion open = upright ? Quat.RotateX(radians(27)) : Quat.RotateY(-radians(21)); jaw.At = pivot + rotate(open, jaw.At - pivot); turn = new FishHang().Pose(jaw.At, upright); middle = FishHang.At(length) - rotate(turn, jaw.At * length); jaw = new ArmHold.FishPlace { At = FishHang.At(length), Along = rotate(mul(turn, open), jaw.Along), Up = rotate(mul(turn, open), jaw.Up), Wide = jaw.Wide * length, High = jaw.High * length };
     }
     static int Main(string[] a)
     {
@@ -42,9 +42,9 @@ static class Program
             left.Restart(); left.Solve(h.Left(belly, f)); ArmHold.Wrap(left, belly, f); left.Close(f); Say("L" + n, left); close.Append("L" + n + " "); Fingers(); right.Restart(); right.Solve(h.Right(tail, f)); ArmHold.Wrap(right, tail, f); right.Close(f); Say("R" + n, right); close.Append("R" + n + " "); Fingers();
         }
         // A flounder by its lower jaw, the mouth open, and the hand behind the reel with its thumb riding, pressing, lifted and on the lever.
-        foreach (float L in new[] { .56f, .33f, .8f })
+        foreach (var (sp, L) in new[] { (7, .56f), (7, .33f), (7, .8f), (8, .43f), (8, .28f), (8, .6f) })
         {
-            Hang(L, out var middle, out var turn, out var jaw); string n = $"_jaw{(int)round(L * 100)}"; left.Restart(); left.Solve(ArmHold.Jaw(jaw, f)); left.Close(f); Say("L" + n, left); close.Append("L" + n + " "); Fingers2(); Console.WriteLine($"fish {L} {middle.x:R} {middle.y:R} {middle.z:R} {turn.value.x:R} {turn.value.y:R} {turn.value.z:R} {turn.value.w:R}");
+            Hang(sp, L, out var middle, out var turn, out var jaw); string n = $"_{(sp == 8 ? "bassjaw" : "jaw")}{(int)round(L * 100)}"; left.Restart(); left.Solve(ArmHold.Jaw(jaw, f)); left.Close(f); Say("L" + n, left); close.Append("L" + n + " "); Fingers2(); Console.WriteLine($"{(sp == 8 ? "bass" : "fish")} {L} {middle.x:R} {middle.y:R} {middle.z:R} {turn.value.x:R} {turn.value.y:R} {turn.value.z:R} {turn.value.w:R}");
         }
         foreach (float lift in new[] { 43f, 15, 78 }) foreach (var (n, on, press, lever) in new[] { ("ride", 1f, 0f, 0f), ("press", 1, 1, 0), ("off", 0, 0, 0), ("lever", 1, 0, 1) }) { quaternion rod = Quat.RotateX(-radians(lift)); right.Restart(); right.Solve(ArmHold.Spool(ArmHold.Butt(lift) + rotate(rod, new float3(0, .0475f, .37f)), rotate(rod, new float3(0, 0, 1)), rotate(rod, new float3(0, 1, 0)), f)); ArmHold.Thumb(f, on, press, lever); right.Close(f); Say($"R_{n}{lift}", right); close.Append($"R_{n}{lift} "); Fingers2(); }
         // Thumb, index and middle finger on the star wheel that sets the drag.
