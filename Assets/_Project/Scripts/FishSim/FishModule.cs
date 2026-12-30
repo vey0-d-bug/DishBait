@@ -223,6 +223,32 @@ namespace Leviathan.FishSim
                     SpineShape.Build(a.Kind, f.Length, f.Kg, out a.Shape); a.Bones = SpineState.At(f.Pos + f.Forward * (a.Kind.NoseAt * f.Length), f.Forward, f.Up, f.Vel, !a.Kind.Flat); a.HasBones = true; a.Micro = 0; a.Netted = a.HasNet = a.SawBoat = a.NetTouch = a.TouchTold = false; a.Den = default; a.Hold = default; a.Last = new SpineOutput { Mouth = after, MouthVelocity = f.Vel, Centre = f.Pos, Velocity = f.Vel, Forward = f.Forward, Up = f.Up, Wet = 1 }; mouthed.Enqueue((f.Id, f.AnglerId)); break;
                 }
             }
+            if (Solid) Apart(dt);
+        }
+        /// <summary>For comparing only: off lets fish pass through each other, as they did before.</summary>
+        public bool Solid = true;
+        Agent[] close = new Agent[256]; float[] west = new float[256];
+        /// <summary>
+        /// Two fish can't be in the same place, whatever they are after. Where they overlap, they push each other aside, no faster than a fish slips past another. One that is on a hook has other forces on it and doesn't give way,
+        /// nor does a flat one that lies still; one under the sand isn't in the way.
+        /// </summary>
+        void Apart(float dt)
+        {
+            int n = 0; float longest = 0; foreach (var a in fish) { if (!a.Near && !a.HasBones || a.F.Bury > 0.3f || a.Netted) continue; if (n == close.Length) { Array.Resize(ref close, 2 * n); Array.Resize(ref west, 2 * n); } close[n] = a; west[n++] = a.F.Pos.x; longest = math.max(longest, a.F.Length); }
+            Array.Sort(west, close, 0, n);
+            for (int i = 0; i < n; i++) for (int j = i + 1; j < n; j++)
+            {
+                var a = close[i]; var b = close[j]; if (west[j] - west[i] > longest * 1.5f) break; float reach = 0.75f * (a.F.Length + b.F.Length); if (math.distancesq(a.F.Pos, b.F.Pos) > reach * reach) continue;
+                bool ga = Gives(a), gb = Gives(b); if (!ga && !gb) continue; float deep = Bodies.Overlap(a.Kind, a.F, b.Kind, b.F, out var way); if (deep <= 0f) continue;
+                float step = math.min(0.7f * deep, 2.5f * dt); if (ga) Nudge(a, way, gb ? 0.5f * step : step); if (gb) Nudge(b, -way, ga ? 0.5f * step : step);
+            }
+            Array.Clear(close, 0, n);
+        }
+        bool Gives(Agent a) => Mine(a) && !a.HasBones && (a.Want.Speed > 0.01f || !a.Kind.Flat);
+        void Nudge(Agent a, float3 way, float by)
+        {
+            ref var f = ref a.F; float into = math.dot(f.Vel, way); if (into < 0) f.Vel -= way * into; float3 to = FreeBody.Outside(world.Solids, f.Pos + way * by, f.Forward, f.Length, FreeBody.Girth(a.Kind, f.Length), ref f.Vel, a.Kind.NoseAt);
+            to.y = math.clamp(to.y, math.min(f.Pos.y, 0.02f + 0.3f * f.Length - a.Here.Depth), math.max(f.Pos.y, -0.1f - 0.2f * f.Length)); if (world.Solids.Sample(to).Distance < 0f) return; f.Pos = to;
         }
         /// <summary>Its line was reset, broke off or ended, so nothing holds it any more. The tackle can't tell the fish, because it stops moving it in that same moment.</summary>
         void LetGo(Agent a, double time)
@@ -335,7 +361,9 @@ namespace Leviathan.FishSim
         /// <summary>The nearest solid surface at its head, middle and tail, for the skeleton to bump against.</summary>
         void Walls(Agent a, ref SpineInput input)
         {
-            Span<float3> at = stackalloc float3[3]; Span<SolidSample> near = stackalloc SolidSample[3]; var l = a.Last; at[0] = l.Mouth; at[1] = l.Centre; at[2] = l.Centre * 2f - l.Mouth; world.Solids.Sample(at, near);
+            Span<float3> at = stackalloc float3[3]; Span<SolidSample> near = stackalloc SolidSample[3]; var l = a.Last; at[0] = l.Mouth; at[1] = l.Centre; at[2] = l.Centre * 2f - l.Mouth;
+            for (int k = 0; k < 3; k++) if (at[k].y < 0.02f - a.Here.Depth) at[k].y = math.max(at[k].y, 0.02f - world.Water.Sample(at[k]).Depth); // the sand gives way, and what is pressed into it could slip through under the edge of a plate that stands on it
+            world.Solids.Sample(at, near);
             input.Room = 0.35f * FreeBody.Girth(a.Kind, a.F.Length); input.Wall0 = Plane(at[0], near[0]); input.Wall1 = Plane(at[1], near[1]); input.Wall2 = Plane(at[2], near[2]);
             float into = math.dot(input.LineN, near[0].Normal); if (into < 0 && near[0].Distance < input.Room) input.LineN -= near[0].Normal * (into * math.saturate(1.5f - 1.5f * near[0].Distance / input.Room)); // a line that pulls the head against steel is held by the steel
         }
