@@ -23,7 +23,7 @@ namespace Leviathan.Client
     public sealed class ReefPlay : IDisposable, ISkySource
     {
         static readonly bool wanted = Array.IndexOf(Environment.GetCommandLineArgs(), "-oldreef") < 0; const float FastCrank = 420, SlowCrank = 70, SeenFrom = 70, PingEvery = 1f / 30;
-        readonly App app; readonly Transform root; readonly Bathymetry bed; readonly WaterGpu gpu; readonly NetHands netHands = new(); readonly FeelDevices devices; readonly LandingNetModel net;
+        readonly App app; readonly Transform root; readonly Bathymetry bed; readonly WaterGpu gpu; readonly NetHands netHands = new(); readonly FeelDevices devices; readonly DrawnSea sea = new(); readonly LandingNetModel net;
         readonly Dictionary<uint, FishView> drawn = new(); readonly List<uint> gone = new(); FishAgentState[] fish = new FishAgentState[512]; int fishCount; readonly float[] joints = new float[SpineShape.N];
         readonly Dictionary<ushort, (Vector3 At, Quaternion Turn)> boatWas = new(); readonly HashSet<ushort> hulls = new(); readonly BoatState[] boats = new BoatState[32]; readonly AnglerBody[] bodies = new AnglerBody[64]; readonly HashSet<Transform> screens = new();
         sealed class Other { public ReefAngler Mind; public float Yaw; public Vector3 Butt; public Quaternion Rod; public bool Seen; } readonly Dictionary<uint, Other> others = new(); uint born;
@@ -42,7 +42,7 @@ namespace Leviathan.Client
         public ReefPlay(App a, Bathymetry seabed)
         {
             app = a; bed = seabed; me = a.Net.Id; root = new GameObject("Reef simulation").transform; UnityEngine.Object.DontDestroyOnLoad(root.gameObject);
-            Sim = new ReefSim(bed, this, a.Net.SeaSeed, a.Assets.Sonar) { LocalAngler = me }; gpu = new WaterGpu(Sim.Sea); devices = FeelDevices.Create(Sim.Feel); Sim.Feel.Angler = me;
+            Sim = new ReefSim(bed, this, a.Net.SeaSeed, a.Assets.Sonar) { LocalAngler = me }; gpu = new WaterGpu(Sim.Sea); Sim.Sea.Drawn = sea; devices = FeelDevices.Create(Sim.Feel); Sim.Feel.Angler = me;
             if (a.Assets.HasNew("LandingNet")) { net = a.Assets.Spawn("LandingNet", root).GetComponent<LandingNetModel>(); net.Hide(); }
             Replay = new ReplayView(Sim.Feel, a.Hud.Root, "[Y] What happened?"); Panel = new FeelPanel(devices); a.Hud.AddReef(this); Sim.Net.Raised += OnNet; Sim.Net.Landed += OnLanded; Wrecks(); Stock();
         }
@@ -73,11 +73,11 @@ namespace Leviathan.Client
         }
         void Stop()
         {
-            On = false; open = hooked = false; netHands.Read(default, 0); Sim.SetNet(me, default); Rod?.ResetLine(); foreach (var id2 in new List<uint>(others.Keys)) Leave(id2); if (net != null) net.Hide(); foreach (var f in drawn.Values) UnityEngine.Object.Destroy(f.gameObject); drawn.Clear(); app.Player.LineOff(); uint id = me; app.Server?.Run(w => { if (w.Players.TryGetValue(id, out var p)) p.Session.RunElsewhere(false); });
+            On = false; ReefHaze.NoWater(); open = hooked = false; netHands.Read(default, 0); Sim.SetNet(me, default); Rod?.ResetLine(); foreach (var id2 in new List<uint>(others.Keys)) Leave(id2); if (net != null) net.Hide(); foreach (var f in drawn.Values) UnityEngine.Object.Destroy(f.gameObject); drawn.Clear(); app.Player.LineOff(); uint id = me; app.Server?.Run(w => { if (w.Players.TryGetValue(id, out var p)) p.Session.RunElsewhere(false); });
         }
         public void Dispose()
         {
-            if (On) Stop(); app.Hud.RemoveReef(this); gpu.Dispose(); if (devices != null) UnityEngine.Object.Destroy(devices.gameObject); Sim.Dispose(); UnityEngine.Object.Destroy(root.gameObject);
+            if (On) Stop(); app.Hud.RemoveReef(this); gpu.Dispose(); sea.Dispose(); if (devices != null) UnityEngine.Object.Destroy(devices.gameObject); Sim.Dispose(); UnityEngine.Object.Destroy(root.gameObject);
         }
 
         /// <summary>The kinds of fish that have the new senses. Another kind is one more line here and in FishSpecies.</summary>
@@ -106,7 +106,7 @@ namespace Leviathan.Client
         public void Tick(float dt)
         {
             if (!On || dt <= 0) return; var c = app.Player.Controls; Gear(false); Boats(dt); Bodies(); Hands(c, dt); Think(dt);
-            Sim.Advance(dt); gpu.Upload(); ping += dt; if (ping >= PingEvery) { Sim.Ping(ping); ping = 0; }
+            Sim.Advance(dt); gpu.Upload(); float ntu = Sim.Sea.State.Ntu; ReefHaze.FromWater(WaterClarity.DiverSight(ntu), ntu); ping += dt; if (ping >= PingEvery) { Sim.Ping(ping); ping = 0; }
             var rod = Rod; var hub = Sim.Feel; hub.RodTip = rod.RodTip; hub.RodRight = app.Player.RodTurn * Vector3.right; hub.FreeSpool = open; var ear = app.Cam.transform; hub.Ears = new Ears { Position = ear.position, Rotation = ear.rotation, UnderWater = app.Rig != null && app.Rig.Underwater > .5f };
             Fight(rod); DrawFish(dt); DrawNet(dt); if (c.Why) Replay.Toggle(); Replay.Tick(); Meter.Tick(hub.Line); Report(dt, rod);
         }
@@ -129,7 +129,7 @@ namespace Leviathan.Client
                 boatWas[id] = (at, q); boats[n++] = b; if (hulls.Add(id)) Sim.SetHull(id, new HullShape { Length = WorldLayout.BoatLength, Beam = WorldLayout.BoatBeam, Gunwale = WorldLayout.BoatDeckSpots[0].y + LandingNetBody.RailHeight, Keel = -.9f });
                 if (Sim.Screen != null && app.Assets.SonarGlow != null && id == Boat && screens.Add(v.transform)) SonarScreen.AddTo(v.transform, id, Sim.Screen, app.Assets.SonarGlow);
             }
-            Sim.SetBoats(boats.AsSpan(0, n)); Sim.LocalBoat = Boat;
+            sea.Refresh(app.Rig != null ? app.Rig.Water : null, boats.AsSpan(0, n), Sim.Time + Sim.Behind + dt); Sim.SetBoats(boats.AsSpan(0, n)); Sim.LocalBoat = Boat;
         }
         uint Boat => app.Player.Boat != null ? app.Player.Boat.Id : uint.MaxValue;
 

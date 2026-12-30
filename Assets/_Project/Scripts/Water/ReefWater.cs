@@ -101,7 +101,9 @@ namespace Leviathan.Water
         }
         public void Sample(ReadOnlySpan<float3> pos, Span<WaterColumnSample> into) { for (int i = 0; i < pos.Length; i++) into[i] = Sample(pos[i]); }
 
-        public SurfaceSample Sample(float x, float z, double time) => Waves.Sample(x, z, time);
+        /// <summary>The surface as the game draws it. Without one, as on a server or in a test, the waves of this module count.</summary>
+        public ISurfaceField Drawn;
+        public SurfaceSample Sample(float x, float z, double time) => Drawn != null ? Drawn.Sample(x, z, time) : Waves.Sample(x, z, time);
         SolidSample ISolidField.Sample(float3 pos) => Wrecks.Sample(pos);
         void ISolidField.Sample(ReadOnlySpan<float3> pos, Span<SolidSample> into) { for (int i = 0; i < pos.Length; i++) into[i] = Wrecks.Sample(pos[i]); }
         public int WriteProxies(Span<AcousticSceneProxy> into) => Wrecks.WriteProxies(into);

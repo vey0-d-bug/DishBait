@@ -39,6 +39,8 @@ namespace Leviathan.Water
         }
 
         /// <summary>Metres at which a white disc lowered from a boat disappears. Tyler 1968: 8.7 / (c + Kd), in green light.</summary>
+        /// <summary>From how far a diver makes out a wreck, in metres: 4.8 over the light lost in each metre. Davies-Colley 1988, as in Zaneveld and Pegau 2003.</summary>
+        public static float DiverSight(float ntu) { float3 c = Absorption(ntu) + Scattering(ntu); return 4.8f / math.dot(c, LuxShare); }
         public static float SecchiDepth(float3 a, float3 b) => 8.7f / (WaterFormulas.Beam(a, b).y + WaterFormulas.Kd(a, b).y);
 
         /// <summary>Which part of daylight's brightness falls in each band: daylight times the eye's sensitivity, split at 575 and 490 nm.</summary>
