@@ -47,6 +47,28 @@ Added 30 December 2026 on top of `fish-landing` 3922487. It uses the same senses
 - **Senses.** It hears pressure through its swim bladder as well as the movement of the water, so it hears higher and fainter sounds, and it takes a louder one to frighten it. Its eye is more sensitive at night than by day.
 - **Body and fight.** It swims back up, bends sideways and its bladder carries its weight. Hooked, it turns for its home and answers every steady pull with another run, until its fast muscle is empty.
 
+### How it wins by a wreck
+
+From the bite on, a sea bass looks for the nearest hole it can swim into: a doorway, a window, the space under an edge (`Burrow.cs`). It searches 72 directions from where it took the bait and 72 from its home, up to 6 m, through `ISolidField` alone, so any wreck works. There are no dice: the same place gives the same hole. This is what it remembers of its own wreck, so unlike a free fish it knows more than it feels at that moment.
+
+- It carries the bait home at two body lengths a second (`Fight.Carry`, it was 1.2), so every second before the strike counts.
+- Hooked, everything it has goes into reaching that hole. It goes 0.9 m past the edge, so the line bends round the steel.
+- Inside it spreads its fins and gills against the steel, which then carries up to 34 N per kg^(2/3) of the pull. That tires it, so it can be worked out: in the small test a steady 16 N gets a fish of 0.9 kg out in 4 s when no edge is in the way of the line.
+- When the line goes slack it lies still, and after about two seconds it swims out by itself. Pulled again, it turns back.
+
+Whole fights on the reef's own water and wrecks, with sea bass that live there, drag 0.28, an angler who reels at 420 rpm and eases off when the drag slips. Late means 1.2 s later than quick (0.3 s after the bite). 90 drops a line:
+
+| Fish | Strike | Hooked | Lost | Middle time, hook to net |
+|---|---|---|---|---|
+| 0.9 kg | quick | 58 | 3 (5 %) | 19 s |
+| 2.3 kg | quick | 61 | 6 (10 %) | 33 s |
+| 0.9 kg | late | 39 | 5 (13 %) | 19 s |
+| 2.3 kg | late | 50 | 10 (20 %) | 34 s |
+
+Quick together 8 %, late together 17 %. A late strike also hooks fewer: 49 % of the drops against 66 %. Nearly every loss is a leader sawn or snapped round steel; one hook fell out. In 7 of the 24 the leader was less than a third worn, so a jerk round the edge parted it.
+
+Open points: giving slack works in the small test (`BurrowTests`), but a scripted angler who opened the reel for 4 to 6 s whenever the line touched steel lost more fish, not fewer, because the slack line caught on the wreck or the hook fell out. Try it by hand in the game. All forces and times here are estimates [E]. Looking costs 12 microseconds a step for a hooked fish, 0.34 ms at worst, .NET without Burst.
+
 ### What the game has to do
 
 1. Call `Populate(FishSpecies.BlackSeaBass, count, centre, radius, 0.9f, 0.25f, 4.5f, seed)` next to the call for flounder, with a centre and radius that take in the wrecks. `ISolidField` must answer first.
@@ -87,6 +109,7 @@ The 53 older fish tests print the same results as before for flounder.
 ### Known limits
 
 - Its bladder keeps its lift at every depth. A real one swells on the way up, so a real sea bass from 16 m floats when it is let go. That belongs to the pressure injury planned for Milestone 2.
+- Its hole is not part of the packed fish. A fish that moves to another PC looks again, which takes 0.2 s.
 - When a bait is too far from its wreck, the explanation after the cast says `BelowThreshold`, because the contracts have no reason for it.
 - They don't school or follow each other. They gather because they like the same places.
 - The flounder's tail grips the water less than it should when it pulls on the spot, so a flounder on a short line pulls weakly. Left alone here so that its results don't change.

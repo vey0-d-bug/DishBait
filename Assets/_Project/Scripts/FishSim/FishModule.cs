@@ -25,7 +25,7 @@ namespace Leviathan.FishSim
 
         sealed class Agent : IHookedFishBody
         {
-            public FishModule Home; public FishSpecies Kind; public FishCore F; public Intent Want; public SpineShape Shape; public SpineState Bones; public bool HasBones, Near; public double Thought; public SpineOutput Last; public WaterColumnSample Here; public int Micro; public long HeardTo; public NetHoop Net, NetWas; public double NetTime; public float Turned; public bool HasNet, SawBoat, NetTouch, TouchTold, Touching; public NetHold Hold, In; public bool Netted; /* its line is gone, but it lies in the bag */ public float Knocked; public float3 HeadWas, MiddleWas, TailWas; public float3x4 Pose, PosePrev;
+            public FishModule Home; public FishSpecies Kind; public FishCore F; public Intent Want; public SpineShape Shape; public SpineState Bones; public bool HasBones, Near; public double Thought; public SpineOutput Last; public WaterColumnSample Here; public int Micro; public long HeardTo; public NetHoop Net, NetWas; public double NetTime; public float Turned; public bool HasNet, SawBoat, NetTouch, TouchTold, Touching; public NetHold Hold, In; public Burrow Den; public bool Netted; /* its line is gone, but it lies in the bag */ public float Knocked; public float3 HeadWas, MiddleWas, TailWas; public float3x4 Pose, PosePrev;
             public FishToTackle StepMicro(in TackleToFish pull, float dt) => Home.Micro(this, pull, dt);
         }
 
@@ -188,7 +188,7 @@ namespace Leviathan.FishSim
                     if (!rigKnown[i] || lures[i].CastOpen == 0) continue; float3 p = before - (lures[i].Position - lures[i].Velocity * dt), q = after - lures[i].Position, d = q - p; float t = math.saturate(-math.dot(p, d) / math.max(1e-9f, math.lengthsq(d))); if (math.length(p + d * t) > reach || Taken(lures[i].AnglerId)) continue;
                     f.AnglerId = lures[i].AnglerId; f.CastId = lures[i].CastId; Mouth.Begin(a.Kind, ref f, rigs[i], lures[i].FlashIntensity, lures[i].WobbleHz, time);
                     Tell(a, new Verdict { Reason = TraceReason.Took, Sense = f.BaitSense, Signal = f.Belief, Threshold = Mind.Take, Token = f.BaitToken }, time); f.Activity = FishActivity.Strike;
-                    SpineShape.Build(a.Kind, f.Length, f.Kg, out a.Shape); a.Bones = SpineState.At(after, f.Forward, f.Up, f.Vel, !a.Kind.Flat); a.HasBones = true; a.Micro = 0; a.Netted = a.HasNet = a.SawBoat = a.NetTouch = a.TouchTold = false; a.Hold = default; a.Last = new SpineOutput { Mouth = after, MouthVelocity = f.Vel, Centre = f.Pos, Velocity = f.Vel, Forward = f.Forward, Up = f.Up, Wet = 1 }; mouthed.Enqueue((f.Id, f.AnglerId)); break;
+                    SpineShape.Build(a.Kind, f.Length, f.Kg, out a.Shape); a.Bones = SpineState.At(after, f.Forward, f.Up, f.Vel, !a.Kind.Flat); a.HasBones = true; a.Micro = 0; a.Netted = a.HasNet = a.SawBoat = a.NetTouch = a.TouchTold = false; a.Den = default; a.Hold = default; a.Last = new SpineOutput { Mouth = after, MouthVelocity = f.Vel, Centre = f.Pos, Velocity = f.Vel, Forward = f.Forward, Up = f.Up, Wet = 1 }; mouthed.Enqueue((f.Id, f.AnglerId)); break;
                 }
             }
         }
@@ -218,8 +218,9 @@ namespace Leviathan.FishSim
                 Tell(a, new Verdict { Reason = why, Sense = why == TraceReason.Spat && threshold == signal ? SenseChannel.Taste : SenseChannel.Touch, Signal = signal, Threshold = threshold, Token = f.BaitToken }, pull.Time);
                 if (f.Contact == HookContact.Hooked) { f.Activity = FishActivity.Hooked; f.Held = 0; f.Running = 0; world.Odors.Post(new OdorPuffEmit { Time = pull.Time, Origin = a.Last.Mouth, Concentration = 0.2f, DecayRate = 0.02f, Compound = CompoundProfile.AlarmSubstance }); }
             }
-            bool on = OnHook(f.Contact); var wish = Fight.Step(s, ref f, pull, a.Last.MusclePower, a.Here.DissolvedOxygenMgL, math.max(0f, -f.Pos.y), dt, scared, bagged, jabbed);
-            var input = new SpineInput { LineN = on ? math.normalizesafe(pull.LineDirection) * math.clamp(pull.LineTensionN, 0f, 1.5f * Mouth.Strength(s, f)) : default, Flow = a.Here.Flow, Toward = wish.Toward, Speed = wish.Speed, Strength = wish.Strength * f.Vigour, Shake = wish.Shake, SurfaceY = world.Surface.Sample(f.Pos.x, f.Pos.z, pull.Time).Height, BottomY = -a.Here.Depth };
+            bool on = OnHook(f.Contact); if (on && !bagged && s.Cover > 0f) a.Den.Look(s, f, world.Solids, -a.Here.Depth); var wish = Fight.Step(s, ref f, pull, a.Last.MusclePower, a.Here.DissolvedOxygenMgL, math.max(0f, -f.Pos.y), dt, scared, bagged, jabbed, a.Den.Open, a.Den.Way, a.Den.Calm);
+            float brace = on && !bagged && f.Contact == HookContact.Hooked && s.Cover > 0f ? a.Den.Brace(f, pull.LineTensionN, dt) : 0f;
+            var input = new SpineInput { LineN = on ? math.normalizesafe(pull.LineDirection) * math.max(0f, math.clamp(pull.LineTensionN, 0f, 1.5f * Mouth.Strength(s, f)) - brace) : default, Flow = a.Here.Flow, Toward = wish.Toward, Speed = wish.Speed, Strength = wish.Strength * f.Vigour, Shake = wish.Shake, SurfaceY = world.Surface.Sample(f.Pos.x, f.Pos.z, pull.Time).Height, BottomY = -a.Here.Depth };
             Walls(a, ref input); if (a.HasNet) Net(a, ref input, pull, dt);
             var was = a.Last; a.Last = Spine.Step(ref a.Bones, a.Shape, input, dt); if (!math.isfinite(math.csum(a.Last.Centre) + math.csum(a.Last.Velocity)) || math.length(a.Last.Velocity) > 25f) { a.Bones = SpineState.At(was.Mouth, was.Forward, was.Up, default, !s.Flat); a.Last = was; a.Last.Velocity = default; Resets++; }
             Keep(a, input.Wall0, true); Keep(a, input.Wall1, false);
@@ -404,7 +405,7 @@ namespace Leviathan.FishSim
             if (from.Length < sizeof(Packet)) return false; var p = MemoryMarshal.Read<Packet>(from); var kind = FishSpecies.Get(p.Core.Species);
             if (p.Mark != Mark || kind == null || !math.isfinite(math.csum(p.Core.Pos) + p.Core.Kg) || p.Core.Kg <= 0f || p.Core.Length <= 0f) return false;
             if (!byId.TryGetValue(p.Core.Id, out var a)) { a = new Agent { Home = this, HeardTo = soundSeen }; fish.Add(a); byId[p.Core.Id] = a; }
-            a.Kind = kind; a.F = p.Core; a.Netted = a.HasNet = a.NetTouch = a.TouchTold = false; a.SawBoat = p.Core.LastRuns > 0; a.Hold = default; a.Bones = p.Bones; a.Last = p.Last; a.HasBones = p.HasBones != 0; if (a.HasBones) SpineShape.Build(kind, a.F.Length, a.F.Kg, out a.Shape); a.Want = new Intent { Activity = a.F.Activity, HugBottom = true }; a.Pose = a.PosePrev = PoseOf(a); return true;
+            a.Kind = kind; a.F = p.Core; a.Netted = a.HasNet = a.NetTouch = a.TouchTold = false; a.Den = default; a.SawBoat = p.Core.LastRuns > 0; a.Hold = default; a.Bones = p.Bones; a.Last = p.Last; a.HasBones = p.HasBones != 0; if (a.HasBones) SpineShape.Build(kind, a.F.Length, a.F.Kg, out a.Shape); a.Want = new Intent { Activity = a.F.Activity, HugBottom = true }; a.Pose = a.PosePrev = PoseOf(a); return true;
         }
     }
 }
