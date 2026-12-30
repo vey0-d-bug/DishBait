@@ -31,12 +31,23 @@ namespace Leviathan.FishSim
         // mouth. Held = seconds since it took the bait and, once hooked, since its last run began.
         public float InMouth, Patience, Held, Depth, Tear, BaitRatio; public MouthFeel Feel; public CompoundProfile Taste; public byte Deep;
         public float BaitLength, BaitBright, BaitFlash, BaitWobble;
+        // a salmon in its river
+        public float Days, Urged;                  // days since it came into the pool; how worked up it still is by what crossed its spot, 0..1
+        public float Stale, StaleSize, StaleBright, StaleFlash, StaleWobble; // 0..1: how used it is to a thing that looks and moves like this
+        public LeapStage Leap; public byte Tries; public float LeapTimer, LeapRise, LeapGap; public float3 LeapAt, LeapGo; // leaping: where it breaks the surface and which way
         // fight
         public float Effort, ShakeTimer, LastPull; public byte Running, ShakeCount; public double HookedAt;
         public BadMemory M0, M1, M2, M3, M4, M5;
 
         public Span<BadMemory> Memories => MemoryMarshal.CreateSpan(ref M0, 6);
         public float Hunger => 1f - Full;
+
+        /// <summary>1 for the look it has got used to, towards 0 for anything else.</summary>
+        public float LikeStale(float size, float bright, float flash, float wobble)
+        {
+            if (StaleSize <= 0f) return 0f; float ds = math.log(math.max(0.005f, size) / StaleSize) / 0.3f, db = math.log(math.max(0.01f, bright) / math.max(0.01f, StaleBright)) / 0.8f, df = (flash - StaleFlash) / 0.4f, dw = (wobble - StaleWobble) / 3f;
+            return math.exp(-0.5f * (ds * ds + db * db + df * df + dw * dw));
+        }
 
         /// <summary>0..1 fear of something like this, faded by time.</summary>
         public float FearOf(float size, float bright, float flash, float wobble, float smell, double now)

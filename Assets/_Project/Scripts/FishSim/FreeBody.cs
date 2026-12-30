@@ -18,7 +18,7 @@ namespace Leviathan.FishSim
             for (int k = 1; k <= 3; k++) if (solids.Sample(p + to * (k / 3f)).Distance < room) return false; return true;
         }
 
-        public static void Step(FishSpecies s, ref FishCore f, in Intent want, IWaterField water, ISolidField solids, in WaterColumnSample here, float dt)
+        public static void Step(FishSpecies s, ref FishCore f, in Intent want, IWaterField water, ISolidField solids, in WaterColumnSample here, float dt, float surface = 0f)
         {
             float bed = -here.Depth, L = f.Length, speed = want.Speed; bool still = speed < 0.01f; float3 go = want.Toward;
             // Under the sand and out again. Only loose bottoms let it dig in.
@@ -46,11 +46,11 @@ namespace Leviathan.FishSim
             // Wanted speed over ground, and the swimming that takes in this current.
             float3 ground = go * speed; float lie = s.Flat ? s.WidthShare * L * 0.5f * (1f - 1.2f * f.Bury) : 0.3f * L, high = still ? lie : s.Flat ? 0.04f + 0.12f * L : 0.25f; bool down = f.Pos.y < bed + lie + 0.03f;
             if (want.HugBottom) ground.y = math.clamp((bed + high - f.Pos.y) * 3f, still ? -0.25f : -0.6f, 0.6f);
-            bool resting = still && down; float3 flow = here.Flow, swim = ground - flow; float cap = want.Snap || want.Activity == FishActivity.Flee ? s.Burst : math.max(s.Shamble * 1.3f, speed * 1.2f), sm = math.length(swim); if (sm > cap) swim *= cap / sm;
+            bool resting = still && down; float3 flow = here.Flow, swim = ground - flow; float cap = want.Snap || want.Activity == FishActivity.Flee ? s.BurstFor(L) : math.max(s.Shamble * 1.3f, speed * 1.2f), sm = math.length(swim); if (sm > cap) swim *= cap / sm;
             float3 aim = resting ? new float3(0, ground.y, 0) : swim + flow;
             float push = s.ThrustN * math.pow(f.Kg, 2f / 3f) * f.Vigour * (0.35f + 0.65f * f.White) / (f.Kg * 1.3f); float3 dv = aim - f.Vel; float dm = math.length(dv), most = push * dt * (resting ? 2f : 1f); f.Vel += dm > most ? dv * (most / dm) : dv;
             // Effort: easy swimming is free, sprinting drains the fast muscle.
-            float hard = math.saturate((math.length(swim) - 0.5f * s.Burst) / (0.5f * s.Burst)); if (resting) hard = 0; f.White = math.saturate(f.White - dt * hard / s.WhiteSeconds + dt * (1f - hard) / s.RecoverSeconds);
+            float hard = math.saturate((math.length(swim) - 0.5f * s.BurstFor(L)) / (0.5f * s.BurstFor(L))); if (resting) hard = 0; f.White = math.saturate(f.White - dt * hard / s.WhiteSeconds + dt * (1f - hard) / s.RecoverSeconds);
 
             // The body turns toward where it swims, no faster than it can bend.
             float3 face = resting ? (math.length(flow) > 0.08f && f.Bury < 0.2f && want.Activity == FishActivity.Forage ? -flow : f.Forward) : want.Snap || math.length(swim) < 0.05f ? go : swim; if (math.lengthsq(want.Toward) > 0.1f && speed > 0 && (want.Activity == FishActivity.Follow || want.Activity == FishActivity.Strike)) face = want.Toward;
@@ -62,7 +62,7 @@ namespace Leviathan.FishSim
             float3 next = f.Pos + f.Vel * dt; bool moves = math.lengthsq(f.Vel) > 1e-6f; if (moves && water.Sample(next).Depth < 0.2f) { f.Vel.x = f.Vel.z = 0; next = f.Pos + f.Vel * dt; }
             if (moves) next = Outside(solids, next, f.Forward, L, Girth(s, L), ref f.Vel);
             var there = water.Sample(next); float floor = -there.Depth + lie; if (next.y < floor) { next.y = floor; f.Vel.y = math.max(0, f.Vel.y); }
-            float top = -0.1f - L * 0.2f; if (next.y > top) { next.y = math.max(floor, top); f.Vel.y = math.min(0, f.Vel.y); }
+            float top = s.River ? surface + (want.Snap ? 0.1f * L : -0.05f - 0.12f * L) : -0.1f - L * 0.2f; /* a salmon that takes a fly on the surface shows its back */ if (next.y > top) { next.y = math.max(floor, top); f.Vel.y = math.min(0, f.Vel.y); }
             if (moves && solids.Sample(next).Distance < 0f && solids.Sample(f.Pos).Distance >= 0f) { next = f.Pos; f.Vel = default; } // wedged between steel and sand
             f.Pos = next;
             float effort = resting ? 0f : math.length(swim); f.TailHz = effort < 0.02f ? 0f : 0.6f + 1.1f * effort / math.max(0.1f, L); f.TailPhase = math.fmod(f.TailPhase + dt * f.TailHz * 2f * math.PI, 2f * math.PI);

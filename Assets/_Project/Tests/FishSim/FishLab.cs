@@ -34,7 +34,7 @@ namespace Leviathan.Tests.FishSim
         struct Puff { public float3 P; public float Size, Amount, Decay, Swirl; public CompoundProfile What; } readonly List<Puff> puffs = new List<Puff>(); int odorSeen;
 
         /// <summary>A stand-in for the angler: a spring for a line, a drag, and a strike at a set moment.</summary>
-        public sealed class Line { public float3 RodTip; public double StrikeAt = double.MaxValue; public float StrikeN = 20, DragN = 25, Rest = 0.2f, Out, Reel; public float Tension, Slack; public FishToTackle Last; public bool SlackLine; public readonly List<HookContact> Seen = new List<HookContact>(); public float MaxThrust, MaxSpeed; }
+        public sealed class Line { public float3 RodTip; public double StrikeAt = double.MaxValue; public float StrikeN = 20, DragN = 25, Rest = 0.2f, Out, Reel; public float Tension, Slack, Belly; /* N: the river dragging on the line keeps this much on it, whatever the angler does */ public FishToTackle Last; public bool SlackLine; public readonly List<HookContact> Seen = new List<HookContact>(); public float MaxThrust, MaxSpeed; }
 
         public FishLab() { Fish = new FishModule(this); }
         static readonly float3 A = new float3(0.32f, 0.08f, 0.10f), B = new float3(0.22f, 0.25f, 0.28f);
@@ -45,7 +45,9 @@ namespace Leviathan.Tests.FishSim
         float3 LightShare => JerseyNtu > 0 ? new float3(0.40f, 0.56f, 0.04f) : new float3(1, 1, 1) / 3f;
         public WaterGpuConstants Constants => new WaterGpuConstants { AbsorptionPerMetre = JerseyNtu > 0 ? JerseyA : A * (0.6f + 0.4f * Murk), ScatteringPerMetre = JerseyNtu > 0 ? JerseyB : B * Murk, PhaseG = 0.92f, SurfaceTempC = Temp, DeepTempC = Temp, ThermoclineDepth = 12, ThermoclineWidth = 5, SalinityPpt = 31, TurbidityNtu = 2 * Murk, SunDirection = Sky.SunDirection, SurfaceLux = Lux, FlowScale = 1 };
         bool InWreck(float x, float z) { foreach (var w in Wrecks) if (math.abs(x - w.Centre.x) < w.Half.x && math.abs(z - w.Centre.z) < w.Half.z) return true; return false; }
-        public WaterColumnSample Sample(float3 p) { float up = math.max(0.02f, p.y + DepthM); return new WaterColumnSample { Depth = DepthM, Flow = new float3(Tide * math.min(1f, math.pow(up / 3f, 0.25f)), 0, 0), Turbulence = Eddies, TempC = Temp, DissolvedOxygenMgL = Oxygen, SalinityPpt = 31, TurbidityNtu = 2 * Murk, Substrate = InWreck(p.x, p.z) ? SubstrateId.ArtificialReef : SubstrateId.Sand }; }
+        /// <summary>Set it for a river or a pool: depth, flow and turbulence at a point. Null = the flat sea.</summary>
+        public Func<float3, (float Depth, float3 Flow, float Turbulence)> Shape;
+        public WaterColumnSample Sample(float3 p) { if (Shape != null) { var r = Shape(p); return new WaterColumnSample { Depth = r.Depth, Flow = r.Flow, Turbulence = r.Turbulence, TempC = Temp, DissolvedOxygenMgL = Oxygen, Substrate = SubstrateId.Gravel }; } float up = math.max(0.02f, p.y + DepthM); return new WaterColumnSample { Depth = DepthM, Flow = new float3(Tide * math.min(1f, math.pow(up / 3f, 0.25f)), 0, 0), Turbulence = Eddies, TempC = Temp, DissolvedOxygenMgL = Oxygen, SalinityPpt = 31, TurbidityNtu = 2 * Murk, Substrate = InWreck(p.x, p.z) ? SubstrateId.ArtificialReef : SubstrateId.Sand }; }
         public void Sample(ReadOnlySpan<float3> pos, Span<WaterColumnSample> into) { for (int i = 0; i < pos.Length; i++) into[i] = Sample(pos[i]); }
         /// <summary>The farthest that any fish has felt for a wall, in its own lengths from its middle. Only counted while Watch is on.</summary>
         public float FarthestFelt; public bool Watch;
@@ -112,7 +114,7 @@ namespace Leviathan.Tests.FishSim
         {
             if (!Fish.TryGetHookedFish(angler, out var body)) { l.Out = 0; return; }
             float3 to = l.RodTip - l.Last.MouthPosition; float d = math.length(to); if (l.Out <= 0) { to = default; d = 0; l.Slack = 0; }
-            bool struck = t >= l.StrikeAt; float stretch = l.Out > 0 ? d - l.Out : 0, pull = struck && !l.SlackLine ? math.clamp(stretch * 30f, 0, l.DragN) : l.Rest; if (l.SlackLine) pull = 0; l.Out = l.Out <= 0 ? 0 : struck ? math.max(1f, l.Out - l.Reel * dt) : d; if (struck && stretch * 30f > l.DragN) l.Out = d - l.DragN / 30f;
+            bool struck = t >= l.StrikeAt; float stretch = l.Out > 0 ? d - l.Out : 0, pull = struck && !l.SlackLine ? math.clamp(stretch * 30f, 0, l.DragN) : l.Rest; if (l.SlackLine) pull = 0; else if (struck) pull = math.max(pull, l.Belly); l.Out = l.Out <= 0 ? 0 : struck ? math.max(1f, l.Out - l.Reel * dt) : d; if (struck && stretch * 30f > l.DragN) l.Out = d - l.DragN / 30f;
             bool hit = struck && t < l.StrikeAt + 0.35; if (hit && !l.SlackLine) pull = math.max(pull, l.StrikeN); l.Tension = pull; l.Slack = pull < 0.1f ? l.Slack + dt : 0;
             l.Last = body.StepMicro(new TackleToFish { Time = t, AnglerId = angler, LineTensionN = pull, LineDirection = math.normalizesafe(to, new float3(0, 1, 0)), HookPointForceN = pull, SlackSeconds = l.Slack }, dt); if (l.Out <= 0) l.Out = math.distance(l.RodTip, l.Last.MouthPosition);
             if (l.Seen.Count == 0 || l.Seen[l.Seen.Count - 1] != l.Last.Contact) l.Seen.Add(l.Last.Contact); if (t > l.StrikeAt + 0.5) { l.MaxThrust = math.max(l.MaxThrust, math.length(l.Last.ThrustN)); l.MaxSpeed = math.max(l.MaxSpeed, math.length(l.Last.MouthVelocity)); }

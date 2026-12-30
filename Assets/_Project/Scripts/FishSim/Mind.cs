@@ -48,6 +48,7 @@ namespace Leviathan.FishSim
         /// </summary>
         public static float Value(FishSpecies s, in FishCore f, in BaitSensed b, in Sensed w, double now, out TraceReason why)
         {
+            if (s.River) return River.Worth(s, f, b, w, now, out why);
             var loss = default(Loss); float wary = Wariness(s, f), sure = 1f - 1f / math.max(1f, b.Ratio), rel = b.Length / f.Length;
             float k = math.log(math.max(0.02f, rel) / s.BestPrey) / 0.75f, meal = math.exp(-0.5f * k * k); if (rel > s.LargestPrey) meal *= math.exp(-(rel - s.LargestPrey) * 20f); loss.Add(rel > s.BestPrey ? TraceReason.TooLarge : TraceReason.BelowThreshold, (1f - meal) * 0.5f);
 
@@ -96,7 +97,7 @@ namespace Leviathan.FishSim
             if (f.Activity != FishActivity.Flee && push > 0 && f.Fear > math.lerp(0.75f, 0.4f, wary))
             {
                 Tell(said, ref count, threat, by, by == SenseChannel.Hearing ? w.Sound : over, by == SenseChannel.Hearing ? math.pow(10f, startle / 20f) : 1f, f.BaitToken);
-                float3 away = -from; away.y = 0; f.FleeDir = math.normalizesafe(away, f.Forward); f.FleeTimer = Freezes(s, threat) ? FreezeSeconds + SlipAwaySeconds : 2.5f + 3f * f.Fear; Drop(ref f); f.Activity = FishActivity.Flee;
+                float3 away = -from; away.y = 0; f.FleeDir = math.normalizesafe(away, f.Forward); f.FleeTimer = Freezes(s, threat) ? FreezeSeconds + SlipAwaySeconds : s.River ? 1f + 1.5f * f.Fear : 2.5f + 3f * f.Fear; Drop(ref f); f.Activity = FishActivity.Flee;
             }
             if (f.Activity == FishActivity.Flee)
             {
@@ -107,7 +108,7 @@ namespace Leviathan.FishSim
                 {   // A fish of the wreck dives for it and stays there. It knows the way, because it lives there.
                     float3 den = f.Home - f.Pos; float d = math.length(den); if (d < KnowsHome) return new Intent { Activity = FishActivity.Flee, Toward = math.normalizesafe(den, f.Forward), Speed = d < 0.5f ? 0f : math.min(s.Burst * (0.4f + 0.6f * f.White), 0.3f + 2f * d), HugBottom = d < 0.5f };
                 }
-                if (f.FleeTimer > 0) return new Intent { Activity = FishActivity.Flee, Toward = f.FleeDir, Speed = s.Burst * (0.4f + 0.6f * f.White), HugBottom = true };
+                if (f.FleeTimer > 0) return new Intent { Activity = FishActivity.Flee, Toward = f.FleeDir, Speed = s.BurstFor(f.Length) * (0.4f + 0.6f * f.White), HugBottom = true };
                 f.Activity = FishActivity.Rest; f.GoalTimer = 0;
             }
 
@@ -123,7 +124,7 @@ namespace Leviathan.FishSim
                 float v = Value(s, f, baits[i], w, now, out var y) + (baits[i].Token == f.BaitToken ? 0.03f : 0f);
                 if (best < 0 || v > bestValue) { best = i; bestValue = v; why = y; }
             }
-            bool after = f.Chasing != 0;
+            bool after = f.Chasing != 0; if (s.River) River.Notice(s, ref f, w, baits, best, dt);
             if (best >= 0)
             {
                 var b = baits[best]; bestValue -= math.max(0f, f.ChaseTime - 20f) * 0.01f; // it doesn't go on for ever after something it can't get [E]
@@ -166,6 +167,7 @@ namespace Leviathan.FishSim
             { if (f.SoundTimer <= 0) Say(ref f, said, ref count, TraceReason.Detected, SenseChannel.Hearing, w.Sound, 1f, 0); f.SoundTimer = 3.5f; f.SoundDir = w.SoundDir; f.Bored += 0.12f; }
             if (f.SoundTimer > 0 && awake && f.Fear < 0.3f) { float3 d = f.SoundDir; d.y = 0; return new Intent { Activity = FishActivity.Investigate, Toward = math.normalizesafe(d, f.Forward), Speed = s.Shamble * 0.6f, HugBottom = true }; }
 
+            if (s.River) return River.Hold(s, ref f, w, dt);
             // ---- everyday life: look for food when hungry, else lie under the sand
             f.GoalTimer -= dt; bool hungry = f.Hunger > (f.Activity == FishActivity.Forage || f.Activity == FishActivity.Cruise ? 0.25f : 0.35f) && f.Fear < 0.35f && w.Light > 1e-3f;
             if (s.Cover > 0f)

@@ -58,6 +58,17 @@ namespace Leviathan.FishSim
         public float Curious;                     // 0..1: how much a still thing interests it, next to one that moves. For a fish that also scavenges
         public float Wariness;                    // 0..1, the middle of the species
 
+        // A salmon back from the sea. All 0 for a fish that lives by eating.
+        public float Urge;                        // how readily it snaps at something that crosses its spot, with no thought of food
+        public float Reach;                       // m: how far from its lie it goes for that without a second thought
+        public float FlyPace;                     // m/s over ground: the speed that provokes it most
+        public float FreshDays;                   // days in the pool after which most of the urge it came with is gone
+        public float LieFlow;                     // m/s: the current it likes to lie in
+        public float BurstGrows;                  // top speed grows with length to this power, from Burst at 0.55 m
+        public float TurnSeconds;                 // s: after taking a fly it closes its mouth and turns down with it. Until it has, a pull takes the fly away. For a fish of 0.6 m
+        public float KeepsFly = 1f;               // times as long as others would hold something without taste
+        public bool River => Urge > 0f;           // it eats nothing, holds a lie in the current and leaps
+
         // Mouth and jaw
         public float GapeShare;                   // length of bait it takes with the first snap, as a share of its own length
         public float GrabRadius;                  // how far from the mouth the snap reaches, share of length
@@ -69,6 +80,12 @@ namespace Leviathan.FishSim
         public float WhiteSeconds;                // full effort until the fast muscle is empty
         public float RecoverSeconds;              // to refill it in water with plenty of oxygen
 
+        // Outline for the skeleton, nose to tail tip: how high and how thick, as shares of length. Null = the outline of the sea bass, or of the flounder for a flat one.
+        public double[] HighAt, High, ThickAt, Thick;
+
+        public float Quick = 1f, Power = 1f;      // tail beats of a hooked one at full speed, and the pull of its muscles, next to a flounder or sea bass
+
+        public float BurstFor(float length) => BurstGrows == 0f ? Burst : Burst * math.pow(length / 0.55f, BurstGrows);
         public float LengthFor(float kg) => math.pow(kg / LengthCoeff, 1f / 3f);
         float3 bandsA, bandsB;
         /// <summary>How much each colour channel takes from the 620, 530 and 450 nm bands.</summary>
@@ -120,6 +137,30 @@ namespace Leviathan.FishSim
             ThrustN = 16f, WhiteSeconds = 22f, RecoverSeconds = 800f, RunsAt = 0.3f, // [E]: it answers every steady pull with another dig
         };
 
-        public static FishSpecies Get(ushort id) => id == SummerFlounderId ? SummerFlounder : id == BlackSeaBassId ? BlackSeaBass : null;
+        public const ushort AtlanticSalmonId = 9;  // the next free number in SpeciesId in the game
+
+        /// <summary>A salmon on its way up a river. It has stopped eating, so nothing here is about food: see River.cs.</summary>
+        public static readonly FishSpecies AtlanticSalmon = new FishSpecies
+        {
+            Id = AtlanticSalmonId, Name = "Atlantic salmon",
+            LengthCoeff = 11.6f,                                                     // [M] FishBase: 0.01023 g/cm^3.03, total length, as a cube law for 50 to 100 cm
+            DepthShare = 0.205f, WidthShare = 0.115f, BladderShare = 0.045f, ExcessWeight = 0f, // [E] from photographs; [E]
+            HighAt = new[] { 0, .05, .12, .20, .30, .42, .55, .68, .78, .86, .91, 1 }, High = new[] { .025, .075, .125, .165, .195, .205, .19, .16, .115, .085, .10, .20 }, // [E]
+            ThickAt = new[] { 0, .05, .12, .20, .30, .42, .55, .68, .80, .88, 1 }, Thick = new[] { .02, .055, .085, .105, .115, .115, .10, .075, .045, .022, .004 },     // [E]
+            ConePeakNm = new float2(518, 578), ConeWeight = new float2(1f, 1f),      // [R] green and red cones of salmonids; weights [E]
+            HalfLight = 3f, HalfLightNight = 0.4f, Acuity = 0.14f, BestContrast = 0.02f, // [E]; [R] cod
+            HearAccel = 4e-5f, HearFlatTo = 200f, HearTop = 800f, HearPascal = 0.045f, CalmDb = 14f, // [M] adults of 40 cm: 93 dB re 1 uPa at 200 Hz, 129 at 800; the first number is the same sound as movement; calm [E]
+            SkinFlow = 4e-5f, CanalAccel = 1e-3f,                                    // as flounder [E], [R]
+            SmellFed = 4.4e-4f, SmellStarved = 4.4e-4f,                              // [E]: with no appetite nothing sharpens its nose for food
+            Crawl = 0.15f, Shamble = 1.3f, Glide = 1.0f, Strike = 1.7f, StrikeRange = 0.30f, // [E]
+            Burst = 4.1f, BurstGrows = 0.5f,                                         // [M] Colavecchia 1998: 4.13 m/s was the fastest of wild fish of about 50 cm; growth with length [E]
+            TempOpt = 12f, TempWidth = 5.5f, MinOxygen = 3.5f,                         // [E], so that the urge falls from 16 C on and is mostly gone at 20: rod catches in Ireland were best below 16 C, and in Newfoundland fell as the river warmed [M]
+            BestPrey = 0.06f, LargestPrey = 0.3f, MealShare = 0f, DigestHours = 1f, Wariness = 0.3f, LineShy = 0.6f, // [E]
+            Urge = 0.44f, Reach = 1.6f, FlyPace = 0.6f, FreshDays = 5f, LieFlow = 0.3f, TurnSeconds = 0.9f, KeepsFly = 2.2f, // [E]; it lies in about 0.2 m/s, 1.3 m deep and within a metre of a boulder [M] in the Miramichi basin
+            GapeShare = 0.12f, GrabRadius = 0.08f, JawN = 38f, Quick = 2.2f, Power = 2f,                      // [E]
+            ThrustN = 26f, WhiteSeconds = 24f, RecoverSeconds = 700f,                // [E]
+        };
+
+        public static FishSpecies Get(ushort id) => id == SummerFlounderId ? SummerFlounder : id == BlackSeaBassId ? BlackSeaBass : id == AtlanticSalmonId ? AtlanticSalmon : null;
     }
 }
