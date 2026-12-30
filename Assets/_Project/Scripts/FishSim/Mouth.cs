@@ -82,7 +82,7 @@ namespace Leviathan.FishSim
         public static float Sawing(FishSpecies s, in FishCore f, in TackleToFish pull, float shake, float dt)
         {
             if (s.Teeth <= 0f || f.Contact != HookContact.Hooked || pull.LineTensionN <= 0f) return 0f;
-            float across = f.Deep != 0 ? 1f : 0.2f * math.saturate((f.InMouth - HookAt) / (1f - HookAt)), bend = 0.2f + 0.8f * math.saturate(0.5f - 0.5f * math.dot(math.normalizesafe(pull.LineDirection), f.Forward)), slides = 0.004f + 0.08f * math.abs(shake);
+            float across = f.Deep != 0 ? 1f : 0.045f * math.saturate((f.InMouth - HookAt) / (1f - HookAt)), bend = 0.2f + 0.8f * math.saturate(0.5f - 0.5f * math.dot(math.normalizesafe(pull.LineDirection), f.Forward)), slides = 0.004f + 0.08f * math.abs(shake);
             return s.Teeth * across * bend * pull.LineTensionN * slides * dt;
         }
 

@@ -209,7 +209,7 @@ namespace Leviathan.FishSim
             TempOpt = 20.5f, TempWidth = 5f, MinOxygen = 2.5f,                       // [M] wants 19 to 22 C, stressed at 11.9 and 29.2; [E]
             BestPrey = 0.24f, LargestPrey = 0.55f,                                   // [M] juveniles swallow prey of up to 0.35 of their length whole and bite pieces off anything bigger
             MealShare = 0.06f, DigestHours = 10f, Wariness = 0.15f, LineShy = 0.5f,  // [E]
-            GapeShare = 0.20f, GrabRadius = 0.09f, JawN = 38f, CarryOff = 0.8f, Careless = 2f, Teeth = 1f, // [E]
+            GapeShare = 0.20f, GrabRadius = 0.09f, JawN = 38f, CarryOff = 0.8f, Careless = 5f, Teeth = 1f, // [E]
             ThrustN = 30f, WhiteSeconds = 30f, RecoverSeconds = 700f, TrophyKg = 4.5f, RunsAt = 0.6f, // [E]
         };
 

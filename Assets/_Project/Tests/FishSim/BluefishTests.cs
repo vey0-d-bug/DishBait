@@ -61,6 +61,12 @@ namespace Leviathan.Tests.FishSim
             foreach (var s in r) Assert.Greater(s.Up, -10.5f, "above the cold layer");
         }
 
+        [Test] public void ASchoolComesPastAFewTimesAnHour()
+        {
+            var passes = new int[4]; System.Threading.Tasks.Parallel.For(0, 4, i => { var w = Sea(); var home = new float2(37 * i, -21 * i); w.Fish.Populate(B, 3, home, 4, 2.6f, 1.8f, 4.5f, 11 + (uint)i); bool here = true; int t = 0; w.Run(3600, () => { if (++t % 60 != 0) return false; float d = All(w).Min(a => math.distance(a.Position.xz, home)); if (!here && d < 25) { here = true; passes[i]++; } else if (d > 45) here = false; return false; }); });
+            TestContext.WriteLine("times within 25 m of the reef in an hour, four schools: " + string.Join(" ", passes)); foreach (int p in passes) Assert.That(p, Is.InRange(1, 15));
+        }
+
         static int Crowd(RigDescriptor rig, Func<double, float3> path, out string no, float lux = 60000, Action<FishLab, Bait> change = null)
         {   // A school of twelve comes by the bait. Counted is whether one of them takes it.
             int took = 0; var why = new Dictionary<TraceReason, int>(); object key = new object();
@@ -77,8 +83,12 @@ namespace Leviathan.Tests.FishSim
 
         static (FishLab w, FishLab.Line l, uint id) Bite(float bait, uint seed)
         {
-            var w = Sea(); uint id; for (; ; seed++) { id = w.Fish.Add(B, 2.6f, new float3(-3, -6, 0), seed); if (Core(w, id).Full < 0.3f) break; w.Fish.Remove(id); }
-            w.Baits.Add(new Bait { Rig = Bait.Squid(1, bait), Path = t => new float3(0.2f * (float)t, -6, 0), Wobble = 2, Flash = 0.3f, Smells = true }); var l = w.Lines[1] = new FishLab.Line { RodTip = new float3(12, 2, 0), DragN = 25, StrikeN = 22, Rest = 0.1f }; w.Run(120, () => w.Heard(TraceReason.Took)); Assert.IsTrue(w.Heard(TraceReason.Took), w.Story()); return (w, l, id);
+            for (int tries = 0; tries < 30; tries++, seed++)
+            {   // a lone fish on its rounds may well swim the other way
+                var w = Sea(); uint id = w.Fish.Add(B, 2.6f, new float3(-2, -6, 0), seed); if (Core(w, id).Full > 0.4f) continue;
+                w.Baits.Add(new Bait { Rig = Bait.Squid(1, bait), Path = t => new float3(0.2f * (float)t, -6, 0), Wobble = 2, Flash = 0.3f, Smells = true }); var l = w.Lines[1] = new FishLab.Line { RodTip = new float3(12, 2, 0), DragN = 25, StrikeN = 22, Rest = 0.1f }; w.Run(30, () => w.Heard(TraceReason.Took)); if (w.Heard(TraceReason.Took)) return (w, l, id);
+            }
+            throw new AssertionException("no bite in 30 tries");
         }
         [Test] public void ALongStripLosesItsTailWithoutAHook()
         {

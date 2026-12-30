@@ -262,3 +262,56 @@ The 304 fish were timed both around one player and split around eight players 70
 - The skeleton of a hooked fish touches steel at its head, middle and tail only, so a tail fin can still poke into a sharp corner. The line itself isn't stopped by steel here; that belongs to workstream 02.
 - Fish don't notice each other, apart from not sharing one hook.
 - In the hooked body, water forces at large angles, or above 4 m/s, fall back to plain drag [E].
+
+## Bluefish
+
+Id 12. The first fish here that lives in open water, in a school, and has teeth. Numbers and marks are in `FishSpecies.cs`; jaw, endurance, hearing and speeds on the hook are estimates [E]. Sources: next-three-fish.md in the project files (jersey-sea-life).
+
+**The school** (`Mind.Together`, `FishModule.Mates`). Each fish sees its mates as far as the water lets it, at most 7 m, or feels them with its side line at night within 3 body lengths. It keeps its gap, swims the way the others swim and closes up when they get ahead. No one leads. Fish of one `Populate` call share their home waters and know the same rounds: a new place within 140 m every 100 s [E]. So mates that lost each other meet again. They keep above the cold layer because cold water makes them swim up. Seeing mates feed makes a fish half as wary [E].
+
+**The bite.** It takes fast bait by sight in daylight. A bait up to about 0.30 of its length goes in whole. Of a longer one it shears off the back end within 0.25 s and is gone, without touching the hook. `TryTakeBittenOff(anglerId, out share)` tells how much is missing.
+
+**The teeth.** `TryTakeTeeth(anglerId, out work)` gives the work of the teeth on the leader since the last call, in N m. A swallowed hook leaves the leader across the whole row, a hook in the corner of the jaw 4.5 % of that [E]. Shaking the head and swimming away from the pull add to it. The tackle turns the work into a cut: `TackleModule.Teeth`, where 15 N m cuts 0.5 mm fluorocarbon [E] and 1 mm takes 60. No dice anywhere.
+
+### What the game has to do
+
+1. Add id 12 to `SpeciesId` in Core/Species.cs, with price, name and model. The pivot is 47 % of the length behind the nose.
+2. In Reef/ReefSim.cs, after the fish's 60 Hz step, for each angler this PC runs: `if (Fish.TryTakeTeeth(id, out float work)) Rods.Teeth(id, work);`. Without this line bluefish never cut a leader.
+3. Call `Populate` once for one school. The sheet suggests 20 to 40 fish; counts belong to the architecture thread. Two schools with the same centre would swim the same rounds.
+4. Show the shortened bait after `TryTakeBittenOff`, if wanted. The rig itself doesn't get shorter yet.
+
+### Results, .NET outside Unity
+
+| School of 30, 10 minutes, two seeds each | Day | Night |
+|---|---|---|
+| Distance to the nearest mate, middle | 0.59 m | 1.05 to 1.08 m |
+| Half of them within, from the middle of the school | 1.2 to 1.3 m | 2.7 to 2.9 m |
+| Speed | 0.90 m/s | 0.58 m/s |
+| Depth, middle (cold layer at 10 m) | 4.7 to 5.8 m | 4.9 to 5.6 m |
+
+Four schools came within 25 m of the middle of their waters 5 to 9 times in an hour.
+
+| A school of 12 starts 5 m away, 60 s | Schools with a bite, of 24 |
+|---|---|
+| Metal wound at 1.8 m/s, 6 m down | 24 |
+| The same in thick water | 13 |
+| The same at night | 12 |
+| Metal hanging still | 0 |
+| 12 cm squid strip drifting 6 m down | 24 |
+| The same on the bottom, in the cold | 1 |
+
+| Whole fights on the reef's own water, 0.5 mm fluorocarbon, 8 each | Hook to net, middle (range) | Landed |
+|---|---|---|
+| 1.8 kg, struck after 0.3 s, slightly earlier settings | 17 s (16 to 25) | 8 |
+| 2.6 kg, struck after 0.3 s, slightly earlier settings | 27 s (23 to 44) | 8 |
+| 4.5 kg, struck after 0.3 s | 177 s (169 to 203) | 7, one cut the leader |
+| 2.6 kg, given line for 5 s | the 3 with a hook in the jaw: 37 to 58 s | 3; the 5 that swallowed it cut the leader in 14 to 20 s |
+
+Smooth dogfish, skate, sea bass and flounder: 12 whole fights came out number for number as before.
+
+### Known limits
+
+- There are no small fish in the reef for the school to chase into the wreck.
+- They don't jump on the hook.
+- A long-shanked hook doesn't protect the leader yet. The rig has no shank length; the rod and line thread offered to add one.
+- A school that sees a wrecked mate doesn't react to it, and fish of other kinds don't fear bluefish.
