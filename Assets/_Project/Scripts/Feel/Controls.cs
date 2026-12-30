@@ -102,17 +102,18 @@ namespace Leviathan.Feel
         }
     }
 
-    /// <summary>The right trigger is the reel handle: heavier with the pull, and it ratchets when the drag gives line. The left is the thumb on the spool: it shivers harder and faster as loose line builds up, and stands firm while the spool is knotted.</summary>
+    /// <summary>The right trigger is the reel handle: heavier with the pull, and it ratchets when the drag gives line. The left is the thumb on the spool: it shivers harder and faster as loose line builds up, and stands firm while the spool is knotted. With the net in the hand the right trigger lifts it, and pushes back with the weight in the mesh.</summary>
     public sealed class TriggerFeel
     {
-        public TriggerEffect Right { get; private set; } = TriggerEffect.None; public TriggerEffect Left { get; private set; } = TriggerEffect.None; float load, slip; int shown, coils;
-        public void Clear() { load = slip = 0; shown = coils = 0; Right = Left = TriggerEffect.None; }
+        public TriggerEffect Right { get; private set; } = TriggerEffect.None; public TriggerEffect Left { get; private set; } = TriggerEffect.None; float load, slip; int shown, coils, net;
+        public void Clear() { load = slip = 0; shown = coils = net = 0; Right = Left = TriggerEffect.None; }
         public void Step(in TouchLevels t, in GearFeel gear, bool freeSpool, float dt)
         {
             load += (Math.Clamp(t.DragLoad, 0, 1.2f) - load) * Math.Min(1, dt / .06f); slip += (Math.Abs(t.DragRpm) - slip) * Math.Min(1, dt / .04f); if (t.DragRpm == 0 && slip < 2) slip = 0;
+            float lift = 8 * NetFeel.Heavy(t.NetLoadN); if (!t.NetHeld || t.NetLoadN <= 0) net = 0; else if (lift > net + .75f || lift < net - .75f) net = (int)Math.Round(lift);
             // A step is only left once the load is well past it, or the trigger would chatter.
             float want = load * 8; if (want > shown + .75f || want < shown - .75f) shown = (int)Math.Round(want); shown = Math.Clamp(shown, 0, 8); float clicks = slip / 60 * gear.DragClicksPerTurn;
-            Right = clicks > 3 ? TriggerEffect.Shake(2, Math.Max(2, shown / 2 + 1), Math.Min(60, 5 * (int)Math.Ceiling(clicks / 5))) : TriggerEffect.Resist(1, shown); float much = 7 * TouchReader.Much(t.LooseTurns); if (t.LooseTurns <= 0) coils = 0; else if (much > coils + .75f || much < coils - .75f) coils = (int)Math.Round(much);
+            Right = t.NetHeld ? TriggerEffect.Resist(1, net) : clicks > 3 ? TriggerEffect.Shake(2, Math.Max(2, shown / 2 + 1), Math.Min(60, 5 * (int)Math.Ceiling(clicks / 5))) : TriggerEffect.Resist(1, shown); float much = 7 * TouchReader.Much(t.LooseTurns); if (t.LooseTurns <= 0) coils = 0; else if (much > coils + .75f || much < coils - .75f) coils = (int)Math.Round(much);
             Left = t.TangleTurns > 0 ? TriggerEffect.Resist(0, 8) : coils > 0 ? TriggerEffect.Shake(1, 1 + coils, 15 + 5 * coils) : freeSpool ? TriggerEffect.Resist(3, 2) : TriggerEffect.None;
         }
     }

@@ -26,7 +26,20 @@ namespace Leviathan.Feel
         public readonly float MassPerMetre => LineDensity * 1000f * (float)Math.PI * .25f * LineDiameterMm * LineDiameterMm * 1e-6f;
     }
 
-    public enum CueKind : byte { Knock, Grain, WeedPop, Bite, SlackDrop, DragClick, LooseCoil, Tangle, TangleTurn, TangleFree }
+    public enum CueKind : byte { Knock, Grain, WeedPop, Bite, SlackDrop, DragClick, LooseCoil, Tangle, TangleTurn, TangleFree, HeadShake, NetWater, NetHull, NetKick, NetCreak, NetDrain }
+
+    /// <summary>
+    /// Finds the single blows in a push that never quite stops. A fish on the line pushes in every step; what a hand notices is each swing of it: a clear rise, passed on when it falls again or after 50 ms.
+    /// </summary>
+    public struct Beat
+    {
+        float low, peak, age; bool rising;
+        public bool Step(float push, float least, float dt, out float blow)
+        {
+            blow = 0; if (!rising) { low = Math.Min(low, push); if (push < 2 * low + least) return false; rising = true; peak = push; age = 0; return false; }
+            peak = Math.Max(peak, push); age += dt; if (push > .6f * peak && age < .05f) return false; blow = peak; low = push; rising = false; return true;
+        }
+    }
 
     /// <summary>One thing the hand should notice. Haptics, rumble, sound, rod-tip shake and the line meter are all made from these, so no player gets more than another.</summary>
     public struct Cue
@@ -39,12 +52,16 @@ namespace Leviathan.Feel
         /// <summary>Hz and seconds of the knock in the grip.</summary>
         public float Hz, Decay;
         public double Time;
+        /// <summary>Comes from the landing net, so it is in the other hand and not on the line.</summary>
+        public readonly bool OfNet => Kind >= CueKind.NetWater;
     }
 
     /// <summary>What goes on all the time, between cues.</summary>
     public struct TouchLevels
     {
         public float TensionN, DragLoad, DragRpm, RubStrength, RubHz, WobbleHz, SlackSeconds, SpoolRpm, LooseTurns, TangleTurns;
+        /// <summary>The landing net: weight in the mesh, and 0..1 of water pushing on it and of the hoop rubbing along a hull. NetHeld is false while a mate holds it.</summary>
+        public float NetLoadN, NetPush, NetScrape; public bool NetHeld, NetFish;
         /// <summary>Rod-tip acceleration without gravity and slow swings, m/s2: across the rod and up.</summary>
         public float Across, Up;
     }
@@ -70,20 +87,21 @@ namespace Leviathan.Feel
 
         public GearFeel Gear = GearFeel.Default; public TouchLevels Levels;
         readonly Cue[] cues = new Cue[64]; int count; public ReadOnlySpan<Cue> Cues => cues.AsSpan(0, count);
-        float lastBite, sinceBite = 1, sinceTouch = 1, mean, clicks, bumps, weedTension, coils, knots; bool slack; SubstrateId last; float3 slow; bool started; uint pattern = 1;
+        /// <summary>The fish is on the hook. Its tugs are then a fight and no longer a bite.</summary>
+        public bool Hooked; Beat tug; float sinceTouch = 1, mean, clicks, bumps, weedTension, coils, knots; bool slack; SubstrateId last; float3 slow; bool started; uint pattern = 1;
 
-        public void Clear() { count = 0; Levels = default; lastBite = 0; sinceBite = sinceTouch = 1; mean = clicks = bumps = weedTension = coils = knots = 0; slack = false; last = SubstrateId.None; slow = default; started = false; pattern = 1; }
+        public void Clear() { count = 0; Levels = default; tug = default; Hooked = false; sinceTouch = 1; mean = clicks = bumps = weedTension = coils = knots = 0; slack = false; last = SubstrateId.None; slow = default; started = false; pattern = 1; }
 
         /// <summary>Starts a new micro step. Several frames may follow when 02 ran ahead.</summary>
         public void Begin() => count = 0;
 
         /// <summary>A step without a frame: nothing is in the player's hands.</summary>
-        public void Idle() { Levels = default; mean *= .97f; started = false; last = SubstrateId.None; lastBite = 0; }
+        public void Idle() { Levels = default; mean *= .97f; started = false; last = SubstrateId.None; tug = default; }
 
         /// <summary>lureSpeed in m/s and wobble in Hz come from the lure telemetry. rodRight is the direction across the rod, in the world.</summary>
         public void Step(in TactileTelemetryFrame f, float lureSpeed, float wobbleHz, float3 rodRight)
         {
-            Reel(f, !started); float pass = Gear.Passes; sinceBite += Dt; sinceTouch += Dt;
+            Reel(f, !started); float pass = Gear.Passes; sinceTouch += Dt;
             // Below about 20 Hz a grip can't show it, and the rod on screen already does.
             if (!started) { slow = f.RodTipAccel; mean = f.LineTensionN; started = true; } float k = 1 - (float)Math.Exp(-2 * Math.PI * 20 * Dt); slow = new float3(slow.x + (f.RodTipAccel.x - slow.x) * k, slow.y + (f.RodTipAccel.y - slow.y) * k, slow.z + (f.RodTipAccel.z - slow.z) * k);
             float ax = f.RodTipAccel.x - slow.x, ay = f.RodTipAccel.y - slow.y, az = f.RodTipAccel.z - slow.z; Levels.Across = ax * rodRight.x + ay * rodRight.y + az * rodRight.z; Levels.Up = ay;
@@ -93,8 +111,7 @@ namespace Leviathan.Feel
             bool gone = f.LineTensionN < .25f * mean; if (gone && !slack && mean > 1f) Add(CueKind.SlackDrop, SubstrateId.None, Math.Clamp(mean / 10f, .3f, 1) * pass, 0, 0, 0, f.Time);
             slack = gone && (slack || mean > 1f); Levels.SlackSeconds = f.LineTensionN < .2f ? Levels.SlackSeconds + Dt : 0; mean += (f.LineTensionN - mean) * (1 - (float)Math.Exp(-Dt / .2f)); Levels.TensionN = f.LineTensionN;
 
-            if (f.BiteImpulse > .0008f && (f.BiteImpulse > lastBite * 1.2f || sinceBite > .04f)) { Add(CueKind.Bite, SubstrateId.None, Size(f.BiteImpulse, FullBite) * pass, 0, 260, .009f, f.Time); sinceBite = 0; }
-            lastBite = f.BiteImpulse;
+            if (tug.Step(f.BiteImpulse, .0008f, Dt, out float blow)) { if (Hooked) Add(CueKind.HeadShake, SubstrateId.None, Size(blow, FullBite) * pass, 0, 140, .016f, f.Time); else Add(CueKind.Bite, SubstrateId.None, Size(blow, FullBite) * pass, 0, 260, .009f, f.Time); }
             Bottom(f, lureSpeed, pass);
 
             float turn = Math.Abs(f.DragRpm) / 60f * Gear.DragClicksPerTurn * Dt; if (turn > 0) { float from = clicks; clicks += turn; for (int i = 1; i <= (int)clicks; i++) Add(CueKind.DragClick, SubstrateId.None, Math.Clamp(.25f + .5f * f.DragLoad, 0, 1), Math.Clamp((i - from) / turn, 0, .999f), 200, .004f, f.Time); clicks -= (int)clicks; }
@@ -141,7 +158,9 @@ namespace Leviathan.Feel
         float Next() { pattern ^= pattern << 13; pattern ^= pattern >> 17; pattern ^= pattern << 5; return (pattern & 0xFFFFFF) / 16777216f; }
         void Add(CueKind kind, SubstrateId s, float strength, float offset, float hz, float decay, double time)
         {
-            if (count == cues.Length || strength <= .004f) return; cues[count++] = new Cue { Kind = kind, Substrate = s, Strength = Math.Min(1, strength), Offset = offset, Hz = hz, Decay = decay, Time = time };
+            Add(new Cue { Kind = kind, Substrate = s, Strength = Math.Min(1, strength), Offset = offset, Hz = hz, Decay = decay, Time = time });
         }
+        /// <summary>One more cue for this micro step, from outside the touch signal. Call it after the step.</summary>
+        public void Add(in Cue c) { if (count < cues.Length && c.Strength > .004f) cues[count++] = c; }
     }
 }

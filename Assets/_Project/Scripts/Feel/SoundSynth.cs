@@ -15,8 +15,8 @@ namespace Leviathan.Feel
     {
         const int Rate = Knocks.Rate, Block = HapticSynth.Block;
         struct Burst { public Band Noise; public float Hz, Q, Tone, Gain, Left, Right, Attack, Length, Age; public int Wait; public double Phase; public bool Lasting; }
-        readonly Knocks knocks = new(48); readonly Burst[] bursts = new Burst[24]; Band hiss, rub; float hissLevel, rubLevel, humLevel, dull, whine, rpm; double spin; double p1, p2, p3; float l1, r1; uint pieces;
-        public void Clear() { knocks.Clear(); Array.Clear(bursts, 0, bursts.Length); hissLevel = rubLevel = humLevel = whine = rpm = 0; }
+        readonly Knocks knocks = new(48); readonly Burst[] bursts = new Burst[24]; Band hiss, rub, sweep, along; float sweepLevel, alongLevel;  float hissLevel, rubLevel, humLevel, dull, whine, rpm; double spin; double p1, p2, p3; float l1, r1; uint pieces;
+        public void Clear() { knocks.Clear(); Array.Clear(bursts, 0, bursts.Length); hissLevel = rubLevel = humLevel = whine = rpm = sweepLevel = alongLevel = 0; }
 
         /// <summary>
         /// The hum of a line in wind. The wind sheds eddies at .2 x speed / thickness, and the line answers with the nearest notes it has as a string,
@@ -61,6 +61,22 @@ namespace Leviathan.Feel
             float len = lasting ? .1f : Math.Clamp(e.DurationSeconds, .02f, 3); bursts[at] = new Burst { Noise = new Band(pieces += 0x9E3779B9), Hz = mid, Q = q, Gain = g, Left = left, Right = rgt, Attack = lasting ? .03f : .002f, Length = len, Wait = wait, Lasting = lasting, Tone = e.Type is ImpulseType.MotorWhine or ImpulseType.LineHum ? .7f : 0, Phase = e.Time * mid % 1 };
         }
 
+        /// <summary>The hoop meeting water or hull, and water running out of the mesh. Fish don't get these: this is only for the ears. Levels are our own estimates.</summary>
+        public void Hear(in NetSound s, in Ears ears)
+        {
+            float db = (float)Math.Log10(Math.Max(.01f, s.Speed)); Hear(s.Kind switch
+            {
+                CueKind.NetHull => new AcousticImpulseEvent { Origin = s.At, Type = ImpulseType.HullBang, FreqHzBand = new float2(230, 900), SplDb = 140 + 25 * db, DurationSeconds = .06f },
+                CueKind.NetDrain => new AcousticImpulseEvent { Origin = s.At, Type = ImpulseType.SurfacePop, FreqHzBand = new float2(900, 5000), SplDb = 122 + 20 * db, DurationSeconds = .6f },
+                _ => new AcousticImpulseEvent { Origin = s.At, Type = ImpulseType.Splashdown, FreqHzBand = new float2(250, 2500), SplDb = 136 + 30 * db, DurationSeconds = .12f + .1f * Math.Min(3, s.Speed) },
+            }, ears);
+        }
+        /// <summary>What the net's own mesh and handle make heard: a wet slap for a kick, a tick of the handle for weight.</summary>
+        public void Net(in Cue c)
+        {
+            if (c.Kind == CueKind.NetKick) { knocks.Add(240, .016f, .20f * c.Strength, 0, .8f, 1, .75f); knocks.Add(95, .03f, .12f * c.Strength, 0, .8f, 1); } else if (c.Kind == CueKind.NetCreak) knocks.Add(620, .012f, .10f * c.Strength, 0, .8f, 1, .25f);
+        }
+
         /// <summary>airMetres = line between rod tip and water. windAcross = wind across it, m/s. lineSpeed = through the guides, m/s.</summary>
         public void Render(ReadOnlySpan<Cue> cues, in TouchLevels t, in GearFeel gear, float airMetres, float windAcross, float lineSpeed, bool underWater, Span<float> stereo)
         {
@@ -74,6 +90,7 @@ namespace Leviathan.Feel
                     case CueKind.LooseCoil: case CueKind.TangleTurn: knocks.Add(900, .005f, .13f * c.Strength * air, at, 1, .8f, .55f); break;
                     case CueKind.Tangle: knocks.Add(190, .028f, .22f * c.Strength * air, at, 1, .8f, .25f); knocks.Add(1500, .008f, .12f * c.Strength * air, at, 1, .8f, .5f); break;
                     case CueKind.TangleFree: knocks.Add(700, .010f, .14f * c.Strength * air, at, 1, .8f, .2f); break;
+                    case CueKind.HeadShake: knocks.Add(Math.Min(gear.TopHz, 340), .014f, .07f * c.Strength, at, 1, 1, .15f); break;
                     case CueKind.Bite: knocks.Add(Math.Min(gear.TopHz, 620), .010f, .15f * c.Strength, at, 1, 1, .15f); break;
                 }
             }
@@ -86,9 +103,10 @@ namespace Leviathan.Feel
             }
             dull += ((underWater ? .055f : 1) - dull) * .2f; bool sings = goHum > 0 || humLevel > 1e-4f, rubs = goRub > 0 || rubLevel > 1e-4f, hisses = goHiss > 0 || hissLevel > 1e-4f; if (notes.y > 0) last = notes;
             float goWhine = Whine(gear, t.SpoolRpm, out _) * .10f * air, goRpm = Math.Min(40000, Math.Abs(t.SpoolRpm)); bool whines = goWhine > 0 || whine > 1e-4f; if (!whines) { whine = 0; rpm = goRpm; } else if (whine <= 1e-4f) rpm = goRpm;
+            float goSweep = t.NetPush * .10f, goAlong = t.NetScrape * .09f; bool nets = goSweep + goAlong > 0 || sweepLevel + alongLevel > 1e-4f;
             for (int i = 0; i < Block; i++)
             {
-                float x = 0; if (sings) { humLevel += (goHum - humLevel) * .0004f; p1 += last.x / Rate; p2 += last.y / Rate; p3 += last.z / Rate; x += humLevel * ((float)Math.Sin(2 * Math.PI * p2) + .45f * (float)Math.Sin(2 * Math.PI * p1) + .45f * (float)Math.Sin(2 * Math.PI * p3)); }
+                float x = 0; if (nets) { sweepLevel += (goSweep - sweepLevel) * .0005f; alongLevel += (goAlong - alongLevel) * .002f; x += sweep.Next(420, 1) * sweepLevel * 2 + along.Next(1150, 1.8f) * alongLevel * 2; } if (sings) { humLevel += (goHum - humLevel) * .0004f; p1 += last.x / Rate; p2 += last.y / Rate; p3 += last.z / Rate; x += humLevel * ((float)Math.Sin(2 * Math.PI * p2) + .45f * (float)Math.Sin(2 * Math.PI * p1) + .45f * (float)Math.Sin(2 * Math.PI * p3)); }
                 // The note glides between two steps of the simulation. Two tones a little apart in strength once a turn: no spool runs perfectly true.
                 if (whines) { whine += (goWhine - whine) * .002f; rpm += (goRpm - rpm) * .004f; spin += rpm / 60 / Rate; double a = 2 * Math.PI * spin; x += whine * (.85f + .15f * (float)Math.Sin(a)) * ((float)Math.Sin(a * gear.WhinePerTurn) + .35f * (float)Math.Sin(2 * a * gear.WhinePerTurn)); }
                 if (hisses) { hissLevel += (goHiss - hissLevel) * .001f; x += hiss.Next(hissHz, 2.2f) * hissLevel; } if (rubs) { rubLevel += (goRub - rubLevel) * .002f; x += rub.Next(Math.Max(60, t.RubHz * 3), 1.2f) * rubLevel * 3; }

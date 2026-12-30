@@ -202,5 +202,73 @@ namespace Leviathan.Tests
         {
             if (t < 2) { f.SpoolRpm = 11000 * Math.Min(1, t / .25f) * (1 - .25f * Math.Max(0, t - .25f)); f.LooseTurns = Math.Max(0, t - .8f) * 5; } else f.TangleTurns = Math.Max(0, 6 - (t - 2) * 2.5f); return f;
         }
+
+        // ---- the landing net. The real rod, fish and net were run against this too, on the branch that joins them; see docs/FEEL.md.
+        const uint Nobody = uint.MaxValue; static readonly quaternion Level = new() { value = new float4(0, 0, 0, 1) };
+        /// <summary>One angler on foot at the origin, a net at a height, and what it did.</summary>
+        sealed class Netting
+        {
+            public readonly TestTrip T = new() { Cast = 1 }; public readonly List<Cue> Cues = new(); public float Hands, Ears; public TestWorld W => T.World; public FeelModule M => T.Module; readonly float[] ear = new float[400];
+            public Netting() { W.Seats.Add(new AnglerSeat { AnglerId = 1, BoatId = Nobody, BodyRotation = Level }); M.Anglers = W; M.Ears = new Ears { Position = new float3(0, 1.6f, 0), Rotation = Level }; W.Wind = default; M.ToHands = b => Hands = Math.Max(Hands, b.Max(Math.Abs)); T.EachMicro = () => { Cues.AddRange(M.Touch.Cues.ToArray()); M.ToEars.Read(ear); Ears = Math.Max(Ears, ear.Max(Math.Abs)); }; }
+            public void Go(float seconds, Func<float, float3> hoop, float load = 0, uint fish = Nobody, Func<int, float> kick = null, uint who = 1)
+            {
+                float start = 0; Cues.Clear(); Hands = Ears = 0; int n = (int)Math.Round(seconds * 60); for (int i = 0; i < n; i++) { float t = start + i / 60f; W.NetsOut.Clear(); W.NetsOut.Add(new LandingNetState { Time = T.Time, AnglerId = who, HoopPosition = hoop(t), HoopRotation = Level, FishInside = fish, LoadN = load, InHand = 1 }); if (kick != null) W.Fight.Fish = new FishToTackle { Time = T.Time, FishId = 7, AnglerId = 1, Contact = HookContact.Hooked, MassKg = 1.4f, HeadshakeImpulse = kick(i) }; T.Run(1 / 60f, 0, _ => new float3(3, 1, 3)); }
+            }
+            public int Count(CueKind k) => Cues.Count(c => c.Kind == k);
+        }
+        [Test] public void TheHoopSplashesOnceWhereTheWaterIsAndHarderWhenFaster()
+        {
+            var slow = new Netting(); slow.Go(1, t => new float3(0, .5f - t, 1)); Assert.That(slow.Count(CueKind.NetWater), Is.EqualTo(1)); var fast = new Netting(); fast.Go(.3f, t => new float3(0, .5f - 3 * t, 1)); Cue Hit(Netting n) => n.Cues.Single(c => c.Kind == CueKind.NetWater); Assert.That(Hit(fast).Strength, Is.GreaterThan(Hit(slow).Strength * 2)); Assert.That(fast.Hands, Is.GreaterThan(slow.Hands)); Assert.That(fast.Ears, Is.GreaterThan(.02));
+            var high = new Netting(); high.W.Swell = -2; high.Go(1, t => new float3(0, .5f - t, 1)); Assert.That(high.Count(CueKind.NetWater), Is.Zero, "the wave trough is below the net"); var began = new Netting(); began.Go(.5f, _ => new float3(0, -1, 1)); Assert.That(began.Count(CueKind.NetWater), Is.Zero, "it was in the water when we first saw it");
+        }
+        [Test] public void WaterPushesOnANetThatIsSweptAndNotOnOneThatRests()
+        {
+            var n = new Netting(); n.Go(1, _ => new float3(0, -.5f, 1)); Assert.That(n.M.Touch.Levels.NetPush, Is.LessThan(.01)); n.Go(.5f, t => new float3(t * 2, -.5f, 1)); Assert.That(n.M.Touch.Levels.NetPush, Is.GreaterThan(.3)); n.Go(.5f, t => new float3(t * 2, 1, 1)); Assert.That(n.M.Touch.Levels.NetPush, Is.Zero, "not in the air");
+        }
+        [Test] public void AFishInTheMeshHasItsWeight()
+        {
+            TriggerEffect Lift(float load) { var n = new Netting(); n.Go(.5f, _ => new float3(0, 1, 1), load, 7); return n.M.Triggers.Right; } Assert.That(Lift(0).Mode, Is.EqualTo(TriggerEffect.Off)); Assert.That(Lift(14).Mode, Is.EqualTo(TriggerEffect.Feedback)); Assert.That(Lift(40).Strength, Is.GreaterThan(Lift(14).Strength));
+            var m = new Netting(); m.Go(.5f, _ => new float3(0, 1, 1)); Assert.That(m.M.Motors.Low, Is.Zero); m.Go(.5f, _ => new float3(0, 1, 1), 14, 7); Assert.That(m.M.Motors.Low, Is.GreaterThan(.15)); Assert.That(m.Count(CueKind.NetCreak), Is.EqualTo(1), "the handle takes the load once"); Assert.That(m.M.Line.NetN, Is.EqualTo(14)); m.W.NetsOut.Clear(); m.T.Run(.5f, 0, _ => new float3(3, 1, 3)); Assert.That(m.M.Motors.Low, Is.Zero, "put away"); Assert.That(m.M.Touch.Levels.NetHeld, Is.False);
+        }
+        [Test] public void OnlyTheFishsOwnKicksAreFelt()
+        {
+            float Beat(int i) => i % 12 < 3 ? .1f : 0; var n = new Netting(); n.Go(2, _ => new float3(0, 1, 1), 14, 7, Beat); Assert.That(n.Count(CueKind.NetKick), Is.EqualTo(10).Within(1)); Assert.That(n.Hands, Is.GreaterThan(.2)); Assert.That(n.Ears, Is.GreaterThan(.02));
+            var still = new Netting(); still.Go(2, _ => new float3(0, 1, 1), 14, 7, _ => 0); Assert.That(still.Count(CueKind.NetKick), Is.Zero, "a quiet fish is quiet"); var empty = new Netting(); empty.Go(2, _ => new float3(0, 1, 1), 0, Nobody, Beat); Assert.That(empty.Count(CueKind.NetKick), Is.Zero, "it shakes its head on the line, not in the net"); var other = new Netting(); other.Go(2, _ => new float3(0, 1, 1), 0, 99, Beat); Assert.That(other.Count(CueKind.NetKick), Is.Zero, "another fish");
+        }
+        [Test] public void TheHoopKnocksOnAHullOnlyWhereTheGameSaysThereIsOne()
+        {
+            var n = new Netting(); n.W.Boats.Add(new BoatState { BoatId = 5, Position = new float3(2, 0, 1), Rotation = Yaw(90) }); float3 Swing(float t) => new(2 * t, 1, 1); n.Go(.6f, Swing); Assert.That(n.Count(CueKind.NetHull), Is.Zero); n = new Netting(); n.W.Boats.Add(new BoatState { BoatId = 5, Position = new float3(2, 0, 1), Rotation = Yaw(90) }); n.M.Net.Hull = (id, p) => id == 5 ? Math.Abs(p.z) - 1.2f : 99; n.Go(.6f, Swing); Assert.That(n.Count(CueKind.NetHull), Is.EqualTo(1)); Assert.That(n.M.Touch.Levels.NetScrape, Is.GreaterThan(.5)); Assert.That(n.Ears, Is.GreaterThan(.01));
+            // A net that rides along with the boat doesn't rub on it.
+            var ride = new Netting(); ride.M.Net.Hull = (_, p) => Math.Abs(p.x) - 1; for (int i = 0; i < 30; i++) { ride.W.Boats.Clear(); ride.W.Boats.Add(new BoatState { BoatId = 5, Position = new float3(i / 60f * 2, 0, 1), Rotation = Level, Velocity = new float3(2, 0, 0) }); float x = i / 60f * 2; ride.Go(1 / 60f, _ => new float3(x + 1.2f, 1, 1)); } Assert.That(ride.M.Touch.Levels.NetScrape, Is.LessThan(.05));
+        }
+        [Test] public void ASwingIsOneBlowHoweverManyStepsItLasts()
+        {
+            // Four swings a second with a rough push between them, as the real fish code sends it.
+            var b = new Beat(); int blows = 0; for (int i = 0; i < 480; i++) { float x = (float)Math.Abs(Math.Sin(i / 240.0 * Math.PI * 4)); if (b.Step(.02f + .08f * x * x + .002f * (i % 3), .01f, 1 / 240f, out float hit)) { blows++; Assert.That(hit, Is.InRange(.04f, .11f)); } } Assert.That(blows, Is.InRange(7, 9)); b = default; blows = 0; for (int i = 0; i < 480; i++) if (b.Step(.05f, .01f, 1 / 240f, out _)) blows++; Assert.That(blows, Is.EqualTo(1), "a steady push is news only once");
+        }
+        [Test] public void TugsOfAHookedFishAreAFightAndNoBite()
+        {
+            var r = new TouchReader { Hooked = true }; var c = Read(r, 240, i => new TactileTelemetryFrame { LineTensionN = 10, BiteImpulse = i % 60 < 12 ? .02f : 0 }); Assert.That(c.Count(x => x.Kind == CueKind.HeadShake), Is.EqualTo(4)); Assert.That(c.Any(x => x.Kind == CueKind.Bite), Is.False);
+        }
+        [Test] public void AMatesNetAndANeighboursAreHeardButNotFelt()
+        {
+            var mate = new Netting(); mate.M.Net.InOwnHand = false; mate.Go(.4f, t => new float3(0, .5f - 3 * t, 1), 14, 7, i => i % 12 == 0 ? .1f : 0); Assert.That(mate.Cues.Any(c => c.OfNet), Is.False); Assert.That(mate.Ears, Is.GreaterThan(.02)); Assert.That(mate.M.Motors.Low, Is.Zero); Assert.That(mate.M.Triggers.Right.Mode, Is.EqualTo(TriggerEffect.Off));
+            var next = new Netting(); next.W.Seats.Add(new AnglerSeat { AnglerId = 2, BoatId = Nobody, BodyPosition = new float3(4, 0, 0), BodyRotation = Level }); next.Go(.4f, t => new float3(0, .5f - 3 * t, 1), who: 2); Assert.That(next.Cues.Any(c => c.OfNet), Is.False); Assert.That(next.Ears, Is.GreaterThan(.005)); Assert.That(next.M.Net.Known, Is.False);
+        }
+        [Test] public void TheReplayShowsTheNetAsItWasAndClaimsNoCatch()
+        {
+            var n = new Netting(); n.Go(1, _ => new float3(0, 1, 1)); n.T.Fish(7, SenseChannel.Touch, TraceReason.Hooked, 9, 5, new float3(0, -1, 1)); n.Go(1, _ => new float3(0, 1, 1), 14, 7); Assert.That(n.M.Replay, Is.Null); n.W.NetsOut.Clear(); n.T.Home(); var c = n.M.Replay; Assert.That(c.Net.Count, Is.InRange(18, 24)); Assert.That(c.NetAt(c.Start + 1.5, out var p) && p.Fish == 7 && p.LoadN == 14); Assert.That(c.NetAt(c.End + 1, out _), Is.False);
+            var s = CastStory.Tell(c, true); Assert.That(s.Fish.Single().Headline, Is.EqualTo("Hooked, and in the net when the cast ended")); var sheet = new RecordedSheet(); ReplaySheet.Draw(sheet, c, s, 0, c.Start + 1.5, true); Assert.That(sheet.Texts.Any(t => t.Text.Contains("Net: fish inside, 14 N")));
+            var o = new Netting(); o.Go(.5f, _ => new float3(0, 1, 1)); o.T.Fish(7, SenseChannel.Touch, TraceReason.Hooked, 9, 5, new float3(0, -1, 1)); o.Go(.5f, _ => new float3(0, 1, 1), 14, 7); o.Go(.5f, _ => new float3(0, 1, 1)); o.W.NetsOut.Clear(); o.T.Home(); Assert.That(CastStory.Tell(o.M.Replay, true).Fish.Single().Headline, Is.EqualTo("Hooked, in the net, and out of it again"));
+        }
+        [Test] public void AHookedFishThatFleesGetsNoAdviceAboutBiting()
+        {
+            var t = new TestTrip { Cast = 1 }; t.Run(.2f, 5, _ => new float3(0, -2, 0)); t.Fish(7, SenseChannel.Touch, TraceReason.Hooked, 9, 5, new float3(0, -2, 0)); t.Run(.2f, 5, _ => new float3(0, -2, 0)); t.Fish(7, SenseChannel.Sight, TraceReason.SpookedByBoat, 9, 5, new float3(0, -2, 0)); t.Run(.2f, 5, _ => new float3(0, -2, 0)); t.Home();
+            var f = CastStory.Tell(t.Module.Replay, true).Fish.Single(); Assert.That(f.Headline, Is.EqualTo("Hooked")); Assert.That(f.Steps[1].Text, Is.EqualTo("Fled from the boat, with the hook in")); Assert.That(f.Try, Is.Empty);
+        }
+        [Test] public void ANewWorldForgetsTheNet()
+        {
+            var n = new Netting(); n.Go(.3f, _ => new float3(0, 1, 1), 14, 7); n.W.NetsOut.Clear(); n.W.World = 2; n.T.Run(1 / 60f, 0, _ => new float3(3, 1, 3)); Assert.That(n.M.Net.Known, Is.False); Assert.That(n.M.Triggers.Right.Mode, Is.EqualTo(TriggerEffect.Off)); n.Go(.3f, _ => new float3(0, -1, 1)); Assert.That(n.Count(CueKind.NetWater), Is.Zero);
+        }
     }
 }

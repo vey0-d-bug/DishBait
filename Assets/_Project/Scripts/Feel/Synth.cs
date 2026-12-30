@@ -77,8 +77,8 @@ namespace Leviathan.Feel
     public sealed class HapticSynth
     {
         public const int Block = Knocks.Rate / SimRates.MicroHz;
-        readonly Knocks knocks = new(24); Band rubL, rubR; float up, across, upS, acrossS, rub, bed, hush, wobble, wobbleOn; double hum, wobblePhase;
-        public void Clear() { knocks.Clear(); up = across = upS = acrossS = rub = bed = hush = wobbleOn = 0; }
+        readonly Knocks knocks = new(24); Band rubL, rubR, sweep, scrape; float up, across, upS, acrossS, rub, bed, hush, wobble, wobbleOn, net, push, along; double hum, wobblePhase;
+        public void Clear() { knocks.Clear(); up = across = upS = acrossS = rub = bed = hush = wobbleOn = net = push = along = 0; }
 
         public void Render(ReadOnlySpan<Cue> cues, in TouchLevels t, in GearFeel gear, Span<float> stereo)
         {
@@ -92,6 +92,7 @@ namespace Leviathan.Feel
                     case CueKind.Bite: knocks.Add(c.Hz, c.Decay, c.Strength * .95f, at); break;
                     case CueKind.DragClick: knocks.Add(c.Hz, c.Decay, c.Strength * .45f, at, .35f, 1); break; case CueKind.LooseCoil: case CueKind.TangleTurn: knocks.Add(c.Hz, c.Decay, c.Strength * .8f, at, 1, .35f, .2f); break; // the thumb is on the left trigger
                     // the reel sits nearer one hand
+                    case CueKind.NetWater: case CueKind.NetHull: case CueKind.NetKick: case CueKind.NetCreak: knocks.Add(c.Hz, c.Decay, c.Strength * .9f, at, .4f, 1); break; // the right trigger lifts the net
                     default: knocks.Add(c.Hz, c.Decay, c.Strength * .9f, at); break;
                 }
             }
@@ -99,11 +100,14 @@ namespace Leviathan.Feel
             // One pole at 150 Hz hides the 240 Hz steps of the simulation.
             const float Smooth = .0195f; float loud = 1 - hush; if (t.WobbleHz <= 0) wobbleOn = 0; // a fouled lure stops at once
             else wobbleOn += (Math.Clamp(t.TensionN / 12f, .15f, 1) * .22f * gear.Passes - wobbleOn) * .05f;
+            float goNet = t.NetHeld ? NetFeel.Heavy(t.NetLoadN) * .10f : 0, goPush = t.NetHeld ? t.NetPush * .30f : 0, goAlong = t.NetHeld ? t.NetScrape * .25f : 0; bool nets = goNet + goPush + goAlong > 0 || net + push + along > .001f;
             for (int i = 0; i < stereo.Length / 2; i++)
             {
                 float k = (i + 1f) / Block, u = up + (goUp - up) * k, a = across + (goAcross - across) * k; upS += (u - upS) * Smooth; acrossS += (a - acrossS) * Smooth; rub += (t.RubStrength - rub) * .002f; bed += (goBed * loud - bed) * (loud < .9f ? .02f : .0005f);
                 hum += 55.0 / Knocks.Rate; wobblePhase += t.WobbleHz / (double)Knocks.Rate; wobble = wobbleOn > 0 ? wobbleOn * (.5f + .5f * (float)Math.Sin(2 * Math.PI * wobblePhase)) * (float)Math.Sin(2 * Math.PI * 70 * (hum / 55)) : 0;
                 float both = upS + (float)Math.Sin(2 * Math.PI * hum) * bed + wobble * loud, hz = Math.Max(20, t.RubHz), l = 0, r = 0; if (rub > .001f) { l = rubL.Next(hz, 1.4f) * rub * 3; r = rubR.Next(hz * 1.07f, 1.4f) * rub * 3; }
+                // Weight is a low hum that grows with it, water a slow rumble, the hull a rough buzz.
+                if (nets) { net += (goNet - net) * .0008f; push += (goPush - push) * .001f; along += (goAlong - along) * .003f; float x = (float)Math.Sin(2 * Math.PI * 40 * (hum / 55)) * net + sweep.Next(38, 1.1f) * push * 3 + scrape.Next(210, 1.2f) * along * 3; l += x * .4f; r += x; }
                 stereo[i * 2] = Limit(stereo[i * 2] + both + acrossS * .6f + l); stereo[i * 2 + 1] = Limit(stereo[i * 2 + 1] + both - acrossS * .6f + r);
             }
             up = goUp; across = goAcross; if (hum > 1e4) { hum -= 1e4; }
@@ -124,6 +128,7 @@ namespace Leviathan.Feel
             // A head shake moves the rod itself; that is the heavy motor's work.
             float shake = Math.Min(1, (float)Math.Sqrt(t.Up * t.Up + t.Across * t.Across) / 30f * gear.Passes); if (shake > .08f && shake > low) low = shake;
             if (t.RubStrength > .02f) { if (t.RubHz < 100) low = Math.Max(low, t.RubStrength * .6f); else high = Math.Max(high, t.RubStrength * .5f); }
+            if (t.NetHeld) { low = Math.Max(low, Math.Max(.45f * NetFeel.Heavy(t.NetLoadN), .35f * t.NetPush)); high = Math.Max(high, .4f * t.NetScrape); }
         }
         static void Hit(ref float v, ref float hold, float s) { if (s < v) return; v = s; hold = .035f; }
         /// <summary>Under .12 these motors don't turn at all.</summary>
@@ -139,7 +144,7 @@ namespace Leviathan.Feel
         public void Clear() => x = y = vx = vy = 0;
         public void Step(ReadOnlySpan<Cue> cues, in TouchLevels t, float dt)
         {
-            foreach (var c in cues) { if (c.Kind is CueKind.DragClick or CueKind.LooseCoil or CueKind.TangleTurn) continue; float s = c.Strength * (c.Kind == CueKind.SlackDrop ? .35f : c.Kind == CueKind.Bite ? -.9f : -.45f); vy += s; vx += s * .25f; }
+            foreach (var c in cues) { if (c.OfNet || c.Kind is CueKind.DragClick or CueKind.LooseCoil or CueKind.TangleTurn) continue; float s = c.Strength * (c.Kind == CueKind.SlackDrop ? .35f : c.Kind is CueKind.Bite or CueKind.HeadShake ? -.9f : -.45f); vy += s; vx += s * .25f; }
             vx += (t.Across * .12f - 2 * Damping * W * vx - W * W * x) * dt; vy += (t.Up * .12f - 2 * Damping * W * vy - W * W * y) * dt; x += vx * dt; y += vy * dt;
         }
     }
@@ -151,15 +156,15 @@ namespace Leviathan.Feel
         /// <summary>Newtons at the top of the meter.</summary>
         public float FullScale => peak;
         /// <summary>Turns loose on the spool, and turns knotted.</summary>
-        public float Loose { get; private set; } public float Tangle { get; private set; }
-        public void Clear() { Array.Clear(top, 0, Length); Array.Clear(bottom, 0, Length); Array.Clear(mark, 0, Length); at = steps = 0; peak = 5; Loose = Tangle = 0; }
+        public float Loose { get; private set; } public float Tangle { get; private set; } /** Newtons in the landing net, and whether a fish is in it. */ public float NetN { get; private set; } public bool NetFish { get; private set; }
+        public void Clear() { Array.Clear(top, 0, Length); Array.Clear(bottom, 0, Length); Array.Clear(mark, 0, Length); at = steps = 0; peak = 5; Loose = Tangle = NetN = 0; NetFish = false; }
         /// <summary>age 0 = now.</summary>
         public void Get(int age, out float low, out float high, out CueKind? cue, out float strength) { int i = ((at - age) % Length + Length) % Length; low = bottom[i]; high = top[i]; cue = mark[i]; strength = size[i]; }
         public void Step(ReadOnlySpan<Cue> cues, in TouchLevels t)
         {
-            float tension = t.TensionN; Loose = t.LooseTurns; Tangle = t.TangleTurns;
+            float tension = t.TensionN; Loose = t.LooseTurns; Tangle = t.TangleTurns; NetN = t.NetLoadN; NetFish = t.NetFish;
             if (steps++ % SimRates.MicroPerMeso == 0) { at = (at + 1) % Length; top[at] = bottom[at] = tension; mark[at] = null; size[at] = 0; }
-            top[at] = Math.Max(top[at], tension); bottom[at] = Math.Min(bottom[at], tension); foreach (var c in cues) if (c.Kind is not (CueKind.DragClick or CueKind.Grain or CueKind.TangleTurn) && c.Strength > size[at]) { mark[at] = c.Kind; size[at] = c.Strength; }
+            top[at] = Math.Max(top[at], tension); bottom[at] = Math.Min(bottom[at], tension); foreach (var c in cues) if (!c.OfNet && c.Kind is not (CueKind.DragClick or CueKind.Grain or CueKind.TangleTurn) && c.Strength > size[at]) { mark[at] = c.Kind; size[at] = c.Strength; }
             peak = Math.Max(5, Math.Max(tension * 1.2f, peak * .9995f));
         }
     }

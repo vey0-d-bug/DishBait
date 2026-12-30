@@ -80,6 +80,9 @@ namespace Leviathan.Contracts
     /// <summary>Implemented by 02.</summary>
     public interface ILineCurveSource { int WriteLine(uint anglerId, Span<LineCurvePoint> into); }
 
+    /// <summary>Added in version 6. Implemented by landing for the anglers this PC runs, and by the network for the others. Only nets in the hand.</summary>
+    public interface ILandingNetSource { int CopyNets(Span<LandingNetState> into); }
+
     /// <summary>Added in version 2. Implemented by 05. Every view of this frame; the two of a headset share one DisplayTime.</summary>
     public interface IViewSource { int CopyViews(Span<RenderView> into); }
 
@@ -189,6 +192,8 @@ namespace Leviathan.Contracts
         int CopyBoats(Span<BoatState> into);
         /// <summary>Added in version 2.</summary>
         int CopyMoorings(Span<BoatMooring> into);
+        /// <summary>Added in version 6.</summary>
+        ILandingNetSource Nets { get; }
     }
 
     /// <summary>Handed to 06. It draws the world and decides nothing in it.</summary>
@@ -206,5 +211,7 @@ namespace Leviathan.Contracts
         IAnglerSource Anglers { get; }
         /// <summary>Added in version 2.</summary>
         int CopyMoorings(Span<BoatMooring> into);
+        /// <summary>Added in version 6.</summary>
+        ILandingNetSource Nets { get; }
     }
 }

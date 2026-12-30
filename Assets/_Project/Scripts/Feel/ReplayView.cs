@@ -99,6 +99,7 @@ namespace Leviathan.Feel
             if (c != null)
             {
                 version = c.Version; selected = view.Selected; time = view.Time; if (c.Path.Count > 1) { var l = Next(c.Path.Count, 0xE8F4F8B0, Width * .6f); for (int i = 0; i < c.Path.Count; i++) l.SetPosition(i, c.Path[i].Position); } Ring(c.LureAt(time), .12f, 0xFFA040FF, Width);
+                if (c.NetAt(time, out var net)) { const int N = 24; var l = Next(N + 1, ReplaySheet.Mesh, Width); for (int i = 0; i <= N; i++) { float a = i * 2 * Mathf.PI / N; l.SetPosition(i, Contracts.SpaceFormulas.Out(net.Hoop, net.Turn, new Unity.Mathematics.float3(c.NetRadius * Mathf.Cos(a), 0, c.NetRadius * Mathf.Sin(a)))); } }
                 for (int k = 0; view.Story != null && k < view.Story.Fish.Count; k++)
                 {
                     uint id = view.Story.Fish[k].FishId; bool on = k == selected; Vector3 before = default; bool any = false; TraceRecord? now = null; foreach (var r in c.Traces) { if (r.Trace.FishId != id) continue; Vector3 p = r.Trace.FishPosition; uint col = ReplaySheet.Color(r.Trace.Sense); if (!on) col = (col & ~0xFFu) | 0x60; Ring(p, on ? .18f : .1f, col, Width * (on ? 1 : .5f)); if (any) { var l = Next(2, on ? 0xEDF5F7A0 : 0xEDF5F740, Width * .5f); l.SetPosition(0, before); l.SetPosition(1, p); } before = p; any = true; if (r.Trace.Time <= time || now == null) now = r; }

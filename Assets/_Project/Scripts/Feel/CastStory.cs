@@ -27,7 +27,7 @@ namespace Leviathan.Feel
             foreach (var r in c.Traces)
             {
                 var t = r.Trace; if (!by.TryGetValue(t.FishId, out var f)) { by[t.FishId] = f = new FishStory { FishId = t.FishId, Rank = -1 }; s.Fish.Add(f); }
-                f.Closest = Math.Min(f.Closest, t.DistanceM); f.Last = t.Time; float share = t.Threshold > 1e-9f ? t.Signal / t.Threshold : -1; f.Steps.Add(new StoryStep { Time = t.Time, Sense = t.Sense, Reason = t.Reason, Share = share, Text = Step(r, share, feet) });
+                f.Closest = Math.Min(f.Closest, t.DistanceM); f.Last = t.Time; float share = t.Threshold > 1e-9f ? t.Signal / t.Threshold : -1; f.Steps.Add(new StoryStep { Time = t.Time, Sense = t.Sense, Reason = t.Reason, Share = share, Text = f.Steps.Exists(x => x.Reason == TraceReason.Hooked) && Refusal(t.Reason) ? Refused(t) + ", with the hook in" : Step(r, share, feet) }); // the bait is in its mouth now, so its distance says nothing
                 // The headline is how far it got, then the last thing that turned it away.
                 int rank = Rank(t.Reason); if (rank >= f.Rank) { f.Rank = rank; from[t.FishId] = r; }
             }
@@ -35,8 +35,8 @@ namespace Leviathan.Feel
             {
                 var r = from[f.FishId]; TraceRecord? end = null; foreach (var x in c.Traces) if (x.Trace.FishId == f.FishId && Refusal(x.Trace.Reason)) end = x; float share = r.Trace.Threshold > 1e-9f ? r.Trace.Signal / r.Trace.Threshold : -1;
                 bool aware = f.Rank >= 2 || f.Steps.Exists(x => x.Reason == TraceReason.Detected); if (aware) noticed++; if (f.Rank >= 5) took++;
-                f.Headline = f.Rank switch { 6 => r.Trace.Reason == TraceReason.HookThrown ? "Hooked, then lost: the hook came out" : "Hooked", 5 => Held(c, f), 4 when end != null => Refused(end.Value.Trace), 4 => Refused(r.Trace), 3 => $"Came to {Metres(f.Closest, feet)}. No reason for leaving was recorded", 2 => $"{Notice(r.Trace.Sense)} the bait from {Metres(r.Trace.DistanceM, feet)} and stayed where it was", _ => Nearly(r.Trace, share) };
-                f.Try = Advice(end?.Trace.Reason ?? r.Trace.Reason);
+                string net = f.Rank == 6 && r.Trace.Reason == TraceReason.Hooked ? Netted(c, f.FishId) : ""; f.Headline = f.Rank switch { 6 => r.Trace.Reason == TraceReason.HookThrown ? "Hooked, then lost: the hook came out" : "Hooked" + net, 5 => Held(c, f), 4 when end != null => Refused(end.Value.Trace), 4 => Refused(r.Trace), 3 => $"Came to {Metres(f.Closest, feet)}. No reason for leaving was recorded", 2 => $"{Notice(r.Trace.Sense)} the bait from {Metres(r.Trace.DistanceM, feet)} and stayed where it was", _ => Nearly(r.Trace, share) };
+                f.Try = f.Rank == 6 ? "" : Advice(end?.Trace.Reason ?? r.Trace.Reason);
             }
             s.Fish.Sort((a, b) => a.Rank != b.Rank ? b.Rank.CompareTo(a.Rank) : a.Closest.CompareTo(b.Closest));
             string time = c.Seconds >= 60 ? $"{(int)c.Seconds / 60} min {(int)c.Seconds % 60} s" : $"{c.Seconds:0} s"; int nearly = s.Fish.Count - noticed;
@@ -46,6 +46,11 @@ namespace Leviathan.Feel
         static int Rank(TraceReason r) => r switch { TraceReason.Hooked => 6, TraceReason.HookThrown => 6, TraceReason.Took => 5, TraceReason.Spat => 5, TraceReason.Approached => 3, TraceReason.Detected => 2, TraceReason.BelowThreshold => 0, TraceReason.Blocked => 0, _ => 4 };
         static bool Refusal(TraceReason r) => (byte)r >= (byte)TraceReason.TooFast;
 
+        /// <summary>What the net's own record says about this fish. Whether it came aboard isn't in it, so that isn't claimed.</summary>
+        static string Netted(CastRecord c, uint fish)
+        {
+            bool ever = false; foreach (var n in c.Net) ever |= n.Fish == fish; if (!ever) return ""; var last = c.Net[^1]; return last.Fish != fish || c.End - last.Time > .3 && c.Over ? ", in the net, and out of it again" : c.Over ? ", and in the net when the cast ended" : ", and in the net";
+        }
         /// <summary>A fish that took the bait: how long it held on, if both ends were recorded.</summary>
         static string Held(CastRecord c, FishStory f)
         {

@@ -31,9 +31,9 @@ namespace Leviathan.Feel
     /// <summary>Draws a cast: the bait's way through the water with every fish that dealt with it, their stories, and a time line of what the hand felt.</summary>
     public static class ReplaySheet
     {
-        public const float W = 1240, H = 680; const uint Ink = 0xEDF5F7FF, Dim = 0xB2C7CFFF, Faint = 0x6F8791FF, Amber = 0xFFA040FF, Bed = 0x4A3E2EFF, Sea = 0x0D2B38C0;
+        public const float W = 1240, H = 680; const uint Ink = 0xEDF5F7FF, Dim = 0xB2C7CFFF, Faint = 0x6F8791FF, Amber = 0xFFA040FF, Bed = 0x4A3E2EFF, Sea = 0x0D2B38C0; public const uint Mesh = 0x9BE8C8FF;
         public static uint Color(SenseChannel s) => s switch { SenseChannel.Sight => 0xFFD75EFF, SenseChannel.LateralLine => 0x5EC8FFFF, SenseChannel.Hearing => 0xC79BFFFF, SenseChannel.Smell => 0x7FE08AFF, SenseChannel.Taste => 0xFF9AA8FF, SenseChannel.Touch => 0xFF8A4CFF, _ => 0xB2C7CFFF };
-        public static string Felt(in FeltCue c) => c.Kind switch { CueKind.Bite => "tug", CueKind.SlackDrop => "line went slack", CueKind.WeedPop => "tore free of weed", CueKind.Tangle => "line knotted on the spool", CueKind.TangleFree => "the spool came free", _ => c.Substrate == SubstrateId.ArtificialReef ? "knock on steel" : "knock on " + c.Substrate.ToString().ToLowerInvariant() };
+        public static string Felt(in FeltCue c) => c.Kind switch { CueKind.Bite => "tug", CueKind.SlackDrop => "line went slack", CueKind.WeedPop => "tore free of weed", CueKind.Tangle => "line knotted on the spool", CueKind.TangleFree => "the spool came free", CueKind.NetWater => "net into the water", CueKind.NetHull => "net against the hull", _ => c.Substrate == SubstrateId.ArtificialReef ? "knock on steel" : "knock on " + c.Substrate.ToString().ToLowerInvariant() };
 
         /// <summary>selected = place in the story's list. time = where the player looks at, in simulation seconds.</summary>
         public static void Draw(ISheet s, CastRecord c, CastStory story, int selected, double time, bool feet)
@@ -54,10 +54,10 @@ namespace Leviathan.Feel
             Box(s, at, size, Sea); if (c.Path.Count == 0) return; float mx = 0, mz = 0; int n = 0; void Sum(float3 p) { mx += p.x; mz += p.z; n++; } foreach (var p in c.Path) Sum(p.Position); foreach (var r in c.Traces) Sum(r.Trace.FishPosition); mx /= n; mz /= n;
             float xx = 0, xz = 0, zz = 0; void Spread(float3 p) { float x = p.x - mx, z = p.z - mz; xx += x * x; xz += x * z; zz += z * z; } foreach (var p in c.Path) Spread(p.Position); foreach (var r in c.Traces) Spread(r.Trace.FishPosition); float turn = .5f * (float)Math.Atan2(2 * xz, xx - zz), dx = (float)Math.Cos(turn), dz = (float)Math.Sin(turn);
             float2 Flat(float3 p) => new((p.x - mx) * dx + (p.z - mz) * dz, p.y); var whole = new Frame(); foreach (var p in c.Path) whole.Fit(Flat(p.Position)); foreach (var r in c.Traces) whole.Fit(Flat(r.Trace.FishPosition)); if (c.BottomDepth > 0) whole.Fit(new float2(whole.Lo.x, -c.BottomDepth));
-            var near = new Frame(); bool fish = story.Fish.Count > 0; if (fish) foreach (var r in c.Traces) if (r.Trace.FishId == story.Fish[selected].FishId) { near.Fit(Flat(r.Trace.FishPosition)); near.Fit(Flat(c.LureAt(r.Trace.Time))); } if (fish) near.Place(at, size, 40, 3); else { near = whole; near.Place(at, size, 40, 3); }
+            var near = new Frame(); bool fish = story.Fish.Count > 0; if (fish) foreach (var r in c.Traces) if (r.Trace.FishId == story.Fish[selected].FishId) { near.Fit(Flat(r.Trace.FishPosition)); near.Fit(Flat(c.LureAt(r.Trace.Time))); } if (fish) foreach (var q in c.Net) if (q.Fish == story.Fish[selected].FishId) near.Fit(Flat(q.Hoop)); if (fish) near.Place(at, size, 40, 3); else { near = whole; near.Place(at, size, 40, 3); }
             if (c.BottomDepth > 0) near.KeepBottomLow(c.BottomDepth, 44); Ground(s, near, c.BottomDepth); if (near.At(new float2(0, 0)).y is var top && top > at.y + 22 && top < at.y + size.y) s.Text("Surface", new float2(at.x + 10, top - 20), 100, 14, Dim); if (c.BottomDepth > 0 && near.At(new float2(0, -c.BottomDepth)).y is var low && low < at.y + size.y - 20) s.Text($"Bottom, {CastStory.Metres(c.BottomDepth, feet)}", new float2(at.x + 10, low + 6), 220, 14, Ink);
             float unit = Nice(size.x * .25f / near.Scale, feet), wide = unit * near.Scale; Seg(s, new float2(at.x + size.x - 14 - wide, at.y + size.y - 10), new float2(at.x + size.x - 14, at.y + size.y - 10), 2, Ink); s.Text(CastStory.Metres(unit, feet), new float2(at.x + size.x - 134, at.y + size.y - 30), 120, 14, Ink, false, 2);
-            Way(s, c, near, Flat, 2);
+            Way(s, c, near, Flat, 2); Net(s, c, near, Flat, time);
 
             for (int k = story.Fish.Count - 1; k >= 0; k--)
             {
@@ -99,6 +99,12 @@ namespace Leviathan.Feel
             // Points closer than two pixels are left out: an hour of drifting has thousands.
             float2 from = f.At(flat(c.Path[0].Position)); for (int i = 1; i < c.Path.Count; i++) { float2 to = f.At(flat(c.Path[i].Position)); if (Math.Abs(to.x - from.x) + Math.Abs(to.y - from.y) < 2 && i < c.Path.Count - 1) continue; f.Seg(s, from, to, w, 0xE8F4F8B0); from = to; }
         }
+        /// <summary>The hoop, drawn from the side as it was turned at that moment, and the way it went.</summary>
+        static void Net(ISheet s, CastRecord c, in Frame f, Func<float3, float2> flat, double time)
+        {
+            for (int i = 1; i < c.Net.Count; i++) if (c.Net[i].Time - c.Net[i - 1].Time < .25) f.Seg(s, f.At(flat(c.Net[i - 1].Hoop)), f.At(flat(c.Net[i].Hoop)), 1.2f, (Mesh & ~0xFFu) | 0x50); if (!c.NetAt(time, out var n)) return;
+            float2 from = default; for (int i = 0; i <= 20; i++) { float a = i * (float)Math.PI / 10; float2 to = f.At(flat(SpaceFormulas.Out(n.Hoop, n.Turn, new float3(c.NetRadius * (float)Math.Cos(a), 0, c.NetRadius * (float)Math.Sin(a))))); if (i > 0) f.Seg(s, from, to, 2, Mesh); from = to; }
+        }
         static void Bait(ISheet s, in Frame f, float2 flat, float r) { float2 p = f.At(flat); if (!f.Holds(p)) return; s.Dot(p, r + 2, 0x0D2B38FF); s.Dot(p, r, Amber); }
         static float Nice(float metres, bool feet) { float k = feet ? 3.28084f : 1, v = metres * k, p = (float)Math.Pow(10, Math.Floor(Math.Log10(Math.Max(.01f, v)))), m = v / p; return (m >= 5 ? 5 : m >= 2 ? 2 : 1) * p / k; }
 
@@ -122,7 +128,8 @@ namespace Leviathan.Feel
         {
             Box(s, at, size, 0x0D1B22B0); float X(double t) => at.x + (float)((t - c.Start) / Math.Max(.1, c.End - c.Start)) * size.x; float most = 5; foreach (var p in c.Path) most = Math.Max(most, p.TensionN); var pull = new float2[c.Path.Count]; for (int i = 0; i < pull.Length; i++) pull[i] = new float2(X(c.Path[i].Time), at.y + size.y - 6 - c.Path[i].TensionN / most * (size.y - 50)); if (pull.Length > 1) s.Line(pull, 1.6f, 0x9FC4D0FF);
             s.Text($"Pull on the line, up to {most:0} N", new float2(at.x + 8, at.y + 4), 260, 14, Dim); FeltCue? near = null; foreach (var f in c.Felt) { float x = X(f.Time); bool take = f.Kind is CueKind.Bite or CueKind.SlackDrop; Seg(s, new float2(x, at.y + size.y), new float2(x, at.y + size.y - 6 - 22 * f.Strength), take ? 2.5f : 1, take ? Amber : 0x9FC4D080); if (Math.Abs(f.Time - time) < c.Seconds * .006 + .1 && (near == null || f.Strength > near.Value.Strength)) near = f; }
-            foreach (var r in c.Traces) if (story.Fish.Count > 0 && r.Trace.FishId == story.Fish[selected].FishId) s.Dot(new float2(X(r.Trace.Time), at.y + 32), 5, Color(r.Trace.Sense)); float now = X(Math.Clamp(time, c.Start, c.End)); Seg(s, new float2(now, at.y), new float2(now, at.y + size.y), 2, Ink); string say = $"{time - c.Start:0.0} s" + (near != null ? $"  You felt: {Felt(near.Value)}" : ""); bool left = now > at.x + size.x - 280; s.Text(say, new float2(left ? now - 268 : now + 8, at.y + 4), 260, 14, Ink, true, left ? 2 : 0);
+            for (int i = 1; i < c.Net.Count; i++) if (c.Net[i].Time - c.Net[i - 1].Time < .25) { bool full = c.Net[i - 1].Fish != uint.MaxValue; Seg(s, new float2(X(c.Net[i - 1].Time), at.y + 46), new float2(X(c.Net[i].Time), at.y + 46), full ? 6 : 2, full ? Amber : Mesh); }
+            foreach (var r in c.Traces) if (story.Fish.Count > 0 && r.Trace.FishId == story.Fish[selected].FishId) s.Dot(new float2(X(r.Trace.Time), at.y + 32), 5, Color(r.Trace.Sense)); float now = X(Math.Clamp(time, c.Start, c.End)); Seg(s, new float2(now, at.y), new float2(now, at.y + size.y), 2, Ink); bool netted = c.NetAt(time, out var net); string say = $"{time - c.Start:0.0} s" + (near != null && !(netted && net.Fish != uint.MaxValue) ? $"  You felt: {Felt(near.Value)}" : netted ? (net.Fish != uint.MaxValue ? "  Net: fish inside" : "  Net in the hand") + (net.LoadN >= .5f ? $", {net.LoadN:0} N" : "") : ""); bool left = now > at.x + size.x - 280; s.Text(say, new float2(left ? now - 268 : now + 8, at.y + 4), 260, 14, Ink, true, left ? 2 : 0);
             float key = at.x; foreach (var q in new[] { SenseChannel.Sight, SenseChannel.LateralLine, SenseChannel.Hearing, SenseChannel.Smell, SenseChannel.Taste, SenseChannel.Touch }) { s.Dot(new float2(key + 6, at.y - 16), 5, Color(q)); s.Text(CastStory.Name(q), new float2(key + 17, at.y - 25), 90, 14, Dim); key += 98; }
             Seg(s, new float2(at.x + 680, at.y - 22), new float2(at.x + 680, at.y - 10), 2, Ink); s.Text("On a bar: what this fish needs", new float2(at.x + 690, at.y - 25), 300, 14, Dim);
         }
@@ -138,7 +145,7 @@ namespace Leviathan.Feel
         {
             Span<float2> area = stackalloc float2[LineTrace.Length * 2], mark = stackalloc float2[2]; float X(int age) => W - 4 - age * (W - 8) / (LineTrace.Length - 1f); float Y(float n) => H - 6 - Math.Clamp(n / t.FullScale, 0, 1) * (H - 34);
             for (int i = 0; i < LineTrace.Length; i++) { t.Get(i, out float lo, out float hi, out var cue, out float k); area[i] = new float2(X(i), Y(hi) - .8f); area[LineTrace.Length * 2 - 1 - i] = new float2(X(i), Y(lo) + .8f); if (cue != null) { bool take = cue is CueKind.Bite or CueKind.SlackDrop or CueKind.LooseCoil or CueKind.Tangle; mark[0] = new(X(i), H - 4); mark[1] = new(X(i), H - 8 - 30 * k); s.Line(mark, 2, take ? 0xFFA040FFu : 0x7FD0E0C0u); } }
-            s.Area(area, 0xDCEFF4FF); s.Text($"Line  {t.FullScale:0} N", new float2(8, 4), 140, 14, 0xB2C7CFFF); if (t.Tangle > 0 || t.Loose >= .5f) s.Text(t.Tangle > 0 ? $"Knotted: {t.Tangle:0.0} turns" : $"Loose on the spool: {t.Loose:0.0} turns", new float2(110, 4), W - 118, 14, 0xFFA040FF, true, 2);
+            s.Area(area, 0xDCEFF4FF); s.Text($"Line  {t.FullScale:0} N", new float2(8, 4), 140, 14, 0xB2C7CFFF); if (t.NetFish || t.NetN >= .5f) s.Text((t.NetFish ? "In the net" : "Partly in the net") + (t.NetN >= .5f ? $": {t.NetN:0} N" : ""), new float2(110, 4), W - 118, 14, 0xFFA040FF, true, 2); else if (t.Tangle > 0 || t.Loose >= .5f) s.Text(t.Tangle > 0 ? $"Knotted: {t.Tangle:0.0} turns" : $"Loose on the spool: {t.Loose:0.0} turns", new float2(110, 4), W - 118, 14, 0xFFA040FF, true, 2);
         }
     }
 }

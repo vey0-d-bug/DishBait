@@ -10,17 +10,24 @@ namespace Leviathan.Feel
 
     public struct TraceRecord { public FishDiagnosticTrace Trace; public WaterThere Water; }
     public struct LurePoint { public double Time; public float3 Position; public float TensionN; }
+    /// <summary>Where the landing net was. Fish = the one inside, 0xFFFFFFFF for none.</summary>
+    public struct NetPoint { public double Time; public float3 Hoop; public quaternion Turn; public float LoadN; public uint Fish; }
     public struct FeltCue { public double Time; public CueKind Kind; public SubstrateId Substrate; public float Strength; }
 
     /// <summary>One cast, from letting the rig go until it is back. Only what was recorded is in here.</summary>
     public sealed class CastRecord
     {
         public uint Id; public double Start, End; public bool Over;
-        public readonly List<TraceRecord> Traces = new(); public readonly List<LurePoint> Path = new(); public readonly List<FeltCue> Felt = new();
+        public readonly List<TraceRecord> Traces = new(); public readonly List<LurePoint> Path = new(); public readonly List<FeltCue> Felt = new(); public readonly List<NetPoint> Net = new(); public float NetRadius;
         /// <summary>Fish records that were lost before anybody read them, or didn't fit. The replay says so.</summary>
         public int Lost; public float BottomDepth;
         /// <summary>Goes up with every change, so a screen knows when to draw again.</summary>
         public int Version;
+        /// <summary>The net at a time. False when it wasn't in the hand then.</summary>
+        public bool NetAt(double time, out NetPoint net)
+        {
+            net = default; int at = -1; for (int i = 0; i < Net.Count && Net[i].Time <= time + 1e-6; i++) at = i; if (at < 0 || time - Net[at].Time > .25) return false; net = Net[at]; return true;
+        }
         public float Seconds => (float)(End - Start);
         public float3 LureAt(double time)
         {
@@ -35,8 +42,8 @@ namespace Leviathan.Feel
     /// </summary>
     public sealed class CastLog
     {
-        const int MostTraces = 4096, MostPoints = 6000, Kept = 8; readonly List<CastRecord> done = new(); CastRecord now; double nextPoint;
-        public void Clear() { done.Clear(); now = null; nextPoint = 0; }
+        const int MostTraces = 4096, MostPoints = 6000, Kept = 8; readonly List<CastRecord> done = new(); CastRecord now; double nextPoint, nextNet; uint inNet = uint.MaxValue;
+        public void Clear() { done.Clear(); now = null; nextPoint = nextNet = 0; inNet = uint.MaxValue; }
 
         /// <summary>The newest finished cast. Null when there is none or the game is a tournament.</summary>
         public CastRecord Last(bool replayAllowed) => replayAllowed && done.Count > 0 ? done[^1] : null;
@@ -56,7 +63,12 @@ namespace Leviathan.Feel
             if (now.Path.Count > MostPoints) { int k = 0; for (int i = 0; i < now.Path.Count; i += 2) now.Path[k++] = now.Path[i]; now.Path.RemoveRange(k, now.Path.Count - k); }
         }
 
-        public void Feel(in Cue c) { if (now == null || c.Kind is CueKind.DragClick or CueKind.Grain or CueKind.LooseCoil or CueKind.TangleTurn || now.Felt.Count >= MostTraces) return; now.Felt.Add(new FeltCue { Time = c.Time, Kind = c.Kind, Substrate = c.Substrate, Strength = c.Strength }); }
+        public void Feel(in Cue c) { if (now == null || c.Kind is CueKind.DragClick or CueKind.Grain or CueKind.LooseCoil or CueKind.TangleTurn or CueKind.HeadShake or CueKind.NetKick or CueKind.NetCreak || now.Felt.Count >= MostTraces) return; now.Felt.Add(new FeltCue { Time = c.Time, Kind = c.Kind, Substrate = c.Substrate, Strength = c.Strength }); }
+        /// <summary>The net while it is in the hand, 60 times a second. Kept ten times a second, and at once when a fish goes in or out.</summary>
+        public void Net(double time, in LandingNetState n, float3 hoop, quaternion turn, float radius)
+        {
+            if (now == null || time < nextNet && n.FishInside == inNet && time > nextNet - 1 || now.Net.Count >= MostPoints) return; nextNet = time + .1; inNet = n.FishInside; now.NetRadius = radius; now.Net.Add(new NetPoint { Time = time, Hoop = hoop, Turn = turn, LoadN = n.LoadN, Fish = n.FishInside }); now.Version++;
+        }
         /// <summary>Records the stream dropped before this module read them.</summary>
         public void Missed(int n) { if (n > 0 && now != null) { now.Lost += n; now.Version++; } }
 
