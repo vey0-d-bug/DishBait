@@ -58,10 +58,10 @@ class Tile:
         c = np.array([p[1:] for p in palette], F); e = np.cumsum([p[0] for p in palette]); e = e / e[-1]; m = self.n // size; k = np.minimum(np.searchsorted(e, self.r.rand(m * m).astype(F)), len(c) - 1); a = c[k].reshape(m, m, 3) * (1 + .22 * self.r.randn(m, m, 1).astype(F)).clip(.45, 1.7)
         return a if size == 1 else np.roll(a.repeat(size, 0).repeat(size, 1), tuple(self.r.randint(0, size, 2)), (0, 1))
 
-    def grains(self, cell, small, large, flat, palette, parts=1, share=1.):
-        """Rounded grains side by side. Returns their height in metres, their colour and where they are. parts: repeats that often inside the tile, which nobody can see in bare grains. share: below 1 only that part of them is there, in loose drifts."""
+    def grains(self, cell, small, large, flat, palette, parts=1, share=1., loose=.55):
+        """Rounded grains side by side. Returns their height in metres, their colour and where they are. parts: repeats that often inside the tile, which nobody can see in bare grains. share: below 1 only that part of them is there, in drifts; loose: the more, the less they gather."""
         n = self.n // parts; m = max(4, int(round(self.size / parts / cell))); u = (np.arange(n, dtype=F) + .5) * m / n; r = self.r; jx, jy = (r.rand(2, m * m) * .8 + .1).astype(F); rad = (r.uniform(small, large, m * m) / 2 / (self.size / parts / m)).astype(F); lift = (r.rand(m * m) * .5).astype(F); turn = r.rand(m * m) * np.pi; cs, sn = np.cos(turn).astype(F), np.sin(turn).astype(F); long_ = r.uniform(.75, 1, m * m).astype(F)
-        if share < 1: q = max(4, m // 24); f = grow(r.randn(q, q).astype(F), m // q + 1)[:m, :m]; f = f + .5 * grow(r.randn(q * 3, q * 3).astype(F), m // (q * 3) + 1)[:m, :m]; rad = np.where((f + .55 * r.randn(m, m)).ravel() < np.percentile(f, share * 100), rad, F(1e-3))
+        if share < 1: q = max(4, m // 24); f = grow(r.randn(q, q).astype(F), m // q + 1)[:m, :m]; f = f + .5 * grow(r.randn(q * 3, q * 3).astype(F), m // (q * 3) + 1)[:m, :m]; rad = np.where((f + loose * r.randn(m, m)).ravel() < np.percentile(f, share * 100), rad, F(1e-3))
         c = np.array([p[1:] for p in palette], F); e = np.cumsum([p[0] for p in palette]); e = e / e[-1]; tint = c[np.minimum(np.searchsorted(e, r.rand(m * m)), len(c) - 1)] * (1 + .20 * r.randn(m * m, 1)).clip(.5, 1.6).astype(F)
         wx, wy = (grow(self.r.randn(q, q).astype(F), n // q) * 1.1 for q in (max(8, n // 64),) * 2)      # bends the rows, so that no straight lines show
         def strip(a):
@@ -163,7 +163,7 @@ def trails(t, count, seed, width, deep):
     for _ in range(count):
         w = width * r.uniform(.75, 1.3); p = r.rand(2) * t.size; a = r.rand() * 6.28; bend = 0.; k = int(math.ceil(2.6 * w / t.px)); g = np.arange(-k, k + 1, dtype=F) * t.px / w; x, y = np.meshgrid(g, g); q = np.hypot(x, y); c, b = np.exp(-(q / .62) ** 4), np.exp(-((q - 1.15) / .38) ** 2)
         for _ in range(int(r.uniform(1.2, 3.2) / (w * .22))):
-            bend = np.clip(bend * .985 + r.randn() * .0040, -.040, .040); a += bend; p = p + np.array((math.cos(a), math.sin(a))) * w * .22; ix = (np.arange(-k, k + 1) + int(p[0] / t.px)) % n; iy = (np.arange(-k, k + 1) + int(p[1] / t.px)) % n; ys, xs = np.ix_(iy, ix); cut[ys, xs] = np.maximum(cut[ys, xs], c); bank[ys, xs] = np.maximum(bank[ys, xs], b)
+            bend = np.clip(bend * .955 + r.randn() * .0085, -.050, .050); a += bend; p = p + np.array((math.cos(a), math.sin(a))) * w * .22; ix = (np.arange(-k, k + 1) + int(p[0] / t.px)) % n; iy = (np.arange(-k, k + 1) + int(p[1] / t.px)) % n; ys, xs = np.ix_(iy, ix); cut[ys, xs] = np.maximum(cut[ys, xs], c); bank[ys, xs] = np.maximum(bank[ys, xs], b)
     t.h += width * (.10 * bank * (1 - cut)) - deep * cut; return cut
 
 def sizes(r, count, middle, spread, lo, hi): return np.clip(r.lognormal(math.log(middle), spread, int(count)), lo, hi)
@@ -193,7 +193,7 @@ def sea_shell(n):
 def sea_silt(n):
     """A film of silt in slack water: soft, dull, full of pellets, worm holes and trails, with flakes of dead weed."""
     t = Tile('SeaSilt', n, 41); r = t.r; area = t.size ** 2; t.h += .0024 * t.cloud(.7, .07) + .0009 * t.cloud(.09, .012) + .00006 * r.randn(n, n).astype(F); film = smooth(-.8, 1.5, t.cloud(.8, .02, 1.2)); t.c = .5 * t.pick(MUD) + .5 * t.pick(MUD, 2); mean = t.c.mean((0, 1)); t.c = lerp(mean, t.c, .55) * (1 + .09 * t.cloud(1.2, .08) + .06 * t.cloud(.06, .008))[..., None]; t.c = lerp(t.c, t.c * np.array((.92, .93, .76), F), film[..., None] * .7); t.s[:] = .22
-    h, c, on = t.grains(.0030, .0009, .0021, .0008, MUD, 2, .30); t.h += h; t.c = np.where(on[..., None], .5 * c + .5 * t.c * .85, t.c); cut = trails(t, 9, 42, .009, .0015); t.c *= (1 + .10 * cut)[..., None]
+    h, c, on = t.grains(.0034, .0007, .0024, .0008, MUD, 2, .11, 2.2); t.h += h; t.c = np.where(on[..., None], .5 * c + .5 * t.c * .85, t.c); cut = trails(t, 9, 42, .009, .0015); t.c *= (1 + .10 * cut)[..., None]
     dent(t, sizes(r, 26 * area, .022, .35, .010, .05), 43, .17, 0, hole=.0011); dent(t, sizes(r, 10 * area, .020, .35, .010, .04), 44, -.16, .05); t.lay(flake, sizes(r, 95 * area, .006, .5, .003, .020), 45, None, (.0, .4)); t.lay(shard, sizes(r, 26 * area, .0065, .45, .003, .020), 46, None, (.45, .98)); t.lay(clamlet, sizes(r, .8 * area, .013, .3, .008, .02), 47, None, (.4, .9)); return t
 
 MAKE = {'SeaSand': (sea_sand, .020), 'SeaCoarse': (sea_coarse, .016), 'SeaShell': (sea_shell, .016), 'SeaSilt': (sea_silt, .016)}

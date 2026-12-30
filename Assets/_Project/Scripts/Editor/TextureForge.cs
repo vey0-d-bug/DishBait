@@ -117,8 +117,8 @@ namespace Leviathan.EditorTools
             Add("Lcd", 24, .03f, z, z, z, z, z, z, 1, false);
             Add("Paper", 25, .1f, C(.62f, .53f, .38f), C(.82f, .74f, .58f), z, z, V(60), z);
             Add("Carpet", 26, .5f, C(.16f, .165f, .175f), z, z, z, z, z);
-            // The Jersey sea floor, 8K each (seasand.py): fine sand, coarse sand with pea gravel, broken shell, silt. SeaLife holds the shells and animals on it (shells.py). New ones go last: the seed of a set is its place in this list.
-            Raw("SeaSand", "seabed", 3.2f); Raw("SeaCoarse", "seabed", 3.6f); Raw("SeaShell", "seabed", 3.2f); Raw("SeaSilt", "seabed", 4f); Raw("SeaLife", "seabed", 1);
+            // The Jersey sea floor, 8K each (seasand.py): fine sand, coarse sand with pea gravel, broken shell, silt. SeaLife and SeaLife2 hold the shells and animals on it (shells.py). New ones go last: the seed of a set is its place in this list.
+            Raw("SeaSand", "seabed", 3.2f); Raw("SeaCoarse", "seabed", 3.6f); Raw("SeaShell", "seabed", 3.2f); Raw("SeaSilt", "seabed", 4f); Raw("SeaLife", "seabed", 1); Raw("SeaLife2", "seabed", 1);
         }
 
         public static string Path(string set, string map) => $"{Dir}/T_{set}_{map}.png";

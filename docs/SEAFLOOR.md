@@ -10,7 +10,7 @@ Does the sand off New Jersey really look so boring? Partly: divers call the open
 |---|---|
 | Shape, ripples, what lies where | `Tools/blender/seabed.py`. The one place that knows. Everything else asks it. |
 | Four bottom textures, 8192 pixels, 3.2 to 4 m a tile | `Tools/blender/seasand.py` |
-| 37 kinds of shells, animals and scrap, their texture, and where each lies | `Tools/blender/shells.py` |
+| 40 kinds of shells, animals and scrap, their two textures, and where each lies | `Tools/blender/shells.py` |
 | Tiles, depth map, fine sand map, cover map | `Tools/blender/terrain.py` |
 | Check of all of it | `python3 Tools/blender/seabed_check.py GeneratedRaw` |
 | Bottom types and currents for the simulation | `Tools/water/make.sh`, results in `Resources/Water` |
@@ -54,7 +54,7 @@ New materials should get the mark for DLSS 5 like the others (`NeuralMaskClass`,
 
 ## Things on the bottom
 
-56,160 pieces: surf clams whole and broken, razor clams, mussels, slipper shells, sand dollars alive and dead, moon snails and their sand collars, whelks and their egg strings, hermit, rock, spider and horseshoe crabs, sea stars, skate egg cases, tube worms, burrowing anemones, hydroids and rusted scrap. Each lies tilted with the ripple under it. They are instanced, with a simpler version beyond 2.5 m, and drawn to 12 m, because in this water nothing shows beyond that. From the boat none is drawn.
+56,157 pieces: surf clams whole and broken, razor clams, mussels, slipper shells, sand dollars alive and dead, moon snails and their sand collars, whelks and their egg strings, hermit, rock, spider and horseshoe crabs, sea stars, skate egg cases, tube worms, burrowing anemones, hydroids and rusted scrap. Each lies tilted with the ripple under it. They are instanced, with a simpler version beyond 2.5 m, and drawn to 12 m, because in this water nothing shows beyond that. From the boat none is drawn.
 
 Horseshoe crabs plough along at 3.5 cm/s, hermit crabs scurry, moon snails glide. Each walks a circle of its own with rests in between, worked out from the simulation's clock alone (`InstancedScatter.Pose`), so it costs no traffic and every PC sees the same. They keep clear of the wrecks. The other animals sit still.
 
@@ -78,7 +78,7 @@ The simulation used to know 98% sand. Now, within 100 m: 70% sand, 28% gravel (c
 
 ## Cost
 
-Not measured on the card. Worked out from the files: about 1.45 GB of textures on the card (the old bottom: about 0.3) and 0.55 GB of tiles. Around the camera, within 12 m: about 340 draw calls (450 at most) for about 1,500 things with 0.6 to 1.2 million triangles, and about as many triangles of sand. If it turns out too much: `LodDistance` and `MaxDistance` in `SceneForge.SeaFloor` first, then the first two cuts of the tiles in `MeshForge`. Not the textures.
+Not measured on the card. Worked out from the files: about 1.5 GB of textures on the card (the old bottom: about 0.3) and 0.55 GB of tiles. Around the camera, within 12 m: about 360 draw calls (470 at most) for about 1,500 things with 0.6 to 1.2 million triangles, and about as many triangles of sand. If it turns out too much: `LodDistance` and `MaxDistance` in `SceneForge.SeaFloor` first, then the first two cuts of the tiles in `MeshForge`. Not the textures.
 
 ## Checked, outside Unity
 
