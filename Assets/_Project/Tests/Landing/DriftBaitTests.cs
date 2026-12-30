@@ -39,8 +39,28 @@ namespace Leviathan.Tests.Landing
                 ("three-way rig with a live killie, held still", () => OnRig(-1, 2), false), ("three-way rig with a spearing, held still", () => OnRig(-1, 1), false), ("bare jighead, held still", () => Jig(false, 3, -1, -1), false), ("bare jighead, worked", () => Jig(false, 3, -1, -1), true), ("bucktail and copper 5 in mullet, worked", () => Jig(true, 3, 1, -1, 3), true),
             };
             var got = new (int Took, double Wait)[tries.Length]; Parallel.For(0, tries.Length, i => got[i] = Offer(tries[i].Make, tries[i].Worked)); for (int i = 0; i < tries.Length; i++) TestContext.Out.WriteLine($"{tries[i].Name}: {got[i].Took} of 10, after {got[i].Wait:F1} s");
-            int Sum(params int[] of) => of.Sum(i => got[i].Took); foreach (int i in new[] { 1, 3, 4, 5, 6 }) Assert.GreaterOrEqual(got[i].Took, 2, tries[i].Name); // of 10
-            Assert.Greater(Sum(1, 3, 4, 5, 6) / 50f, 3 * Sum(9, 10) / 20f, "a dressed jig beats bare lead"); Assert.Greater(got[1].Took, got[2].Took, "a jig is worked, not left lying"); Assert.Greater(Sum(7, 8), 0, "natural bait takes fish without any work");
+            // Ten fish a rig are too few to hold each rig to a number, so the kinds are counted together: dressed jigs that are worked, 60 fish, against bare lead and a jig left lying, 30.
+            int Sum(params int[] of) => of.Sum(i => got[i].Took); int dressed = Sum(1, 3, 4, 5, 6, 11), dull = Sum(2, 9, 10); Assert.GreaterOrEqual(dressed, 7); Assert.Greater(dressed / 60f, 3 * dull / 30f, "a dressed jig that is worked beats bare lead and a jig left lying"); Assert.Greater(Sum(7, 8), 0, "natural bait takes fish without any work");
+        }
+
+        /// <summary>A fish lets go of the bait. The drop that follows by itself must not open the spool between two strokes of a jig, and must still bring a jig down that is left hanging.</summary>
+        [Test]
+        public void LettingDownAfterALostBiteLeavesJiggingAlone()
+        {
+            foreach (bool jig in new[] { true, false })
+            {
+                using var sea = new LandingSea(); var s = jig ? Jig(true, 3, 1, 0) : Sold(); s.RigId = 7; Assert.IsTrue(sea.Rods.Equip(1, s, true)); sea.Lab.DepthM = Depth; sea.Raise = 30; sea.FreeSpool = true; sea.Run(30, () => sea.Rod.OnBottom); sea.FreeSpool = false; sea.Raise = 24; sea.Run(1); sea.Crank = 60; float High() => (jig ? sea.Rod.Bait : sea.Rod.Sinker).y + Depth; sea.Run(15, () => High() > 0.8f); sea.Crank = 0; sea.Run(0.5);
+                var rule = new DropBack(); int opened = 0; bool open = false; double start = sea.Now, since; const float Dt = 1 / 60f; Assert.IsFalse(sea.Rod.OnBottom, "it hangs just off the sand");
+                void Frame(bool busy, bool bite, bool raising = false) { if (rule.Step(sea.Rod, bite, false, busy, !sea.Rod.OnBottom, High(), Dt)) { opened++; open = true; } else if (rule.Stop(sea.Rod, raising)) open = false; if (open && sea.Rod.OnBottom) open = false; sea.FreeSpool = open; }
+                if (jig)
+                {
+                    // half a second up, up to two seconds of rest, and a fish that has it for a moment every five seconds. The jig stays clear of the sand, so nothing but the waiting time holds the rule back
+                    since = sea.Now; sea.Run(30, null, () => { double t = sea.Now - since, beat = t % 2.5; bool up = beat < 0.5; sea.Raise = up ? 45 : 30; Frame(up, t % 5 > 4.6, up); }); Assert.AreEqual(0, opened, "the spool stays shut while the jig is worked");
+                }
+                Frame(true, true); Frame(true, false); since = sea.Now; double at = 0; sea.Run(4, () => opened > 0, () => Frame(false, false)); at = sea.Now - since; Assert.AreEqual(1, opened, "left alone it goes down"); if (jig) Assert.Greater(at, 2.3); else Assert.Less(at, 0.2);
+                if (jig) { Frame(true, false, true); Assert.IsFalse(open, "a stroke puts the reel back in gear"); Frame(true, true); sea.Run(4, () => opened > 1, () => Frame(false, false)); Assert.AreEqual(2, opened); }
+                sea.Run(15, () => sea.Rod.OnBottom, () => Frame(false, false)); Assert.IsTrue(sea.Rod.OnBottom, "and reaches the sand");
+            }
         }
     }
 }

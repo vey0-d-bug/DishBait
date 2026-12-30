@@ -55,7 +55,13 @@ namespace Leviathan.FishSim
             // The body turns toward where it swims, no faster than it can bend.
             float3 face = resting ? (math.length(flow) > 0.08f && f.Bury < 0.2f && want.Activity == FishActivity.Forage ? -flow : f.Forward) : want.Snap || math.length(swim) < 0.05f ? go : swim; if (math.lengthsq(want.Toward) > 0.1f && speed > 0 && (want.Activity == FishActivity.Follow || want.Activity == FishActivity.Strike)) face = want.Toward;
             if (math.lengthsq(want.Look) > 0f) face = want.Look; float tilt = s.Flat ? 0.6f : 1.2f; face.y = math.clamp(face.y, -tilt * math.length(face.xz), tilt * math.length(face.xz)); face = math.normalizesafe(face, f.Forward);
-            float turn = (want.Snap || want.Activity == FishActivity.Flee ? 9f : resting ? 0.4f : 3.5f) * dt * math.sqrt(0.45f / math.max(0.1f, L)), angle = math.acos(math.clamp(math.dot(face, f.Forward), -1f, 1f));
+            float turn = (want.Snap || want.Activity == FishActivity.Flee ? 9f : resting ? 0.4f : 3.5f) * dt * math.sqrt(0.45f / math.max(0.1f, L));
+            float3 nose = math.normalizesafe(new float3(f.Forward.x, 0, f.Forward.z), f.Forward), over = math.normalizesafe(new float3(face.x, 0, face.z), nose); float ahead = math.dot(nose, over);
+            if (ahead < 0.5f)
+            {   // More than 60 degrees round: sideways, and level for as long as that takes. The shortest way from ahead to behind would lead over its own nose, and it would stand on its head in the middle of a turn.
+                float3 side = math.cross(new float3(0, 1, 0), nose); float hand = math.dot(side, over); if (ahead < -0.999f) hand = f.Hand; face = math.normalize(nose * 0.5f + side * (hand > 0 ? 0.866f : -0.866f));
+            }
+            float angle = math.acos(math.clamp(math.dot(face, f.Forward), -1f, 1f));
             if (angle > 1e-3f) { float3 side = face - f.Forward * math.dot(face, f.Forward); if (math.lengthsq(side) < 1e-6f) side = math.cross(new float3(0, 1, 0), f.Forward) * f.Hand; float a = math.min(turn, angle); f.Forward = math.normalize(f.Forward * math.cos(a) + math.normalize(side) * math.sin(a)); }
             float3 up = new float3(0, 1, 0); f.Up = math.normalizesafe(up - f.Forward * math.dot(up, f.Forward), up);
 

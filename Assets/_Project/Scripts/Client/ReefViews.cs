@@ -65,7 +65,14 @@ namespace Leviathan.Client
         // ---- flatfish ----
         // Average colour of the sands (Tools/blender/seasand.py) and of a flounder's upper side as it is painted, all linear. A summer flounder takes on how bright and how brown the bottom is.
         static readonly Vector3 OnSand = new(.206f, .189f, .151f), OnGravel = new(.213f, .191f, .152f), OnSilt = new(.112f, .101f, .077f), Skin = new(.197f, .139f, .077f);
-        static readonly int Tint = Shader.PropertyToID("_BaseColor"); Vector3 dress = Vector3.one; bool dressed; Vector3 worn; List<(Material m, Color own)> skin; void OnDestroy() { if (skin != null) foreach (var (m, _) in skin) Destroy(m); }
+        static readonly int Tint = Shader.PropertyToID("_BaseColor"); Vector3 floorNow; float bare; bool dressed; Vector4 worn; List<(Material m, Color own, Vector3 paint)> skin; void OnDestroy() { if (skin != null) foreach (var (m, _, _) in skin) Destroy(m); }
+
+        /// <summary>Average linear colour of the upper side as this material paints it. ItemForge measures it and writes it on the material: the fins are painted much paler than the body.</summary>
+        static Vector3 Paint(Material m)
+        {
+            var s = m.GetTag("LvnPaint", false, "").Split(' '); if (s.Length != 3) return Skin; var c = System.Globalization.CultureInfo.InvariantCulture;
+            return float.TryParse(s[0], System.Globalization.NumberStyles.Float, c, out float r) && float.TryParse(s[1], System.Globalization.NumberStyles.Float, c, out float g) && float.TryParse(s[2], System.Globalization.NumberStyles.Float, c, out float b) && Mathf.Min(r, Mathf.Min(g, b)) > .005f ? new Vector3(r, g, b) : Skin;
+        }
 
         /// <summary>
         /// A flatfish on the bottom lies on the sand as it is: tilted with the ripple under it, not flat across the crests. And its skin slowly takes on the shade of the ground.
@@ -81,19 +88,19 @@ namespace Leviathan.Client
                 Vector3 up = Vector3.Cross(2 * ahead + Vector3.up * (n - s), 2 * right + Vector3.up * (e - w)).normalized; at.y += near * ((n + s + e + w + 2 * sand) / 6 - sand); turn = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(Vector3.up, up), near) * turn;
             }
             if (Species != SpeciesId.SummerFlounder) return;
-            var kind = ground.At(at.x, at.z); Vector3 floor = kind == SubstrateId.Silt ? OnSilt : kind == SubstrateId.Gravel ? OnGravel : OnSand; float M(float a, float b) => Mathf.Clamp(a / b, .4f, 1.8f);
-            Vector3 want = Vector3.Lerp(new Vector3(M(floor.x, Skin.x), M(floor.y, Skin.y), M(floor.z, Skin.z)), Vector3.one, (off - .3f) / .9f); dress = dressed ? Vector3.Lerp(dress, want, 1 - Mathf.Exp(-dt / (off > .3f ? 8f : 40f))) : want; dressed = true;
+            var kind = ground.At(at.x, at.z); Vector3 floor = kind == SubstrateId.Silt ? OnSilt : kind == SubstrateId.Gravel ? OnGravel : OnSand; float slow = dressed ? 1 - Mathf.Exp(-dt / (off > .3f ? 8f : 40f)) : 1; floorNow = Vector3.Lerp(floorNow, floor, slow); bare = Mathf.Lerp(bare, Mathf.Clamp01((off - .3f) / .9f), slow); dressed = true;
             if (skin == null)
             {   // Body and fins, not the eyes and the mouth. Each fish gets materials of its own: with a property block instead, the card loses track of where the fish was a frame ago and smears it.
-                skin = new List<(Material, Color)>(); var mine = new Dictionary<Material, Material>();
+                skin = new List<(Material, Color, Vector3)>(); var mine = new Dictionary<Material, Material>();
                 foreach (var r in GetComponentsInChildren<Renderer>(true))
                 {
                     var m = r.sharedMaterials; bool any = false;
-                    for (int i = 0; i < m.Length; i++) if (m[i] != null && m[i].HasProperty(Tint) && (m[i].name.Contains("Body") || m[i].name.Contains("Fin") || m[i].name.Contains("FishFlounder"))) { if (!mine.TryGetValue(m[i], out var own)) { own = mine[m[i]] = new Material(m[i]); skin.Add((own, m[i].GetColor(Tint).linear)); } m[i] = own; any = true; }
+                    for (int i = 0; i < m.Length; i++) if (m[i] != null && m[i].HasProperty(Tint) && (m[i].name.Contains("Body") || m[i].name.Contains("Fin") || m[i].name.Contains("FishFlounder"))) { if (!mine.TryGetValue(m[i], out var own)) { own = mine[m[i]] = new Material(m[i]); skin.Add((own, m[i].GetColor(Tint).linear, Paint(m[i]))); } m[i] = own; any = true; }
                     if (any) r.sharedMaterials = m;
                 }
             }
-            if ((dress - worn).sqrMagnitude < 1e-5f) return; worn = dress; foreach (var (m, own) in skin) m.SetColor(Tint, new Color(own.r * dress.x, own.g * dress.y, own.b * dress.z, own.a).gamma);
+            Vector4 wear = new(floorNow.x, floorNow.y, floorNow.z, bare * .2f); if ((wear - worn).sqrMagnitude < 4e-7f) return; worn = wear; float M(float a, float b) => Mathf.Lerp(Mathf.Clamp(a / b, .2f, 1.8f), 1, bare);
+            foreach (var (m, own, paint) in skin) m.SetColor(Tint, new Color(own.r * M(floorNow.x, paint.x), own.g * M(floorNow.y, paint.y), own.b * M(floorNow.z, paint.z), own.a).gamma);
         }
 
         /// <summary>The simulation has fewer joints than the model or more, so each bone takes its share of the joints that lie along it. The whole bend stays the same.</summary>
@@ -110,7 +117,7 @@ namespace Leviathan.Client
     {
         /// <summary>The end of the rod's handle and the way the rod points, held by the hands. The reef simulation bends the rod from here.</summary>
         public Vector3 RodButt { get; private set; } public Quaternion RodTurn { get; private set; } = Quaternion.identity;
-        public static Vector3 ReefButt = new(-.07f, -.56f, .24f); const float LowRod = 15, HighRod = 78, RestLift = .45f; float reefLift = RestLift, liftSpeed, rodYaw, rodYawSpeed, turnedAt = -9;
+        const float LowRod = ArmHold.LowRod, HighRod = ArmHold.HighRod, RestLift = .45f; float reefLift = RestLift, liftSpeed, rodYaw, rodYawSpeed, turnedAt = -9;
 
         /// <summary>
         /// The right button raises the rod and Ctrl lowers it, for as long as they are held. A quick press is a jig, or a strike. The rod does not follow the view up and down.
@@ -119,7 +126,7 @@ namespace Leviathan.Client
         void HoldReefRod(float dt, in PlayerControls c)
         {
             float want = c.Pump ? 1 : c.Lower ? 0 : RestLift; if (app.Reef.FishBeside) { reefLift = Mathf.Clamp01(reefLift + ((c.Pump ? 1 : 0) - (c.Lower ? 1 : 0)) * .48f * dt); liftSpeed = 0; } else reefLift = Mathf.SmoothDamp(reefLift, want, ref liftSpeed, app.Reef.Rod.State != RigState.Out ? .30f : want > reefLift ? .075f : .16f, 9, dt); // A person turns with the rod, and not as fast as a mouse flicks. A rig that hangs at the tip would be flung off.
-            float side = Yaw + rodTurn.x; if (Time.time - turnedAt > .5f) { rodYaw = side; rodYawSpeed = 0; } turnedAt = Time.time; rodYaw = Mathf.SmoothDampAngle(rodYaw, side, ref rodYawSpeed, .07f, app.Reef.Rod.State == RigState.Out ? 420 : 200, Mathf.Max(dt, 1e-4f)); Quaternion flat = Quaternion.Euler(0, rodYaw, 0); RodTurn = flat * Quaternion.Euler(-Mathf.Lerp(LowRod, HighRod, reefLift), 0, 0); RodButt = Shoulders + flat * ReefButt; /* against the belly, left of the middle, as one holds a drift rod */
+            float side = Yaw + rodTurn.x; if (Time.time - turnedAt > .5f) { rodYaw = side; rodYawSpeed = 0; } turnedAt = Time.time; rodYaw = Mathf.SmoothDampAngle(rodYaw, side, ref rodYawSpeed, .07f, app.Reef.Rod.State == RigState.Out ? 420 : 200, Mathf.Max(dt, 1e-4f)); Quaternion flat = Quaternion.Euler(0, rodYaw, 0); float up = Mathf.Lerp(LowRod, HighRod, reefLift); RodTurn = flat * Quaternion.Euler(-up, 0, 0); RodButt = Shoulders + flat * (Vector3)ArmHold.Butt(up);
         }
 
         /// <summary>Draws hands, rod and line after the simulation has moved.</summary>
@@ -127,10 +134,9 @@ namespace Leviathan.Client
         {
             var sim = app.Reef.Rod; bool on = !ThirdPerson && !LureCam && app.Reef.Caught == null && FpBlend > .5f && !Body.Swimming && !Mover.Climbing; rod.gameObject.SetActive(on || LureCam); rod.Build(app.Assets, me.Gear); if (revealRoot == null) { armL.Show(on); armR.Show(on); }
             Reeling = Controls.Reel && !app.Reef.NetInHand && sim.State == RigState.Out; float turns = Mathf.Abs((float)(sim.SpoolRpm / sim.Setup.Reel.GearRatio)); var tip = app.Reef.Sim.Feel.Tip; float shake = Feel.FeelSettings.TipShake; rod.HideLure = app.Reef.Caught != null; rod.PoseFrom(sim, RodButt, RodTurn, Reeling ? Mathf.Clamp(turns, 20, 420) : 0, new Vector2(tip.Across, tip.Up) * shake, dt); if (!on && !LureCam) return; rod.LineFrom(sim, app.Cam.transform.position); if (!on) return;
-            // The hands start from the pose that fits the resting rod. The arms turn them until the wrists are straight.
-            Quaternion chest = Quaternion.Euler(0, rodYaw, 0), rest = chest * Quaternion.Euler(-Mathf.Lerp(LowRod, HighRod, RestLift), 0, 0) * Quaternion.Inverse(Quaternion.LookRotation(GripDir, GripUp)); Transform h = rod.Handle; armL.Use(handL); armL.Show(true); armL.Reach(Hold.Rod, h.TransformPoint(0, 0, RodView.Seat(me.Gear) + .035f), h.forward, rest * Quaternion.LookRotation(HandLFwd, HandLUp), Shoulders, chest);
-            if (app.Reef.NetInHand && app.Reef.Sim.Net.TryGetNet(app.Net.Id, out var n)) { Vector3 way = ((Vector3)n.Hoop - (Vector3)n.Grip).normalized; armR.Use(handNet); armR.Show(true); armR.Reach(Hold.Net, (Vector3)n.Grip + way * .42f, way, Quaternion.LookRotation(chest * Vector3.left, chest * Vector3.up), Shoulders, chest); }
-            else { armR.Use(handR); armR.Show(true); armR.Reach(Hold.Knob, rod.CrankKnob.position, Vector3.zero, rest * Quaternion.LookRotation(HandRFwd, HandRUp), Shoulders, chest); }
+            Quaternion chest = Quaternion.Euler(0, rodYaw, 0); Transform h = rod.Handle; armL.Hold(Grip.Rod, h.TransformPoint(0, 0, ArmHold.DriftGrip), h.forward, ArmHold.DriftRadius, Shoulders, chest, dt);
+            if (app.Reef.NetInHand && app.Reef.Sim.Net.TryGetNet(app.Net.Id, out var n)) { Vector3 way = ((Vector3)n.Hoop - (Vector3)n.Grip).normalized; armR.Hold(Grip.Net, (Vector3)n.Grip + way * .42f, way, ArmHold.NetRadius, Shoulders, chest, dt); }
+            else armR.Hold(Grip.Knob, rod.CrankKnob.position, h.right, 0, Shoulders, chest, dt);
         }
         /// <summary>The mouse moves the net now, so the eyes follow it down to the water by themselves.</summary>
         void WatchNet(ReefPlay reef, float dt) { if (!reef.Sim.Net.TryGetNet(app.Net.Id, out var n)) return; Vector3 to = (Vector3)n.Hoop - (Pos + Vector3.up * PersonBody.Eye); float down = Mathf.Atan2(-to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg; Pitch = Mathf.Lerp(Pitch, Mathf.Clamp(down - 9, 10, 48), 1 - Mathf.Exp(-dt * 3)); }

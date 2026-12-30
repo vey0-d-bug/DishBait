@@ -14,7 +14,7 @@ namespace Leviathan.Client
     public sealed class Hud : MonoBehaviour
     {
         static readonly Color Ink = new(.93f, .96f, .97f), Dim = new(.70f, .78f, .81f), Glass = new(.055f, .085f, .105f, .58f), Edge = new(.62f, .74f, .78f, .34f), Ice = new(.72f, .92f, .97f), Amber = new(1f, .62f, .20f), Teal = new(.30f, .82f, .86f);
-        static readonly Color[] FishCol = { new(.93f, .42f, .40f), new(.95f, .76f, .30f), new(.40f, .62f, .95f), new(.36f, .82f, .72f), new(.80f, .66f, .42f), new(.62f, .74f, .50f), new(1f, .25f, .25f), new(.86f, .74f, .48f), new(.45f, .55f, .72f) };
+        static readonly Color[] FishCol = { new(.93f, .42f, .40f), new(.95f, .76f, .30f), new(.40f, .62f, .95f), new(.36f, .82f, .72f), new(.80f, .66f, .42f), new(.62f, .74f, .50f), new(1f, .25f, .25f), new(.86f, .74f, .48f), new(.45f, .55f, .72f), new(.75f, .75f, .80f), new(.66f, .66f, .62f), new(.70f, .58f, .40f), new(.35f, .75f, .85f) };
         public RenderTexture Target { get; private set; } public PanelSettings Panel { get; private set; } VisualElement root, hud, atlas, bench, reveal, partyBox, feedBox, keyBar, banner, pause, talkBox; Label drift, tension, drag, depth, water, wind, clock, place, sonarDepth, compassNote, note, thermo; Gauge gauge; SonarView sonar; CompassView compass; float noteT, bannerT; App app; Label bannerText; readonly List<Label> feedLines = new(); Font font; public bool ModalOpen => atlas.visible || bench.visible || reveal.visible || pause.visible || talkBox.visible; public VisualElement Root => root; public bool AtlasOpen => atlas.visible; public bool BenchOpen => bench.visible;
 
         static T Box<T>(VisualElement p, float? l, float? t, float? r, float? b, float? w, float? h, Action<IStyle> s = null) where T : VisualElement, new() { var e = new T(); var y = e.style; if (l != null || t != null || r != null || b != null) y.position = Position.Absolute; if (l != null) y.left = l.Value; if (t != null) y.top = t.Value; if (r != null) y.right = r.Value; if (b != null) y.bottom = b.Value; if (w != null) y.width = w.Value; if (h != null) y.height = h.Value; s?.Invoke(y); p.Add(e); return e; }
@@ -55,17 +55,18 @@ namespace Leviathan.Client
         /// <summary>How the boat moves over the ground, under the compass.</summary>
         VisualElement lureFrame; Label lureText;
         /// <summary>The frame round the small picture of the lure. The picture itself is laid in when the frame is put together.</summary>
+        bool biteShown;
         void LureFrame(in SelfState s, bool feet)
         {
             if (lureFrame == null) { var at = LurePicture.Place; lureFrame = Box<VisualElement>(hud, at.x * 1920, (1 - at.y - at.w) * 1080, null, null, at.z * 1920, at.w * 1080, y => { y.borderTopWidth = y.borderBottomWidth = y.borderLeftWidth = y.borderRightWidth = 2; y.borderTopColor = y.borderBottomColor = y.borderLeftColor = y.borderRightColor = Edge; }); lureText = Text(lureFrame, "", 17, Ink, true); Put(lureText, 10, 7); }
-            bool on = app.Corner != null && app.Corner.Shown; lureFrame.style.display = on ? DisplayStyle.Flex : DisplayStyle.None; if (on) lureText.text = $"{(s.OnBottom ? "BOTTOM" : "LURE")} {(feet ? $"{s.LineDepth * 3.2808f:0} ft" : $"{s.LineDepth:0.0} m")}   [C] Big   [P] Hide";
+            bool on = app.Corner != null && app.Corner.Shown; lureFrame.style.display = on ? DisplayStyle.Flex : DisplayStyle.None; bool bite = app.Reef is { Biting: true }; if (bite != biteShown) { biteShown = bite; var y = lureFrame.style; y.borderTopWidth = y.borderBottomWidth = y.borderLeftWidth = y.borderRightWidth = bite ? 7 : 2; y.borderTopColor = y.borderBottomColor = y.borderLeftColor = y.borderRightColor = bite ? Amber : Edge; } if (on) lureText.text = $"{(s.OnBottom ? "BOTTOM" : "LURE")} {(feet ? $"{s.LineDepth * 3.2808f:0} ft" : $"{s.LineDepth:0.0} m")}   [C] Big   [P] Hide";
         }
         void Drift(BoatView b) { if (Time.time < driftT) return; driftT = Time.time + .4f; string s = ""; if (b != null) { Vector3 v = b.Over; float kn = new Vector2(v.x, v.z).magnitude * 1.94384f; s = b.Anchor switch { Core.AnchorState.Falling => "ANCHOR GOING DOWN", Core.AnchorState.Holding => "AT ANCHOR", Core.AnchorState.Rising => "HAULING ANCHOR", _ => kn < .1f ? "LYING STILL" : $"{(Mathf.Abs(app.Player.Controls.Throttle) > .1f || kn > 3 ? "UNDER WAY" : "DRIFTING")} {kn:0.0} kt {Points[Mathf.RoundToInt(Mathf.Repeat(Mathf.Atan2(v.x, v.z) * Mathf.Rad2Deg, 360) / 45) % 8]}" }; } drift.text = s; }
         string keys = ""; void Keys(string s) { if (s == keys) return; keys = s; keyBar.Clear(); var r = Row(keyBar, Justify.Center); GlassBox(r.style, 10); r.style.height = 46; r.style.paddingLeft = r.style.paddingRight = 12; foreach (var k in s.Split('|')) { int i = k.IndexOf(']') + 1; var a = Text(r, k[..i], 19, Ink, true); a.style.marginLeft = 10; var t = Text(r, k[i..], 19, Ink); t.style.marginRight = 10; t.style.marginLeft = 7; } }
-        void ReefKeys(ReefPlay r, AnglerState state) => Keys(r.NetInHand ? "[Mouse] Move the net|[LMB] Lift|[RMB] Raise rod|[Ctrl] Lower rod" : state switch
+        void ReefKeys(ReefPlay r, AnglerState state) => Keys(r.Biting ? "[RMB] BITE: raise the rod|[LMB] Reel" : r.NetInHand ? "[Mouse] Move the net|[LMB] Lift|[RMB] Raise rod|[Ctrl] Lower rod" : state switch
         {
             AnglerState.TrophyReveal => "[K] Keep|[L] Catch & Release", AnglerState.Fighting => "[LMB] Reel|[RMB] Raise rod|[Ctrl] Lower|[R] Drag|[F] Net|[Q] Hold: Let go", AnglerState.Idle => "[LMB] Drop rig" + Boat(app.Player.Boat) + "|[Y] Last cast|[Tab] Tackle|[M] Map",
-            _ => app.Player.LureCam ? "[Mouse] Look round|[Wheel] Zoom|[LMB] Slow reel|[RMB] Raise rod|[C] Back to rod" : "[LMB] Reel|[RMB] Raise / Strike|[Ctrl] Lower|[Q] Reset|[C] Lure-Cam|[X] Anchor"
+            _ => app.Player.LureCam ? "[Mouse] Look round|[Wheel] Zoom|[LMB] Slow reel|[RMB] Raise rod|[C] Back to rod" : "[LMB] Reel, tap: Let down|[RMB] Raise / Strike|[Ctrl] Lower|[Q] Reset|[C] Lure-Cam|[X] Anchor"
         });
         /// <summary>The list of every key that works right now, at the left edge. It stays up until F1 puts it away, and the choice is remembered.</summary>
         public static bool KeyList { get => PlayerPrefs.GetInt("hud.keylist", 1) == 1; set => PlayerPrefs.SetInt("hud.keylist", value ? 1 : 0); }
@@ -80,7 +81,7 @@ namespace Leviathan.Client
                 _ when net => "[Mouse] Move the net\n[LMB] Lift the net\n[RMB] Raise rod|[Ctrl] Lower\n[F] Let go: Put net down",
                 AnglerState.Fighting or AnglerState.HookSet => "[LMB] Reel\n[RMB] Raise rod" + (reef ? "|[Ctrl] Lower" : "") + "\n[R] More drag|[Shift R] Less" + (reef ? "\n[F] Hold: Net, fish by the boat" : "") + "\n[Q] Hold: Let the fish go",
                 AnglerState.Idle => (drops ? "[LMB] Drop rig" : "[LMB] Hold and let go: Cast") + (reef ? "|[Y] Last cast" : ""),
-                _ => (cam ? "[LMB] Slow reel" : "[LMB] Reel") + "\n[RMB] Raise / Strike" + (reef ? "|[Ctrl] Lower" : "") + "\n[R] More drag|[Shift R] Less\n[Q] Reset line"
+                _ => (cam ? "[LMB] Slow reel" : "[LMB] Reel") + (reef ? "|[Tap LMB] Let down" : "") + "\n[RMB] Raise / Strike" + (reef ? "|[Ctrl] Lower" : "") + "\n[R] More drag|[Shift R] Less\n[Q] Reset line"
             };
             if (state != AnglerState.TrophyReveal && !net) s += (state == AnglerState.Idle ? "" : cam ? "\n[C] Back to rod|[Wheel] Zoom" : "\n[C] Big Lure-Cam|[P] Small") + "\n[WASD] Walk|[Shift] Run" + (state == AnglerState.Idle ? "\n[Space] Jump|[E] Talk" : "") + (b == null ? "" : (b.Anchor is Core.AnchorState.Up or Core.AnchorState.Rising ? "\n[Arrows] Drive|[X] Anchor" : "\n[X] Haul anchor, then drive") + (b.Tied ? "\n[T] Cast off" : b.FriendNear ? "\n[T] Tie up" : "") + "\n[B] Stereo|[N] Next song\n[+] [-] Stereo volume");
             s += "\n[V] View|[Tab] Tackle|[M] Map\n[Esc] Menu and sound\n[H] Hide all|[F1] Hide this list"; if (s == listed) return; listed = s; keyList.Clear();

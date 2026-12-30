@@ -63,6 +63,24 @@ namespace Leviathan.FishSim
                 if (score < -1f) continue; float g = math.sqrt(-2f * math.log(math.max(1e-6f, Hash(s, 80)))) * math.cos(2f * math.PI * Hash(s, 81)); Add(kind, math.clamp(typicalKg * math.exp(0.5f * g), minKg, maxKg), best, s); if (kind.School > 0f) fish[fish.Count - 1].F.Home = new float3(centre.x, 0, centre.y); // one school, one home
             }
         }
+        /// <summary>
+        /// Things that lie about on the sand and that no fish should lie through, such as steel scrap: x and z of the middle and a radius, metres. They are only drawn, so nothing else in the simulation knows them.
+        /// Fish that lie on the bottom don't pick such a spot, and one that finds itself on top of a piece shuffles off it. Nothing changes for a fish that is after a bait. Call it before Populate; the list stays until the next call, also through Clear.
+        /// </summary>
+        public void SetClutter(ReadOnlySpan<float3> xzr) { clutter = xzr.ToArray(); }
+        float3[] clutter = Array.Empty<float3>();
+        /// <summary>How deep a flat body lying at p with its nose this way would lie in the nearest piece, m, and the way out. 0 when it is clear.</summary>
+        float InClutter(FishSpecies s, float3 p, float3 forward, float length, out float3 away)
+        {
+            float worst = 0; away = default; float2 nose = new float2(forward.x, forward.z); nose /= math.max(1e-3f, math.length(nose));
+            foreach (var c in clutter)
+            {
+                float2 to = p.xz - new float2(c.x, c.y); if (math.dot(to, to) > (length + c.z) * (length + c.z)) continue; float along = math.clamp(-math.dot(to, nose), -0.4f * length, 0.4f * length); float2 off = to + nose * along;
+                float d = math.length(off), sunk = c.z + 0.5f * s.DepthShare * length + 0.03f - d; if (sunk <= worst) continue; worst = sunk; off = d > 0.01f ? off / d : new float2(-nose.y, nose.x); away = new float3(off.x, 0, off.y);
+            }
+            return worst;
+        }
+
         public bool Remove(uint id) { if (!byId.TryGetValue(id, out var a)) return false; fish.Remove(a); byId.Remove(id); return true; }
 
         /// <summary>The angler lets a landed fish go. It is tired and won't forget what it was caught on.</summary>
@@ -119,6 +137,7 @@ namespace Leviathan.FishSim
                 Feel(a, constants, baits, out var w, out int bn);
                 a.Want = Mind.Decide(a.Kind, ref a.F, w, baits.Slice(0, bn), time, step, said, out int sn); a.F.Activity = a.Want.Activity; a.F.Clock = time;
                 for (int k = 0; k < sn; k++) Tell(a, said[k], time);
+                if (a.Kind.Flat && clutter.Length > 0 && a.Want.Speed < 0.01f && a.F.BaitToken == 0 && a.F.Pos.y < -a.Here.Depth + 0.25f && InClutter(a.Kind, a.F.Pos, a.F.Forward, a.F.Length, out float3 off) > 0f) a.Want = new Intent { Activity = FishActivity.Cruise, Toward = off, Speed = a.Kind.Crawl, Look = a.F.Forward, HugBottom = true };
             }
         }
 
@@ -373,6 +392,7 @@ namespace Leviathan.FishSim
                 return Food(at) * 0.4f + (d < 9.9f ? 1.2f * math.exp(-math.max(0f, d - 0.6f) / 5f) : 0f) + Mind.Comfort(s, at.TempC, at.DissolvedOxygenMgL) - 0.5f * flow * flow * flow;
             }
             if (s.School > 0f) { var open = world.Water.Sample(p); return open.Depth < 5f ? -5f : Mind.Comfort(s, open.TempC, open.DissolvedOxygenMgL); }
+            foreach (var c in clutter) if (math.distance(p.xz, new float2(c.x, c.y)) < c.z + 0.35f) return -5f; // room for a fish of half a metre [E]
             var w = world.Water.Sample(p); if (w.Depth < 2f || FreeBody.Solid(w.Substrate)) return -5f; p.y = -w.Depth + 0.05f; w = world.Water.Sample(p); float edge = 0;
             for (int k = 0; k < 4; k++) { float a = k * math.PI / 2f; if (FreeBody.Solid(world.Water.Sample(p + new float3(math.cos(a) * 3f, 0, math.sin(a) * 3f)).Substrate)) edge = 0.35f; }
             float bottom = w.Substrate == SubstrateId.Sand || w.Substrate == SubstrateId.Gravel ? 0.25f : w.Substrate == SubstrateId.Silt ? 0.1f : -0.2f, v = math.length(w.Flow);

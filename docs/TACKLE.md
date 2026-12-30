@@ -55,9 +55,10 @@ Do this after the water. The fish workstream follows.
 - A curled tail beats at about 0.25 times speed over sweep once water passes it. The jerk shad's straight tail only quivers.
 - A live killie swims in bursts, tires and dies. Nothing about it is random. Its electric field (about 60 nA m, dead bait 0) waits for `ElectricDipoleNAm` in contracts version 8.
 - `KeepBottom` waits 2.5 s with a jig instead of 0.4 s and stops at the touch. Otherwise it gave line at every stroke and the jig never left the sand.
+- `DropBack` lets the rig down by itself after a lost bite. With a sinker it does so as soon as the hands are still, with a jig only after 2.5 s of still hands off the bottom, so it never opens the spool between two strokes. Raising the rod during that drop puts the reel back in gear.
 - Drawing: `TackleSim.Look()`, used by `Client/BaitView.cs`. Models come in through `DriftBaits` in `Editor/ItemForge.cs`. A bait or head without a model is not sold, lent or given to an AI angler (`TackleCatalog.Offered`).
 - Fall in still water with the brake nearly off: bucktail with a mullet 0.71 m/s at 1 oz, 1.30 at 3 oz, 1.77 at 6 oz.
-- Flounder in the test, 10 a rig, each starting 1.5 m away, 60 s: five dressed jigs, worked up and down, 23 of 50; the same jig held still 0 of 10; bare lead 1 of 20; a live killie on the three-way rig held still 2, a spearing 1. Ten fish a rig is too few to rank the baits.
+- Flounder in the test, 40 a rig, each starting 1.5 m away, 60 s: five dressed jigs, worked up and down, 42 of 200; the same jig held still 0 of 40; bare lead 0 of 80; a live killie on the three-way rig held still 5 of 40, a spearing 1, the rig as sold 5. Before fish kept level while they turn (`77ec3ad` and the merge into third-reef) the five jigs got 67 of 200 and the others about the same as now.
 - [E]: weight and density of the plastics, scent strength and duration (nothing published was found beyond a maker's claim), colors as reflectance, the killie's speed and stamina, hook sizes, and how long a fish holds scented plastic (5 s, was 2).
 
 ### Old code this replaces

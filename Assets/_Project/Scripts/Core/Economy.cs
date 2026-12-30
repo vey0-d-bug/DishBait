@@ -8,7 +8,7 @@ namespace Leviathan.Core
     /// <summary>Commodity prices: each sale pushes a species down, time and noise bring it back.</summary>
     public sealed class FishMarket
     {
-        readonly float[] demand = new float[Species.All.Length]; readonly float[] trend = new float[Species.All.Length]; readonly Rng rng;
+        readonly float[] demand = new float[Species.Places]; readonly float[] trend = new float[Species.Places]; readonly Rng rng;
         public FishMarket(ulong seed) { rng = new Rng(seed); for (int i = 0; i < demand.Length; i++) demand[i] = rng.Range(0.9f, 1.15f); }
         public float Demand(SpeciesId s) => demand[(int)s];
         public float Trend(SpeciesId s) => trend[(int)s];

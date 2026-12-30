@@ -31,15 +31,35 @@ namespace Leviathan.EditorTools
         static Material Mat(string item, string name)
         {
             if (mats.TryGetValue(name, out var had)) return had; string p = $"{Dir}/M_New{name}.mat"; var m = AssetDatabase.LoadAssetAtPath<Material>(p); if (m == null) { m = new Material(Shader.Find("HDRP/Lit")); AssetDatabase.CreateAsset(m, p); }
-            Texture2D T(string k) => AssetDatabase.LoadAssetAtPath<Texture2D>($"{Dir}/{item}/{name}_{k}.png"); bool lid = name.EndsWith("Eyelid"), clear = name.EndsWith("Cornea") || name is "LureLip" or "RigLine", fish = item is "RainbowTrout" or "SummerFlounder";
+            Texture2D T(string k) => AssetDatabase.LoadAssetAtPath<Texture2D>($"{Dir}/{item}/{name}_{k}.png"); bool lid = name.EndsWith("Eyelid"), clear = name.EndsWith("Cornea") || name is "LureLip" or "RigLine", fish = item is "RainbowTrout" or "SummerFlounder" or "SmoothDogfish" or "ClearnoseSkate" or "Bluefish"; float wet = item switch { "SmoothDogfish" => .16f, "ClearnoseSkate" => .32f, "Bluefish" => .30f, _ => .75f };
             if (T("BaseColor") == null) throw new Exception($"no texture for {name} in {item}"); m.SetTexture("_BaseColorMap", T("BaseColor")); m.SetTexture("_NormalMap", T("Normal")); m.SetTexture("_MaskMap", T("Mask")); m.SetFloat("_NormalScale", 1); m.SetFloat("_Metallic", 1); m.SetFloat("_MetallicRemapMax", 1); m.SetFloat("_SmoothnessRemapMin", 0); m.SetFloat("_SmoothnessRemapMax", 1); m.SetColor("_BaseColor", Color.white);
             if (clear) { HDMaterial.SetSurfaceType(m, true); m.SetColor("_BaseColor", new Color(1, 1, 1, name.EndsWith("Cornea") ? .03f : .38f)); m.SetFloat("_EnableBlendModePreserveSpecularLighting", 1); }
-            if (lid) { HDMaterial.SetSurfaceType(m, false); EyeForge.LidMaterial(m, Dir); } if (fish && !clear) m.SetFloat("_CoatMask", name.EndsWith("Body") || lid ? .75f : name.EndsWith("Eye") || name.EndsWith("Eye2") ? 1f : .5f); if (name.EndsWith("Fins") || name == "RigBait") m.SetFloat("_DoubleSidedEnable", 1);
+            if (lid) { HDMaterial.SetSurfaceType(m, false); EyeForge.LidMaterial(m, Dir); } if (fish && !clear) m.SetFloat("_CoatMask", name.EndsWith("Body") || lid ? wet : name.EndsWith("Eye") || name.EndsWith("Eye2") ? 1f : .5f); if (name.EndsWith("Fins") || name == "RigBait") m.SetFloat("_DoubleSidedEnable", 1);
             if (name.StartsWith("NetCard")) { HDMaterial.SetAlphaClipping(m, true); HDMaterial.SetAlphaCutoff(m, .4f); m.SetFloat("_DoubleSidedEnable", 1); } // the mesh of the farthest detail level is a picture of twine
             m.enableInstancing = true; HDMaterial.ValidateMaterial(m); EditorUtility.SetDirty(m); return mats[name] = m;
         }
         /// <summary>A recolored copy. Made once and then updated in place: deleting and remaking it would leave every earlier user without a material.</summary>
         static Material Tint(string from, string name, Color c) { if (mats.TryGetValue(name, out var had)) return had; string p = $"{Dir}/M_{name}.mat"; var m = AssetDatabase.LoadAssetAtPath<Material>(p); if (m == null) { m = new Material(mats[from]); AssetDatabase.CreateAsset(m, p); } else m.CopyPropertiesFromMaterial(mats[from]); m.SetColor("_BaseColor", c); HDMaterial.ValidateMaterial(m); EditorUtility.SetDirty(m); return mats[name] = m; }
+
+        /// <summary>
+        /// Writes on the flounder's body and fin materials how light their upper side is painted (tag LvnPaint, average linear colour over the skin itself, not over the unused parts of the picture).
+        /// The game divides by it when a flounder takes on the shade of the ground. The upper side is the dark one of the body.
+        /// </summary>
+        static void UpperPaint(string item, GameObject root)
+        {
+            var sm = root.GetComponentsInChildren<SkinnedMeshRenderer>().FirstOrDefault(r => r.name.EndsWith("_LOD0") && r.sharedMaterials.Any(m => m.name.EndsWith("Body"))); if (sm == null) { Debug.LogWarning("[LVN] no closest level of " + item + " found, its fins keep the body's measure"); return; } var mesh = sm.sharedMesh; var v = mesh.vertices; var uv = mesh.uv; int axis = -1; bool up = true;
+            foreach (int part in Enumerable.Range(0, sm.sharedMaterials.Length).Where(i => sm.sharedMaterials[i].name.EndsWith("Body") || sm.sharedMaterials[i].name.EndsWith("Fins")).OrderBy(i => sm.sharedMaterials[i].name.EndsWith("Body") ? 0 : 1))
+            {
+                var m = sm.sharedMaterials[part]; var tris = mesh.GetTriangles(part); var pic = new Texture2D(2, 2); if (!pic.LoadImage(File.ReadAllBytes(AssetDatabase.GetAssetPath(m.GetTexture("_BaseColorMap"))))) throw new Exception("can't read the picture of " + m.name);
+                if (axis < 0) { Vector3 wide = Vector3.zero; for (int i = 0; i < tris.Length; i += 3) { var a = Vector3.Cross(v[tris[i + 1]] - v[tris[i]], v[tris[i + 2]] - v[tris[i]]); wide += new Vector3(Mathf.Abs(a.x), Mathf.Abs(a.y), Mathf.Abs(a.z)); } axis = wide.x > wide.y && wide.x > wide.z ? 0 : wide.y > wide.z ? 1 : 2; }
+                Vector4 plus = Vector4.zero, minus = Vector4.zero; for (int i = 0; i < tris.Length; i += 3)
+                {
+                    float a = Vector3.Cross(v[tris[i + 1]] - v[tris[i]], v[tris[i + 2]] - v[tris[i]])[axis]; var at = (uv[tris[i]] + uv[tris[i + 1]] + uv[tris[i + 2]]) / 3; var c = pic.GetPixelBilinear(at.x, at.y).linear; var add = new Vector4(c.r, c.g, c.b, 1) * Mathf.Abs(a); if (a > 0) plus += add; else minus += add;
+                }
+                UnityEngine.Object.DestroyImmediate(pic); plus /= Mathf.Max(plus.w, 1e-20f); minus /= Mathf.Max(minus.w, 1e-20f); if (m.name.EndsWith("Body")) up = plus.y < minus.y; var mean = up ? plus : minus;
+                m.SetOverrideTag("LvnPaint", string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.0000} {1:0.0000} {2:0.0000}", mean.x, mean.y, mean.z)); EditorUtility.SetDirty(m); Debug.Log($"[LVN] {m.name}: upper side painted {mean.x:0.000} {mean.y:0.000} {mean.z:0.000}, other side {(up ? minus : plus).y:0.000} green");
+            }
+        }
 
         /// <summary>The landing net: one skeleton for hoop and bag, three detail levels, and every material dry and wet. Its bones have to sit where BagCloth puts the knots.</summary>
         static void LandingNet(GameObject fbx, Action<GameObject, Func<Renderer, int>, float[]> levels, Func<Renderer, int> lod)
@@ -62,12 +82,12 @@ namespace Leviathan.EditorTools
         public static void Build()
         {
             if (!Directory.Exists(Raw)) { Debug.Log("[LVN] items: none, the built-in models are used"); return; } mats.Clear(); int copied = 0; void Copy() { foreach (var f in Directory.GetFiles(Raw, "*.*", SearchOption.AllDirectories).Where(f => f.EndsWith(".fbx") || f.EndsWith(".png"))) { string to = Dir + f.Replace('\\', '/')[Raw.Length..]; Directory.CreateDirectory(Path.GetDirectoryName(to)); if (File.Exists(to) && File.GetLastWriteTimeUtc(to) >= File.GetLastWriteTimeUtc(f)) continue; File.Copy(f, to, true); copied++; } AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport); }
-            EyeForge.Maps("RainbowTrout", "Trout"); EyeForge.Maps("SummerFlounder", "Flounder"); Copy(); foreach (var (item, fish) in new[] { ("RainbowTrout", "Trout"), ("SummerFlounder", "Flounder") }) if (EyeForge.Has(item)) { Eyes2(item); EyeForge.LidMaps(item, fish); } Copy();
+            EyeForge.Maps("RainbowTrout", "Trout"); EyeForge.Maps("SummerFlounder", "Flounder"); EyeForge.Maps("Bluefish", "Bluefish"); Copy(); foreach (var (item, fish) in new[] { ("RainbowTrout", "Trout"), ("SummerFlounder", "Flounder"), ("Bluefish", "Bluefish") }) if (EyeForge.Has(item)) { Eyes2(item); EyeForge.LidMaps(item, fish); } Copy();
             GameObject Eyes2(string item) { string p = $"{Dir}/{item}/{item}_eyes3.fbx"; if (AssetImporter.GetAtPath(p) is ModelImporter mi && !mi.isReadable) { mi.isReadable = true; mi.importBlendShapes = true; mi.SaveAndReimport(); } return AssetDatabase.LoadAssetAtPath<GameObject>(p) ?? throw new Exception("no FBX with the new eyes for " + item); }
             GameObject Fbx(string item) => AssetDatabase.LoadAssetAtPath<GameObject>($"{Dir}/{item}/{item}.fbx") ?? throw new Exception("no FBX for " + item);
             void Paint(string item, Renderer r) => r.sharedMaterials = r.sharedMaterials.Select(m => Mat(item, m.name)).ToArray();
             void Levels(GameObject root, Func<Renderer, int> level, float[] cut) { var by = root.GetComponentsInChildren<Renderer>().GroupBy(level).OrderBy(x => x.Key).ToArray(); var lg = root.AddComponent<LODGroup>(); lg.SetLODs(by.Select((x, i) => new LOD(i == by.Length - 1 ? cut[^1] : cut[i], x.ToArray())).ToArray()); lg.RecalculateBounds(); }
-            static int Lod(Renderer r) => r.name.Contains("_LOD") ? r.name[^1] - '0' : 0; /* eyeballs and lids belong to the closest level */ int made = 0;
+            static int Lod(Renderer r) => r.name.Contains("_LOD") ? r.name[^1] - '0' : 0; /* eyeballs and lids belong to the closest level */ (string item, string name)[] swimmers = new[] { ("RainbowTrout", "Trout"), ("SummerFlounder", "Flounder"), ("SmoothDogfish", "Dogfish"), ("ClearnoseSkate", "Skate"), ("Bluefish", "Bluefish") }.Where(x => x.Item1 is "RainbowTrout" or "SummerFlounder" || Directory.Exists($"{Raw}/{x.Item1}")).ToArray(); int made = 0;
             foreach (var (item, prefab, parts, keep) in Make)
             {
                 if (!Directory.Exists($"{Raw}/{item}")) continue;
@@ -79,11 +99,11 @@ namespace Leviathan.EditorTools
                 }
                 Levels(root, Lod, new[] { .10f, .0015f }); PrefabUtility.SaveAsPrefabAsset(root, $"{Dir}/New{prefab}.prefab"); UnityEngine.Object.DestroyImmediate(root); made++;
             }
-            foreach (var (item, name) in new[] { ("RainbowTrout", "Trout"), ("SummerFlounder", "Flounder") })
+            foreach (var (item, name) in swimmers)
             {
                 var root = new GameObject("New" + name); GameObject Bare(GameObject from) { var g = (GameObject)PrefabUtility.InstantiatePrefab(from); PrefabUtility.UnpackPrefabInstance(g, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction); if (g.TryGetComponent<Animator>(out var an)) UnityEngine.Object.DestroyImmediate(an); foreach (var own in g.GetComponentsInChildren<LODGroup>()) UnityEngine.Object.DestroyImmediate(own); /* Unity adds one by itself for names ending in _LOD0 */ return g; }
                 var body = Bare(EyeForge.Has(item) ? Eyes2(item) : Fbx(item)); body.transform.SetParent(root.transform, false); if (EyeForge.Has(item)) { var old = Bare(Fbx(item)); EyeForge.SamePlace(body, old); UnityEngine.Object.DestroyImmediate(old); }
-                float span = root.GetComponentsInChildren<SkinnedMeshRenderer>().Where(x => x.name.EndsWith("_LOD0")).Max(x => Mathf.Max(x.sharedMesh.bounds.size.x, Mathf.Max(x.sharedMesh.bounds.size.y, x.sharedMesh.bounds.size.z))); foreach (var sm in root.GetComponentsInChildren<SkinnedMeshRenderer>()) { Paint(item, sm); if (sm.name.Contains("lid") && EyeForge.Has(item)) EyeForge.Lid(sm, item, Dir, span); sm.quality = SkinQuality.Bone4; var b = sm.localBounds; b.Expand(b.size.magnitude * .3f); sm.localBounds = b; } var names = root.GetComponentsInChildren<SkinnedMeshRenderer>().OrderByDescending(r => r.bones.Length).First().bones.Select(b => b.name).ToHashSet(); foreach (var n in new[] { "Root", "Spine0", "Spine7", "Jaw", "GillL", "GillR", "EyeL", "EyeR" }) if (!names.Contains(n)) throw new Exception($"{item} has no bone {n}");
+                float span = root.GetComponentsInChildren<SkinnedMeshRenderer>().Where(x => x.name.EndsWith("_LOD0")).Max(x => Mathf.Max(x.sharedMesh.bounds.size.x, Mathf.Max(x.sharedMesh.bounds.size.y, x.sharedMesh.bounds.size.z))); foreach (var sm in root.GetComponentsInChildren<SkinnedMeshRenderer>()) { Paint(item, sm); if (sm.name.Contains("lid") && EyeForge.Has(item)) EyeForge.Lid(sm, item, Dir, span); sm.quality = SkinQuality.Bone4; var b = sm.localBounds; b.Expand(b.size.magnitude * .3f); sm.localBounds = b; } var names = root.GetComponentsInChildren<SkinnedMeshRenderer>().OrderByDescending(r => r.bones.Length).First().bones.Select(b => b.name).ToHashSet(); foreach (var n in new[] { "Root", "Spine0", "Spine7", "Jaw", "GillL", "GillR", "EyeL", "EyeR" }) if (!names.Contains(n)) throw new Exception($"{item} has no bone {n}"); if (item == "ClearnoseSkate") foreach (var n in new[] { "WingL0", "WingL1", "WingL2", "WingR0", "WingR1", "WingR2" }) if (!names.Contains(n)) throw new Exception($"{item} has no bone {n}"); if (item == "SummerFlounder") UpperPaint(item, root);
                 Levels(root, Lod, new[] { .14f, .05f, .003f }); PrefabUtility.SaveAsPrefabAsset(root, $"{Dir}/New{name}.prefab"); UnityEngine.Object.DestroyImmediate(root); made++;
             }
             foreach (var (name, metres, bones) in DriftBaits)

@@ -19,7 +19,7 @@ namespace Leviathan.Net
 
     public static class Wire
     {
-        public const int Version = 9, DefaultPort = 27960, MaxFrame = 1 << 18, MaxDatagram = 1200;
+        public const int Version = 10, DefaultPort = 27960, MaxFrame = 1 << 18, MaxDatagram = 1200;
         public static void Put(this BinaryWriter w, Vector3 v) { w.Write(v.x); w.Write(v.y); w.Write(v.z); }
         public static Vector3 V3(this BinaryReader r) => new(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
         public static void PutQ(this BinaryWriter w, Quaternion q) { w.Write((short)(q.x * 32767)); w.Write((short)(q.y * 32767)); w.Write((short)(q.z * 32767)); w.Write((short)(q.w * 32767)); }

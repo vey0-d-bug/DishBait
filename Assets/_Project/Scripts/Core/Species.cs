@@ -1,9 +1,10 @@
+using System.Linq;
 using System.Collections.Generic;
 using UnityEngine;
 
 namespace Leviathan.Core
 {
-    public enum SpeciesId : byte { RainbowTrout, AlpineGrayling, ChinookSalmon, LakeChar, GiantFjordCod, AtlanticHalibut, Leviathan, SummerFlounder, BlackSeaBass }
+    public enum SpeciesId : byte { RainbowTrout, AlpineGrayling, ChinookSalmon, LakeChar, GiantFjordCod, AtlanticHalibut, Leviathan, SummerFlounder, BlackSeaBass, /* 9 is kept for the Atlantic salmon */ SmoothDogfish = 10, ClearnoseSkate, Bluefish }
     public enum LureType : byte { Crankbait, Spinner, Spoon, Fly, SoftShad, Jig, DeepRig }
 
     public sealed class SpeciesDef
@@ -63,7 +64,20 @@ namespace Leviathan.Core
             new() { Id = SpeciesId.BlackSeaBass, Name = "Black Sea Bass", Sectors = new[] { SectorId.JerseyReef }, MinKg = 0.25f, TypicalKg = 0.9f, MaxKg = 4.5f, TrophyKg = 2.3f, LengthCoeff = 16f, TempOpt = 14, TempWidth = 5, MinOxygen = 4.5f,
                 DepthMin = 7, DepthMax = 38, Strength = 17, Endurance = 0.45f, Wariness = 0.3f, Aggression = 0.85f, LightPreference = 0.25f, HatchFeeding = 0, JumpChance = 0, BasePrice = 18, Population = 48,
                 LureAffinity = A(0.2f, 0.2f, 0.6f, 0, 0.7f, 1f, 0.7f) },
+            // Sizes and body measures of these three are those of FishSpecies, where the sources stand.
+            new() { Id = SpeciesId.SmoothDogfish, Name = "Smooth Dogfish", Sectors = new[] { SectorId.JerseyReef }, MinKg = 0.5f, TypicalKg = 2.4f, MaxKg = 9f, TrophyKg = 4f, LengthCoeff = 3.4f, TempOpt = 17, TempWidth = 8, MinOxygen = 2, Bottom = true,
+                DepthMin = 5, DepthMax = 45, Strength = 15, Endurance = 0.7f, Wariness = 0.12f, Aggression = 0.6f, LightPreference = 0.1f, HatchFeeding = 0, JumpChance = 0, BasePrice = 5, Population = 14,
+                LureAffinity = A(0.02f, 0, 0.05f, 0, 0.3f, 0.5f, 1f) },
+            new() { Id = SpeciesId.ClearnoseSkate, Name = "Clearnose Skate", Sectors = new[] { SectorId.JerseyReef }, MinKg = 0.3f, TypicalKg = 1.5f, MaxKg = 3.6f, TrophyKg = 2.6f, LengthCoeff = 5f, TempOpt = 16, TempWidth = 6, MinOxygen = 1.6f, Bottom = true,
+                DepthMin = 5, DepthMax = 45, Strength = 11, Endurance = 0.35f, Wariness = 0.15f, Aggression = 0.5f, LightPreference = 0.1f, HatchFeeding = 0, JumpChance = 0, BasePrice = 4, Population = 16,
+                LureAffinity = A(0.02f, 0, 0.05f, 0, 0.35f, 0.5f, 1f) },
+            new() { Id = SpeciesId.Bluefish, Name = "Bluefish", Sectors = new[] { SectorId.JerseyReef }, MinKg = 0.3f, TypicalKg = 1.8f, MaxKg = 14f, TrophyKg = 4.5f, LengthCoeff = 9.5f, TempOpt = 20.5f, TempWidth = 5, MinOxygen = 2.5f,
+                DepthMin = 2, DepthMax = 30, Strength = 30, Endurance = 0.7f, Wariness = 0.15f, Aggression = 1f, LightPreference = 0.7f, HatchFeeding = 0, JumpChance = 0.3f, BasePrice = 9, Population = 24,
+                LureAffinity = A(0.9f, 0.7f, 1f, 0.2f, 0.9f, 0.8f, 0.4f) },
         };
-        public static SpeciesDef Get(SpeciesId id) => All[(int)id];
+        /// <summary>One more than the highest number of a species. The numbers have gaps, so this, not the length of the list, is the size of a table with one place per species.</summary>
+        public static readonly int Places = All.Max(d => (int)d.Id) + 1; static readonly SpeciesDef[] byId = Table();
+        static SpeciesDef[] Table() { var t = new SpeciesDef[Places]; foreach (var d in All) t[(int)d.Id] = d; return t; }
+        public static SpeciesDef Get(SpeciesId id) => byId[(int)id] ?? throw new System.ArgumentException("no species " + (int)id);
     }
 }

@@ -86,8 +86,9 @@ The simulation used to know 98% sand. Now, within 100 m: 70% sand, 28% gravel (c
 | Rod and rumble | `BottomFeel`, `TouchReader.Feel`: gravel under the sinker is now common, silt sometimes. Drifting, the bottom type changes about every 20 m | Check that gravel isn't too loud now that there is so much of it |
 | Sonar | Same depths. Shows the hollows, the low coarse bands with a harder echo (`SeaSound`: gravel 3.7, silt 2.1), and soft patches behind wrecks. It reads the 1.5 m map, so no ripples. Its 24 tests pass, and a drift over the new reef shows the hollow beside a car. | Nothing |
 | Currents | Worked out again for the new shape, all water checks pass | Nothing |
-| Flounder's looks | On the bottom a flounder tilts with the ripple under it, and its skin slowly takes on the colour of the ground (`FishView.OnTheSand`). Only the picture changes. The tint assumes the skin's average colour is .197 .139 .077. | Change that number if the skin texture changes |
-| Path tracer | 256 tiles with distance versions, the flounder's tint comes in a property block, instanced things aren't in its world | Decide with that thread |
+| Flounder's looks | On the bottom a flounder tilts with the ripple under it, and its skin slowly takes on the colour of the ground (`FishView.OnTheSand`). Only the picture changes. ItemForge measures how light the upper side of body and fins is painted and writes it on the two materials (tag `LvnPaint`); without the tag the game assumes .197 .139 .077, which is right for the body only. | A new skin or a new kind of material has to go through `ItemForge.UpperPaint` too |
+| Light at the bottom | HDRP filters all light by depth alike, so the sun stayed warm at 50 ft while the scattered daylight was teal: reddish and teal sides on every ripple. On this reef both now have one colour from 6 m down (`SectorRig.SunHue`, `ReefLight`). `-oldreeflight` shows the old light. | `ReefLight` is the one number for how red or green the bottom looks |
+| Path tracer | 256 tiles with distance versions, the flounder's tint is the base colour of materials each fish owns, instanced things aren't in its world | Decide with that thread |
 
 ## Cost
 

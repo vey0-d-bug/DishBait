@@ -101,14 +101,27 @@ namespace Leviathan.FishSim
         public const float Carry = 2f;
         public struct Wish { public float3 Toward; public float Speed, Strength, Shake, Roll; }
 
+        /// <summary>
+        /// How a fish that chews holds itself: close to level, at most 30 degrees up or down, and it turns round sideways. Without this it tips a little further with every step until it stands on its head, or dives over its own nose to turn back.
+        /// </summary>
+        static float3 Level(in FishCore f, float3 to)
+        {
+            float3 nose = math.normalizesafe(new float3(f.Forward.x, 0, f.Forward.z), new float3(0, 0, 1)); float flat = math.length(to.xz); float3 go = flat > 0.05f ? new float3(to.x, 0, to.z) / flat : nose; float slope = math.clamp(to.y / math.max(0.05f, flat), -0.55f, 0.55f);
+            float ahead = math.dot(nose, go); if (ahead < 0.8f)
+            {   // a wide turn: a sharp one would lay it on its side and drop its head
+                float3 side = math.cross(new float3(0, 1, 0), nose); float s = math.dot(side, go); if (ahead < 0f && math.abs(s) < 0.2f) s = f.Hand; go = nose * 0.8f + side * (s > 0 ? 0.6f : -0.6f); slope = math.max(0f, slope);
+            }
+            return math.normalizesafe(go + new float3(0, slope, 0), nose);
+        }
+
         public static Wish Step(FishSpecies s, ref FishCore f, in TackleToFish pull, float musclePower, float oxygen, float depthM, float dt, bool scared = false, bool bagged = false, bool jabbed = false, bool den = false, float3 way = default, bool calm = false)
         {
             float air = math.saturate((oxygen - s.MinOxygen) / 4f), hard = math.saturate(musclePower / f.Kg / 12f), lasts = s.WhiteSeconds * s.Stamina(f.Kg); // about 12 W per kg flat out [E]
             f.White = math.saturate(f.White - dt * hard / lasts + dt * air * (1f - hard) / s.RecoverSeconds); f.Red = math.saturate(f.Red - dt * hard * 0.25f / lasts + dt * air * (1f - hard) / 120f);
             var w = new Wish { Strength = math.saturate(0.22f + 0.23f * f.Red + 0.55f * math.sqrt(f.White)) };
             float3 line = math.normalizesafe(pull.LineDirection, new float3(0, 1, 0)), away = -line; away.y = 0; away = math.normalizesafe(away, f.Forward); float3 side = math.cross(new float3(0, 1, 0), away) * f.Hand;
-            float3 home = f.Home - f.Pos; float far = math.length(home); bool toCover = s.Cover > 0f && far < Mind.KnowsHome; if (toCover) { home.y = 0; away = math.normalizesafe(math.lerp(away, math.normalizesafe(home, away), 0.8f * math.saturate(far - 0.5f)), away); side = math.cross(new float3(0, 1, 0), away) * f.Hand; if (f.Contact == HookContact.Mouthed) { w.Toward = den ? math.normalizesafe(way, away) : math.normalizesafe(away + new float3(0, -0.2f, 0)); w.Speed = Carry; return w; } } // a fish of the wreck turns back to it with its prize, and once hooked it digs for it
-            if (f.Contact == HookContact.Mouthed) { w.Toward = math.normalizesafe(f.Forward + new float3(0, -0.2f, 0)); bool lies = Mouth.Settling(s, f); w.Speed = lies ? 0f : s.CarryOff; if (!lies && s.SettleSeconds > 0f) w.Shake = 0.35f; /* it sucks the bait in with jerks, which the angler feels as tugs */ return w; } // chewing, settling back to the sand
+            float3 home = f.Home - f.Pos; float far = math.length(home); bool toCover = s.Cover > 0f && far < Mind.KnowsHome; if (toCover) { home.y = 0; away = math.normalizesafe(math.lerp(away, math.normalizesafe(home, away), 0.8f * math.saturate(far - 0.5f)), away); side = math.cross(new float3(0, 1, 0), away) * f.Hand; if (f.Contact == HookContact.Mouthed) { w.Toward = den ? math.normalizesafe(way, away) : Level(f, away + new float3(0, -0.2f, 0)); w.Speed = den ? Carry : 0.3f + (Carry - 0.3f) * math.saturate((far - 1f) / 3f); return w; } } // a fish of the wreck turns back to it with its prize, and once hooked it digs for it
+            if (f.Contact == HookContact.Mouthed) { w.Toward = Level(f, new float3(f.Forward.x, -0.2f * math.length(f.Forward.xz), f.Forward.z)); bool lies = Mouth.Settling(s, f); w.Speed = lies ? 0f : s.CarryOff; if (!lies && s.SettleSeconds > 0f) w.Shake = 0.35f; /* it sucks the bait in with jerks, which the angler feels as tugs */ return w; } // chewing, settling back to the sand
             float feel = pull.LineTensionN / (6f * math.pow(f.Kg, 2f / 3f)), jerk = (pull.LineTensionN - f.LastPull); f.LastPull += jerk * math.min(1f, dt * 4f); jerk /= 6f * math.pow(f.Kg, 2f / 3f);
             if (bagged) { w.Toward = f.Forward; w.Speed = 0.3f; w.Shake = 0.35f + 0.65f * f.White; f.Running = 0; f.Effort = w.Shake; return w; } // it beats against the mesh, less and less
             if (calm) { w.Toward = math.normalizesafe(way, f.Forward); w.Speed = math.length(way) > 0.1f ? 0.7f : 0f; f.Running = 0; f.Effort = 0; return w; } // left in peace in its hole

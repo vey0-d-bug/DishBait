@@ -206,7 +206,7 @@ namespace Leviathan.FishSim
             if (s.SettleSeconds > 0f)
             {   // It swims over the bait until its mouth is above it, and lies down on it.
                 float3 over = at - mouth; over.y = 0; float off = math.length(over); bool on = off < 0.7f * s.GrabRadius * f.Length;
-                if (off < f.Length && f.BaitAt.y - f.Pos.y < 0.3f) return new Intent { Activity = FishActivity.Follow, Toward = math.normalizesafe(over, f.Forward), Speed = on ? run < 0.1f ? 0f : run : math.min(speed, run + 0.05f + 0.8f * off), HugBottom = true, Snap = on && f.BaitLost < 0.3f && f.Belief > Take * math.lerp(0.8f, 1.25f, wary) };
+                if (off < f.Length && f.BaitAt.y - f.Pos.y < 0.3f) return new Intent { Activity = FishActivity.Follow, Toward = math.normalizesafe(over, f.Forward), Speed = on ? run < 0.1f ? 0f : run : math.min(s.Shamble, run + 0.05f + 0.8f * off) /* without dawdling: once it is over the bait its eyes don't see it any more */, HugBottom = true, Snap = on && f.BaitLost < 0.3f && f.Belief > Take * math.lerp(0.8f, 1.25f, wary) };
             }
             float reach = s.StrikeRange + run * 0.35f + (f.Activity == FishActivity.Strike ? 0.25f : 0f);
             bool snap = f.Belief > Take * math.lerp(0.8f, 1.25f, wary) && d < reach && ahead && f.BaitLost < 0.3f;

@@ -56,12 +56,28 @@ namespace Leviathan.Client
         public void BeginExtraDive(Vector3 eye, Vector3 ahead)
         {
             sunWas = Sun.intensity; Sun.intensity *= .3f; /* the big dive breaks the sun up with a pattern of waves, which leaves about this much */
-            veilWas = veil != null && veil.enabled; if (veil == null) return; veilPower = veil.intensity; veilAt = veil.transform.position; float deep = Water != null ? Mathf.Clamp01((Water.transform.position.y - eye.y) / 14f) : 0; veil.enabled = deep > .02f; if (!veil.enabled) return; const float far = 40; veil.intensity = sunWas * .95f * deep * deep * .6f * far * far; ahead.y = 0; veil.transform.position = eye + (-ahead.normalized * .8f + Vector3.up * .75f).normalized * far;
+            veilWas = veil != null && veil.enabled; sunHue = Sun.color; if (Water != null) SunHue(Water.transform.position.y - eye.y); if (veil == null) return; veilPower = veil.intensity; veilAt = veil.transform.position; float deep = Water != null ? Mathf.Clamp01((Water.transform.position.y - eye.y) / 14f) : 0; veil.enabled = deep > .02f; if (!veil.enabled) return; const float far = 40; veil.intensity = sunWas * .95f * deep * deep * .6f * far * far; ahead.y = 0; veil.transform.position = eye + (-ahead.normalized * .8f + Vector3.up * .75f).normalized * far;
         }
-        float sunWas; public void EndExtraDive() { Sun.intensity = sunWas; if (veil == null) return; veil.enabled = veilWas; veil.intensity = veilPower; veil.transform.position = veilAt; }
+        float sunWas; Color sunHue; public void EndExtraDive() { Sun.intensity = sunWas; Sun.color = sunHue; if (veil == null) return; veil.enabled = veilWas; veil.intensity = veilPower; veil.transform.position = veilAt; }
+        /// <summary>The colour of the light on the Jersey reef before the water takes its share (HDRP does that for all light alike), linear. The bottom comes out as in the approved pictures.</summary>
+        static readonly bool oldLight = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-oldreeflight") >= 0; static readonly Vector3 ReefLight = new(.94f, 1f, .87f);
+        /// <summary>
+        /// The sun keeps the warm colour of a low sun at any depth, because HDRP filters sun and scattered daylight alike. Ripples then get reddish sun sides and teal shade sides.
+        /// Real light has bounced around so often after a few metres that all of it has one colour, so this takes out what the air put in. Above the water nothing changes. -oldreeflight shows the light as it was, to compare.
+        /// </summary>
+        void SunHue(float depth) { if (Sector == SectorId.JerseyReef && !oldLight) Sun.color = ((Color)(Vector4)Vector3.Lerp(Vector3.one, Hue(SunElevation), Mathf.Clamp01(depth / 6f))).gamma; }
+        /// <summary>What the light's colour has to be, linear, so that the sun has the colour ReefLight under water. elevation in degrees.</summary>
+        static Vector3 Hue(float elevation)
+        {
+            float up = Mathf.Max(elevation, 8f), air = 1 / (Mathf.Sin(up * Mathf.Deg2Rad) + .50572f * Mathf.Pow(up + 6.07995f, -1.6364f)); // times the air right overhead (Kasten and Young)
+            Color own = Mathf.CorrelatedColorTemperatureToRGB(5700); // SceneForge gives the sun this temperature
+            Vector3 left = new(own.r * Mathf.Exp(-.053f * air), own.g * Mathf.Exp(-.127f * air), own.b * Mathf.Exp(-.266f * air)); // air and ozone as in HDRP's physically based sky
+            return new Vector3(ReefLight.x * left.y / left.x, 1, ReefLight.z * left.y / left.z);
+        }
         void Skylight(bool sub, Vector3 cam)
         {
-            if (veil == null) { veil = new GameObject("Scattered daylight").AddComponent<Light>(); veil.transform.SetParent(transform, false); veil.type = LightType.Point; veil.range = 160; var h = veil.gameObject.AddComponent<HDAdditionalLightData>(); h.volumetricDimmer = 0; h.applyRangeAttenuation = false; veil.lightUnit = UnityEngine.Rendering.LightUnit.Candela; veil.shadows = LightShadows.None; veil.color = new Color(.80f, 1f, .94f); }
+            if (veil == null) { veil = new GameObject("Scattered daylight").AddComponent<Light>(); veil.transform.SetParent(transform, false); veil.type = LightType.Point; veil.range = 160; var h = veil.gameObject.AddComponent<HDAdditionalLightData>(); h.volumetricDimmer = 0; h.applyRangeAttenuation = false; veil.lightUnit = UnityEngine.Rendering.LightUnit.Candela; veil.shadows = LightShadows.None; veil.color = Sector == SectorId.JerseyReef && !oldLight ? ((Color)(Vector4)ReefLight).gamma : new Color(.80f, 1f, .94f); }
+            SunHue(sub && Water != null ? Water.transform.position.y - cam.y : 0);
             // HDRP dims directional light with depth, so this is a far point light: 40 m away it falls almost evenly on everything in view.
             float deep = sub && Water != null ? Mathf.Clamp01((Water.transform.position.y - cam.y) / 14f) : 0; veil.enabled = deep > .02f; if (!veil.enabled || !Views.TryCover(out var view)) return; const float far = 40; veil.intensity = Sun.intensity * .95f * deep * far * far; Vector3 f = Views.Forward(view); f.y = 0; veil.transform.position = cam + (-f.normalized * .8f + Vector3.up * .75f).normalized * far; if (!veilTold) { veilTold = true; Debug.Log($"[LVN] reef light: depth share {deep:0.00}, sun {Sun.intensity:0} {Sun.lightUnit}, veil {veil.intensity:0} {veil.lightUnit}, dimmer {veil.GetComponent<HDAdditionalLightData>().lightDimmer}"); }
         }
