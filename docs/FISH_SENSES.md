@@ -134,16 +134,26 @@ Run `Tools/fishtests/run.sh` (.NET 8, no Unity needed). The sea in these tests i
 
 ### Under a drifting boat
 
-40 flounder a cell, bait straight below a boat that drifts at 0.3 m/s and heaves, an angler on deck. Water clarity follows workstream 01's formulas: clear day 1.5 NTU, murky rainy day 3.3 NTU.
+40 flounder a cell, bait straight below a boat that drifts at 0.3 m/s and heaves, an angler on deck. Water clarity follows workstream 01's formulas: dry day 1.1 NTU, murky day 3.3 NTU. At 1.5 NTU, the dry day until 30 December, the numbers for flounder at 9 to 20 m are the same.
 
-| Depth | Clear day, no boat / boat | Murky day, no boat / boat |
+| Depth | Dry day, no boat / boat | Murky day, no boat / boat |
 |---|---|---|
 | 9 m | 29 / 29 | 28 / 28 |
 | 12 m | 29 / 29 | 28 / 28 |
 | 15 m | 29 / 29 | 28 / 28 |
 | 20 m | 29 / 29 | 27 / 27 |
 
-In that water a flounder can't make out a hull 9 m above it at all. In the plain, much clearer test water it can, down to 15 m, and there all 40 used to flee. That was wrong: the fright grew from seeing the boat for a while, however calmly it hung there. Now it takes a sight that is both visible and sudden (`Senses.Suddenness`). A boat at 5 m/s over 3 m of clear water still frightens; the same boat drifting doesn't. Anglers do catch flounder from boats drifting in [15 feet](https://www.thefisherman.com/article/big-fun-with-back-bay-fluke/) and less. No study of flounder under a drifting boat was found.
+40 sea bass a cell, one at a time beside a block as big as a subway car, 0.15 m/s of tide, squid strip 1.5 m from its side:
+
+| Depth | Dry day, no boat / boat | Murky day, no boat / boat |
+|---|---|---|
+| 12 m | 32 / 32 | 28 / 28 |
+| 15 m | 32 / 32 | 28 / 28 |
+| 20 m | 32 / 32 | 28 / 28 |
+
+What the step from 1.5 to 1.1 NTU does change: both species make out a squid strip that drifts by from 24 ft instead of 18 (water thread's calculation: 22 instead of 16), and sea bass come further for it. With the strip 6 m from the wreck, under a boat, 20 to 23 of 40 take it at 40 to 65 ft instead of 4 to 8. At 10 m or more from the wreck none do in either water.
+
+In that water no flounder was frightened by a hull 9 m or more above it. In the plain, much clearer test water it can, down to 15 m, and there all 40 used to flee. That was wrong: the fright grew from seeing the boat for a while, however calmly it hung there. Now it takes a sight that is both visible and sudden (`Senses.Suddenness`). A boat at 5 m/s over 3 m of clear water still frightens; the same boat drifting doesn't. Anglers do catch flounder from boats drifting in [15 feet](https://www.thefisherman.com/article/big-fun-with-back-bay-fluke/) and less. No study of flounder under a drifting boat was found.
 
 Cost on the cloud machine, compiled by .NET: 304 fish take 0.1 to 0.3 ms per 60 Hz tick, worst tick 1.1 ms, against a budget of 2.0 ms. While .NET is still compiling the code in the first seconds, one or two ticks took 2 to 5 ms. Burst compiles ahead of time, but only `Spine.Run` uses Burst, so check the first seconds in Unity. A hooked fish adds 0.2 to 0.5 ms on the PC that runs it. This includes the test sea's cheap answers, not the real water's. It isn't a measurement on the gaming PC.
 
