@@ -19,7 +19,7 @@ namespace Leviathan.Client
 
         /// <summary>Every rig that is switched on, newest last. While the tackle cabin loads and unloads there can be two, and losing one must leave the other in charge.</summary>
         static readonly List<SectorRig> on = new(); void OnEnable() { foreach (var r in on) if (r != null && r != this) r.Lights(false); /* one sun at a time */ on.Remove(this); on.Add(this); Active = this; Lights(true); prof = Global.profile; prof.TryGet(out fog); prof.TryGet(out clouds); prof.TryGet(out exposure); prof.TryGet(out env); prof.TryGet(out sky); }
-        void OnDisable() { on.Remove(this); Active = on.Count > 0 ? on[^1] : null; if (Active != null) Active.Lights(true); }
+        void OnDisable() { if (Sector == SectorId.JerseyReef) ReefHaze.Set(false, 0, 0); on.Remove(this); Active = on.Count > 0 ? on[^1] : null; if (Active != null) Active.Lights(true); }
         void Lights(bool lit) { if (Sun != null) Sun.enabled = lit; if (!lit && Moon != null) Moon.enabled = false; }
 
         public void Apply(in WorldState w, double renderTime, Vector3 cam, float dt)
@@ -35,7 +35,7 @@ namespace Leviathan.Client
                 float kmh = v.WindSpeed * 3.6f * WindScale; Water.largeWindSpeed = Mathf.MoveTowards(Water.largeWindSpeed, kmh, dt * 2); Water.ripplesWindSpeed = Mathf.Clamp(v.WindSpeed * 1.15f, 1.2f, 15f); Water.largeOrientationValue = 90f - v.WindDirection; float a = Mathf.Lerp(14f, 3f, w.Turbidity * 1.6f); Water.absorptionDistance = Sector == SectorId.NordicFjord ? 5f : Sector == SectorId.JerseyReef ? 6.5f : Sector == SectorId.ChinookRun ? 3.2f : Mathf.Lerp(8.5f, 2.5f, w.Turbidity * 1.5f); Water.absorptionDistanceMultiplier = Sector == SectorId.NordicFjord ? 2.4f : Sector == SectorId.JerseyReef ? 7f : 2.4f;
                 // One shared clock: the same simulation time gives the same waves on every client.
                 float want = (float)(renderTime % 86400.0); if (double.IsNaN(waterStart) || Mathf.Abs(Water.simulationTime - want) > .12f) { Water.simulationTime = want; waterStart = want; }
-                Underwater = cam.y < Height(cam.x, cam.z) ? 1 : 0;
+                float level = Height(cam.x, cam.z); Underwater = cam.y < level ? 1 : 0; ReefHaze.Set(Sector == SectorId.JerseyReef, level, (Sun.enabled ? Sun.intensity * 1.35f : 0) + (Moon.enabled ? Moon.intensity : 0) + 12000 * (1 - Night) * Mathf.Clamp01(SunElevation / 20f + .15f));
             }
             float target = Mathf.Clamp01(Mathf.Max(v.Rain * 1.1f, Sector == SectorId.TimberlineMarina ? .55f : .12f)); if (Mathf.Abs(target - wet) > .01f) { wet = target; Shader.SetGlobalFloat("_LvnWetness", wet); }
             flashT += dt; float f = flashT < .9f ? flashPower * (Mathf.Exp(-flashT * 16) + .75f * Mathf.Exp(-Mathf.Pow((flashT - .14f) / .035f, 2)) + .5f * Mathf.Exp(-Mathf.Pow((flashT - .30f) / .06f, 2))) : 0; Flash.enabled = f > .002f; Flash.intensity = f * 1400;
