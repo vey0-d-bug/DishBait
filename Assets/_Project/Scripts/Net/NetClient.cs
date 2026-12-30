@@ -33,13 +33,18 @@ namespace Leviathan.Net
         public PlayerProfile Profile { get; private set; } = new(); public WorldState World; public SelfState Self; public double SimTime { get; private set; }
         public readonly Dictionary<uint, Track<PlayerState>> Players = new(); public readonly Dictionary<ushort, Track<BoatState>> Boats = new(); public readonly Dictionary<uint, Track<FishState>> Fish = new();
         public readonly List<CatchRecord> Feed = new(), Board = new(); public readonly List<PartyMember> Party = new(); public readonly List<Bounty> Bounties = new(); public readonly FishMarket Market = new(1);
-        public event Action<CatchRecord, bool> Caught; public event Action<string> Announced; public event Action<uint, SessionEvent> Event; public event Action<Vector3, uint> Lightning; public event Action<SectorId> SectorChanged;
-        public const double InterpolationDelay = 0.085; public double RenderTime => SimTime - InterpolationDelay; public long BytesIn { get; private set; } public bool UsingUdp { get; private set; }
-        Framed tcp; Socket udp; EndPoint server; uint udpKey, seq; readonly byte[] buf = new byte[4096]; double clockError; float udpTimer; bool gotWorld; readonly string name, token; readonly byte sector; IAsyncResult connecting; Socket raw; double connectAge;
+        public event Action<CatchRecord, bool> Caught; public event Action<string> Announced; public event Action<uint, SessionEvent> Event; public event Action<Vector3, uint> Lightning; public event Action<SectorId> SectorChanged; public event Action<string> Noted; public event Action<string> ProfileReceived;
+        /// <summary>How far the picture runs behind. Updates over the internet arrive less evenly than on one PC.</summary>
+        public readonly double InterpolationDelay = 0.085; public double RenderTime => SimTime - InterpolationDelay; public long BytesIn { get; private set; } public bool UsingUdp { get; private set; }
+        Link tcp; readonly Socket udp; EndPoint server; uint udpKey, seq; readonly byte[] buf = new byte[4096]; double clockError; float udpTimer; bool gotWorld; readonly Arrival arrival; IAsyncResult connecting; Socket raw; double connectAge;
 
-        public NetClient(string host, int port, string name, string token, SectorId sector)
+        public NetClient(string host, int port, string name, string token, SectorId sector) : this(host, port, new Arrival { Name = name, Token = token ?? "", Sector = sector }) { }
+        /// <summary>Joins a friend's world over a link that is already open.</summary>
+        public NetClient(Link link, Arrival a) { arrival = a; tcp = link; InterpolationDelay = 0.12; SayHello(); }
+        void SayHello() => tcp.Send(Msg.Hello, w => { w.Write(Wire.Version); arrival.Write(w); });
+        public NetClient(string host, int port, Arrival a)
         {
-            this.name = name; this.token = token ?? ""; this.sector = (byte)sector; IPAddress ip = null; if (!IPAddress.TryParse(host, out ip)) foreach (var a in Dns.GetHostAddresses(host)) if (a.AddressFamily == AddressFamily.InterNetwork) { ip = a; break; }
+            arrival = a; IPAddress ip = null; if (!IPAddress.TryParse(host, out ip)) foreach (var h in Dns.GetHostAddresses(host)) if (h.AddressFamily == AddressFamily.InterNetwork) { ip = h; break; }
             if (ip == null) throw new ArgumentException($"no IPv4 address for {host}");
             server = new IPEndPoint(ip, port); raw = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp); connecting = raw.BeginConnect(server, null, null);
             udp = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp) { Blocking = false }; udp.Bind(new IPEndPoint(IPAddress.IsLoopback(ip) ? IPAddress.Loopback : IPAddress.Any, 0));
@@ -53,12 +58,12 @@ namespace Leviathan.Net
             {
                 connectAge += dt; if (!connecting.IsCompleted) { if (connectAge > 10) Error = "The server did not answer."; return; }
                 try { raw.EndConnect(connecting); } catch (SocketException e) { Error = $"Could not connect: {e.SocketErrorCode}"; return; }
-                tcp = new Framed(raw); tcp.Send(Msg.Hello, w => { w.Write(Wire.Version); w.Write(name); w.Write(token); w.Write(sector); });
+                tcp = new Framed(raw); SayHello();
             }
             SimTime += dt + Mathf.Clamp((float)clockError, -0.5f, 0.5f) * Mathf.Min(1, dt * 2f); clockError *= 1 - Mathf.Min(1, dt * 2f);
             tcp.Poll(Handle); if (tcp.Closed && Error == null) Error = "The connection to the server was lost.";
-            if (udpKey != 0) { udpTimer -= dt; if (udpTimer <= 0) { udpTimer = UsingUdp ? 2f : 0.25f; SendUdp(Msg.UdpHello, null); } }
-            for (int i = 0; i < 256; i++)
+            if (udp != null && udpKey != 0) { udpTimer -= dt; if (udpTimer <= 0) { udpTimer = UsingUdp ? 2f : 0.25f; SendUdp(Msg.UdpHello, null); } }
+            for (int i = 0; udp != null && i < 256; i++)
             {
                 EndPoint from = new IPEndPoint(IPAddress.Any, 0); int n; try { if (udp.Available == 0) break; n = udp.ReceiveFrom(buf, ref from); } catch (SocketException) { break; }
                 if (n < 1 || !from.Equals(server)) continue; UsingUdp = true; BytesIn += n;
@@ -77,11 +82,11 @@ namespace Leviathan.Net
         }
 
         byte strikes; short drag;
-        public void SendInput(bool cast, bool strikeNow, int dragNotches, Vector3 aim, float lift, bool move, Vector3 pos, float yaw, float throttle, float steer, bool slowReel = false)
+        public void SendInput(bool cast, bool strikeNow, int dragNotches, Vector3 aim, float lift, bool move, Vector3 pos, float yaw, float throttle, float steer, bool slowReel = false, Vector3? butt = null)
         {
             if (!Ready) return; if (strikeNow) strikes++; drag += (short)dragNotches; seq++;
-            void Body(BinaryWriter w) { w.Write(seq); w.Write((byte)((cast ? 1 : 0) | (move ? 2 : 0) | (slowReel ? 4 : 0))); w.Write(strikes); w.Write(drag); w.Put(aim); w.Put(pos); w.Write(yaw); w.Write(lift); w.Write(throttle); w.Write(steer); }
-            if (UsingUdp) SendUdp(Msg.Input, Body); else tcp.Send(Msg.Input, Body);
+            void Body(BinaryWriter w) { w.Write(seq); w.Write((byte)((cast ? 1 : 0) | (move ? 2 : 0) | (slowReel ? 4 : 0) | (butt != null ? 8 : 0))); w.Write(strikes); w.Write(drag); w.Put(aim); w.Put(pos); w.Write(yaw); w.Write(lift); w.Write(throttle); w.Write(steer); if (butt is { } b) { w.PutHalf(b.x); w.PutHalf(b.y); w.PutHalf(b.z); } }
+            if (UsingUdp) SendUdp(Msg.Input, Body); else tcp.SendFast(Msg.Input, Body);
         }
         public void SetGear(Loadout g) => tcp?.Send(Msg.SetGear, w => w.Put(g));
         public void Buy(int slot, int i) => tcp?.Send(Msg.Buy, w => { w.Write((byte)slot); w.Write((byte)i); });
@@ -89,6 +94,7 @@ namespace Leviathan.Net
         public void Travel(SectorId s) => tcp?.Send(Msg.Travel, w => w.Write((byte)s));
         public void Director(int weather, float hour) => tcp?.Send(Msg.Director, w => { w.Write((sbyte)weather); w.Write(hour); });
         public void ResetLine() => tcp?.Send(Msg.ResetLine, null);
+        public void ToggleTie() => tcp?.Send(Msg.Tie, null);
         public void ToggleAnchor() => tcp?.Send(Msg.Anchor, null);
         public void Assist() => tcp?.Send(Msg.Assist, null);
 
@@ -98,7 +104,8 @@ namespace Leviathan.Net
             {
                 case Msg.Welcome: Id = r.ReadUInt32(); udpKey = r.ReadUInt32(); SeaSeed = r.ReadUInt32(); SimTime = r.ReadDouble(); Name = r.ReadString(); break;
                 case Msg.Reject: Error = r.ReadString(); break;
-                case Msg.Profile: Profile = JsonUtility.FromJson<PlayerProfile>(r.ReadString()); break;
+                case Msg.Profile: { string j = r.ReadString(); Profile = JsonUtility.FromJson<PlayerProfile>(j); ProfileReceived?.Invoke(j); break; }
+                case Msg.Note: Noted?.Invoke(r.ReadString()); break;
                 case Msg.Feed: { var c = r.Catch(); bool t = r.ReadBoolean(); Feed.Add(c); if (Feed.Count > 32) Feed.RemoveAt(0); Caught?.Invoke(c, t); break; }
                 case Msg.Announce: Announced?.Invoke(r.ReadString()); break;
                 case Msg.Event: Event?.Invoke(r.ReadUInt32(), (SessionEvent)r.ReadByte()); break;
@@ -122,17 +129,26 @@ namespace Leviathan.Net
                         double t = r.ReadDouble(); int n = r.ReadByte();
                         for (int i = 0; i < n; i++)
                         {
-                            var p = new PlayerState { Id = r.ReadUInt32(), Pos = r.V3(), Yaw = r.Angle() }; byte f = r.ReadByte(); p.Moving = (f & 1) != 0; p.State = (AnglerState)(f >> 1); p.Boat = r.ReadSByte(); p.DeckPos = new Vector3(r.Half(), r.Half(), r.Half()); p.Charge = r.ReadByte() / 255f; p.Tension = r.ReadByte() / 255f; p.Lure = r.V3();
-                            p.RodDir = new Vector3(r.Half(), r.Half(), r.Half()); p.TipLoad = new Vector3(r.Half(), r.Half(), r.Half()); p.Gear = r.Gear(); p.Palette = r.ReadByte(); p.Fish = r.ReadUInt32(); Get(Players, p.Id).Push(t, p);
+                            int size = r.ReadByte(); long next = r.BaseStream.Position + size; var p = new PlayerState { Id = r.ReadUInt32(), Pos = r.V3(), Yaw = r.Angle() }; byte f = r.ReadByte(); p.Moving = (f & 1) != 0; p.State = (AnglerState)(f >> 1); p.Boat = r.ReadSByte(); p.DeckPos = new Vector3(r.Half(), r.Half(), r.Half()); p.Charge = r.ReadByte() / 255f; p.Tension = r.ReadByte() / 255f; p.Lure = r.V3();
+                            p.RodDir = new Vector3(r.Half(), r.Half(), r.Half()); p.TipLoad = new Vector3(r.Half(), r.Half(), r.Half()); p.Gear = r.Gear(); p.Palette = r.ReadByte(); p.Fish = r.ReadUInt32(); p.Butt = new Vector3(r.Half(), r.Half(), r.Half()); r.BaseStream.Position = next; Get(Players, p.Id).Push(t, p);
                         }
                         Prune(Players, t); break;
                     }
-                case Msg.Boats: { double t = r.ReadDouble(); int n = r.ReadByte(); for (int i = 0; i < n; i++) { var b = new BoatState { Id = r.ReadUInt16(), Pos = r.V3(), Rot = r.Q(), Speed = r.Half(), Anchor = (AnchorState)r.ReadByte(), AnchorAt = r.V3() }; Get(Boats, b.Id).Push(t, b); } break; }
+                case Msg.Boats: { double t = r.ReadDouble(); int n = r.ReadByte(); for (int i = 0; i < n; i++) { var b = new BoatState { Id = r.ReadUInt16(), Pos = r.V3(), Rot = r.Q(), Speed = r.Half(), Anchor = (AnchorState)r.ReadByte(), AnchorAt = r.V3(), Owner = r.ReadUInt32(), TiedTo = r.ReadUInt16() }; Get(Boats, b.Id).Push(t, b); } Prune(Boats, t); break; }
                 case Msg.Fish: { double t = r.ReadDouble(); int n = r.ReadByte(); for (int i = 0; i < n; i++) { var f = new FishState { Id = r.ReadUInt32(), Species = (SpeciesId)r.ReadByte(), Kg = r.Half(), Pos = r.V3(), Yaw = r.Angle(), Pitch = r.Angle(), TailPhase = r.Half(), Mode = (FishMode)r.ReadByte(), Stamina = r.ReadByte() / 255f, Hue = r.ReadSByte() / 127f }; Get(Fish, f.Id).Push(t, f); } Prune(Fish, t); break; }
             }
         }
         static Track<T> Get<K, T>(Dictionary<K, Track<T>> d, K k) { if (!d.TryGetValue(k, out var t)) d[k] = t = new Track<T>(); return t; }
         static void Prune<K, T>(Dictionary<K, Track<T>> d, double t) { List<K> dead = null; foreach (var e in d) if (t - e.Value.Tb > 1.0) (dead ??= new List<K>()).Add(e.Key); if (dead != null) foreach (var k in dead) d.Remove(k); }
-        public void Dispose() { tcp?.Dispose(); if (tcp == null) raw.Close(); udp.Close(); }
+        public void Dispose() { tcp?.Dispose(); if (tcp == null) raw?.Close(); udp?.Close(); }
+
+        /// <summary>The player as they stand now, to go on from the same spot in another world.</summary>
+        public Arrival Here()
+        {
+            var a = new Arrival { Name = arrival.Name, Token = arrival.Token, Sector = World.Sector }; if (!Players.TryGetValue(Id, out var t)) return a; var me = t.B; a.HasPlace = true; a.Pos = me.Pos; a.Yaw = me.Yaw;
+            if (me.Boat >= 0 && Boats.TryGetValue((ushort)me.Boat, out var bt)) { var b = bt.B; a.OnBoat = true; a.Deck = me.DeckPos; a.BoatPos = b.Pos; a.BoatYaw = b.Rot.eulerAngles.y; a.Anchored = b.Anchor == AnchorState.Holding; a.AnchorAt = b.AnchorAt; }
+            if (Self.State == AnglerState.Fighting && Fish.TryGetValue(Self.Fish, out var ft)) { var f = ft.B; a.HasFight = !Species.Get(f.Species).IsBoss; a.Species = f.Species; a.Kg = f.Kg; a.Hue = f.Hue; a.Stamina = f.Stamina; a.FishPos = f.Pos; a.LineOut = Self.LineOut; }
+            return a;
+        }
     }
 }

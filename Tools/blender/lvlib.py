@@ -172,7 +172,9 @@ def addtube(m, mat, path, radius, sides=12, **k): v, t, u, n = tube(path, radius
 
 def lathe(profile, sides=48, crease=35, uvscale=0.1):
     """Revolves (r, y) points about y. Splits normals where the profile turns sharply."""
-    p = np.asarray(profile, float); seg = np.diff(p, axis=0); ang = np.arctan2(seg[:, 1], seg[:, 0]); rows = [[p[0], 0, None]]
+    p = np.asarray(profile, float); vol = (np.diff(p[:, 1]) * (p[:-1, 0] ** 2 + p[:-1, 0] * p[1:, 0] + p[1:, 0] ** 2)).sum()
+    if vol < 0: p = p[::-1]   # listed from the top down: the outside would face inward
+    seg = np.diff(p, axis=0); ang = np.arctan2(seg[:, 1], seg[:, 0]); rows = [[p[0], 0, None]]
     N = np.stack([seg[:, 1], -seg[:, 0]], 1); N = N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9); L = np.concatenate([[0], np.cumsum(np.linalg.norm(seg, axis=1))]); pts, nrm, ls, breaks = [p[0]], [N[0]], [0], []
     for i in range(1, len(p) - 1):
         d = abs((ang[i] - ang[i - 1] + np.pi) % (2 * np.pi) - np.pi)

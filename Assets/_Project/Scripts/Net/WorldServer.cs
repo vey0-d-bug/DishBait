@@ -8,7 +8,9 @@ namespace Leviathan.Net
 {
     public sealed class ServerBoat
     {
-        public ushort Id; public BoatBody Body; public uint Pilot; public Vector3 Waypoint; public float WaypointTimer; /** Changing spots: the crew keeps its lines in. */ public bool Relocating; public readonly BoatAnchor Anchor = new();
+        public ushort Id; public BoatBody Body; public uint Pilot; public Vector3 Waypoint; public float WaypointTimer; /** Changing spots: the crew keeps its lines in. */ public bool Relocating; public BoatAnchor Anchor = new();
+        /// <summary>The player whose boat this is. Boat 0 waits for the first one, and is not there for anybody until then.</summary>
+        public uint Owner; public bool Crewed => Owner != 0 || Id is > 0 and < FirstExtra; public const ushort FirstExtra = 100;
         public Vector3 DeckToWorld(Vector3 local) => Body.Pos + Body.Rot * local;
     }
 
@@ -19,13 +21,19 @@ namespace Leviathan.Net
         public AnglerInput Input; public ushort Party; public byte Palette; public float Throttle, Steer; public string Token; public bool Dirty = true;
         /// <summary>Strike presses that arrived between two server steps. They are used once.</summary>
         public bool StrikeLatch; public float DragLatch;
+        /// <summary>Where the rod butt is, from the feet and turned with the body. Butt is what the player sent, if they did, Held is what is used.</summary>
+        public Vector3? Butt; public Vector3 Held;
         public string Name => Profile.Name;
     }
 
     public sealed class SectorSim
     {
         public SectorId Id; public Bathymetry Bed; public Hydrology Water; public WeatherSim Weather; public Ecosystem Eco; public OceanFft Sea;
-        public readonly List<ServerBoat> Boats = new(); public readonly List<FishingSession> Sessions = new();
+        public readonly List<ServerBoat> Boats = new(); public readonly List<Tie> Ties = new(); public sealed class Tie { public Mooring Ropes; public ServerBoat A, B; }
+        public ServerBoat Boat(int id) { foreach (var b in Boats) if (b.Id == id) return b; return null; }
+        /// <summary>The boat this one has its ropes on. The pair is told once, on the boat that tied up.</summary>
+        public ushort TiedTo(ServerBoat b) { foreach (var t in Ties) if (t.A == b) return t.B.Id; return Wire.NoBoat; }
+        public readonly List<FishingSession> Sessions = new();
         public float Surface(float x, float z) => Sea != null ? Sea.HeightAt(x, z) : 0f;
     }
 
@@ -67,26 +75,87 @@ namespace Leviathan.Net
         public ServerPlayer Join(PlayerProfile profile, SectorId sector, bool bot = false, string token = null)
         {
             var p = new ServerPlayer { Id = nextPlayer++, Profile = profile, IsBot = bot, Token = token, Palette = (byte)rng.Int(0, 8) };
-            string baseName = Clean(profile.Name); profile.Name = baseName; int n = 2;
-            while (NameTaken(profile.Name)) profile.Name = $"{baseName}_{n++}";
+            profile.Name = FreeName(profile.Name);
             p.Session = new FishingSession(p.Id, p.Name, Sectors[(int)sector].Eco, profile.Gear, rng.Next());
             p.Session.Raised += (s, e) => OnSession(p, e);
             Players[p.Id] = p; Place(p, sector); return p;
         }
 
+        string FreeName(string wish) { string b = Clean(wish), s = b; int n = 2; while (NameTaken(s)) s = $"{b}_{n++}"; return s; }
+        public void Rename(uint id, string name) { if (!Players.TryGetValue(id, out var p) || p.Name == Clean(name)) return; p.Profile.Name = FreeName(name); p.Dirty = true; }
         static string Clean(string s) { var b = new System.Text.StringBuilder(); foreach (char c in s ?? "") if ((char.IsLetterOrDigit(c) || c is '_' or '-') && b.Length < 16) b.Append(c); return b.Length == 0 ? "Angler" : b.ToString(); }
         bool NameTaken(string n) { foreach (var o in Players.Values) if (string.Equals(o.Name, n, StringComparison.OrdinalIgnoreCase)) return true; return false; }
 
-        public void Leave(uint id) { if (!Players.Remove(id, out var p)) return; Sectors[(int)p.Sector].Sessions.Remove(p.Session); p.Session.Abort(); foreach (var q in Sectors) foreach (var b in q.Boats) if (b.Pilot == id) b.Pilot = 0; }
+        public void Leave(uint id) { if (!Players.Remove(id, out var p)) return; Sectors[(int)p.Sector].Sessions.Remove(p.Session); p.Session.Abort(); LeaveBoat(p); }
 
         public void Place(ServerPlayer p, SectorId sector, WorldLayout.Spot? at = null)
         {
             Sectors[(int)p.Sector].Sessions.Remove(p.Session);
-            foreach (var q in Sectors) foreach (var b in q.Boats) if (b.Pilot == p.Id) b.Pilot = 0;
+            LeaveBoat(p);
             p.Sector = sector; var s = Sectors[(int)sector]; p.Session.MoveTo(s.Eco); if (!p.IsBot) { p.Profile.Arrive(sector); p.Session.Equip(p.Profile.Gear); } p.Session.Surface = s.Sea != null ? s.Surface : null; s.Sessions.Add(p.Session);
             var spot = at ?? WorldLayout.Spawn[(int)sector]; p.Pos = spot.Pos; p.Yaw = spot.Yaw; p.BoatId = -1;
-            if (s.Boats.Count > 0) { int boat = p.IsBot ? 1 + (int)(p.Id % (uint)(s.Boats.Count - 1)) : 0; int aboard = 0; foreach (var o in Players.Values) if (o != p && o.Sector == sector && o.BoatId == boat) aboard++; p.BoatId = (short)boat; p.DeckPos = WorldLayout.BoatDeckSpots[aboard % WorldLayout.BoatDeckSpots.Length]; if (s.Boats[boat].Pilot == 0) s.Boats[boat].Pilot = p.Id; }
+            if (s.Boats.Count > 0) { int boat = p.IsBot ? 1 + (int)(p.Id % (uint)(WorldLayout.Boats(sector).Length - 1)) : BoatFor(p, s).Id; int aboard = 0; foreach (var o in Players.Values) if (o != p && o.Sector == sector && o.BoatId == boat) aboard++; p.BoatId = (short)boat; p.DeckPos = WorldLayout.BoatDeckSpots[aboard % WorldLayout.BoatDeckSpots.Length]; var mine = s.Boat(boat); if (mine.Pilot == 0) mine.Pilot = p.Id; }
             p.Input = new AnglerInput { Aim = Quaternion.Euler(0, p.Yaw, 0) * Vector3.forward }; p.Dirty = true;
+        }
+
+        void LeaveBoat(ServerPlayer p)
+        {
+            foreach (var q in Sectors) for (int i = q.Boats.Count - 1; i >= 0; i--) { var b = q.Boats[i]; if (b.Pilot == p.Id) b.Pilot = 0; if (b.Owner != p.Id) continue; b.Owner = 0; q.Ties.RemoveAll(t => t.A == b || t.B == b); if (b.Id >= ServerBoat.FirstExtra) q.Boats.RemoveAt(i); }
+        }
+
+        /// <summary>Every player has a boat of their own. The first on a map takes boat 0, and more are launched nearby.</summary>
+        ServerBoat BoatFor(ServerPlayer p, SectorSim s)
+        {
+            var b = s.Boats[0]; if (b.Owner == 0) { b.Owner = p.Id; if (Crowded(s, b, b.Body.Pos, .5f)) Launch(s, b, b.Body.Pos, b.Body.Rot.eulerAngles.y); return b; }
+            var home = WorldLayout.Boats(s.Id)[0]; ushort id = ServerBoat.FirstExtra; while (s.Boat(id) != null) id++;
+            b = new ServerBoat { Id = id, Owner = p.Id, Body = new BoatBody(WorldLayout.BoatMass, WorldLayout.BoatLength, WorldLayout.BoatBeam, WorldLayout.BoatThrust) }; s.Boats.Add(b); Launch(s, b, s.Boats[0].Body.Pos, home.Yaw); return b;
+        }
+
+        static bool Crowded(SectorSim s, ServerBoat b, Vector3 at, float room)
+        {
+            Vector3 was = b.Body.Pos; b.Body.Pos = at; bool hit = false; foreach (var o in s.Boats) if (o != b && o.Crewed && Mooring.Gap(b.Body, o.Body, out _, out _, out _) < room) { hit = true; break; } b.Body.Pos = was; return hit;
+        }
+
+        /// <summary>Puts a boat at a place, or at the nearest clear water when another one lies there.</summary>
+        static void Launch(SectorSim s, ServerBoat b, Vector3 at, float yaw)
+        {
+            b.Body.Vel = b.Body.AngVel = Vector3.zero; b.Body.Rot = Quaternion.Euler(0, yaw, 0); b.Anchor = new BoatAnchor(); Vector3 best = at; bool found = !Crowded(s, b, at, .5f) && s.Bed.DepthAt(at.x, at.z) > 3;
+            for (int ring = 1; ring <= 12 && !found; ring++) for (int k = 0; k < 12 && !found; k++) { Vector3 c = at + Quaternion.Euler(0, yaw + 90 + k * 30, 0) * Vector3.forward * (ring * 8f); if (s.Bed.DepthAt(c.x, c.z) > 3 && !Crowded(s, b, c, 3)) { best = c; found = true; } }
+            b.Body.Pos = new Vector3(best.x, s.Surface(best.x, best.z), best.z);
+        }
+
+        /// <summary>Carries on from where a player stood in another world: same spot, same boat, same anchor, and the same fish on the line.</summary>
+        public void Settle(ServerPlayer p, Arrival a)
+        {
+            if (!a.HasPlace) return; var s = Sectors[(int)p.Sector]; float half = s.Bed.Size * .5f; p.Yaw = a.Yaw; bool Inside(Vector3 v) => Mathf.Abs(v.x) < half && Mathf.Abs(v.z) < half;
+            if (p.BoatId >= 0)
+            {
+                if (!a.OnBoat || !Inside(a.BoatPos)) return; var b = s.Boat(p.BoatId); Launch(s, b, a.BoatPos, a.BoatYaw); Vector3 moved = b.Body.Pos - a.BoatPos; moved.y = 0; p.DeckPos = DeckShape.Clear(a.Deck); p.Pos = b.DeckToWorld(p.DeckPos);
+                if (a.Anchored) { Vector3 at = a.AnchorAt + moved; at.y = s.Bed.HeightAt(at.x, at.z) + .1f; if (BoatAnchor.CanReach(at.y)) b.Anchor.Hold(at); }
+            }
+            else if (Inside(a.Pos)) { float g = s.Bed.HeightAt(a.Pos.x, a.Pos.z); if (a.Pos.y > Mathf.Max(g - .5f, -2f) && a.Pos.y < g + 8f) p.Pos = a.Pos; }
+            p.Input.Aim = Quaternion.Euler(0, p.Yaw, 0) * Vector3.forward; if (!a.HasFight || Vector3.Distance(a.FishPos, p.Pos) > 400) return;
+            var d = Species.Get(a.Species); if (d.IsBoss) return; var f = s.Eco.Spawn(d, new FishGenome { Growth = 1, Boldness = .5f, Metabolism = 1, Hue = Mathf.Clamp(a.Hue, -1, 1), Spots = .5f, Vigour = 1 }, Mathf.Clamp(a.Kg, d.MinKg, d.MaxKg));
+            f.Pos = a.FishPos; f.Stamina = Mathf.Clamp01(a.Stamina); p.Session.ForceHook(f, Mathf.Clamp(a.LineOut, 1, 400));
+        }
+
+        /// <summary>Ties the player's boat to the nearest friend's, or casts off. Returns what to tell the player.</summary>
+        public string ToggleTie(ServerPlayer p)
+        {
+            var s = Sectors[(int)p.Sector]; var b = p.BoatId >= 0 ? s.Boat(p.BoatId) : null; if (b == null || b.Pilot != p.Id) return "You can only tie up from your own boat."; if (s.Ties.RemoveAll(t => t.A == b || t.B == b) > 0) return "Ropes off. You're free.";
+            ServerBoat near = null; float gap = 20; foreach (var o in s.Boats) if (o != b && o.Owner != 0) { float g = Mooring.Gap(b.Body, o.Body, out _, out _, out _); if (g < gap) { gap = g; near = o; } }
+            if (near == null) return "No friend's boat is close enough to tie up to."; var m = Mooring.TryTie(b.Body, near.Body, out string why); if (m == null) return why; s.Ties.Add(new SectorSim.Tie { Ropes = m, A = b, B = near }); return $"Tied up to {(Players.TryGetValue(near.Owner, out var q) ? q.Name : "the other boat")}.";
+        }
+
+        /// <summary>How many AI anglers keep a single player company. Each friend takes the place of one. Below zero leaves them alone.</summary>
+        public int BotGoal = -1; double nextCount;
+        void BalanceBots()
+        {
+            if (BotGoal < 0 || SimTime < nextCount) return; nextCount = SimTime + 1; int people = 0, bots = 0; foreach (var p in Players.Values) if (p.IsBot) bots++; else people++; int want = Mathf.Max(0, BotGoal - Mathf.Max(0, people - 1));
+            if (bots < want) AnglerBot.AddOne(this, rng.Int(0, 1000), rng); if (bots <= want) return;
+            // The one who goes should not vanish in front of anybody: off the players' maps if possible, else the farthest that has its line in.
+            ServerPlayer go = null; float far = -1; foreach (var p in Players.Values) { if (!p.IsBot || p.Session.State != AnglerState.Idle) continue; float d = 1e6f; foreach (var q in Players.Values) if (!q.IsBot && q.Sector == p.Sector) d = Mathf.Min(d, Vector3.Distance(p.Pos, q.Pos)); if (d > far) { far = d; go = p; } }
+            if (go != null && far > 25) Leave(go.Id);
         }
 
         public void SetWeather(SectorId sector, WeatherPreset w) { var s = Sectors[(int)sector]; if (s.Weather.Preset == w) return; s.Weather.SetPreset(w); if (s.Sea != null) RebuildSea(s); }
@@ -135,21 +204,21 @@ namespace Leviathan.Net
 
         public void Step(float dt)
         {
-            SimTime += dt; Clock.Step(dt); Market.Step(dt);
+            SimTime += dt; Clock.Step(dt); Market.Step(dt); BalanceBots();
             foreach (var s in Sectors)
             {
                 s.Weather.Step(dt); s.Water.Step(dt, Clock, s.Weather.Now); s.Eco.Now = Clock.Seconds; s.Eco.Solunar = Clock.Solunar;
-                if (s.Sea != null) { s.Sea.Evaluate(SimTime); foreach (var b in s.Boats) StepBoat(s, b, dt); }
+                if (s.Sea != null) { s.Sea.Evaluate(SimTime); foreach (var b in s.Boats) StepBoat(s, b, dt); foreach (var t in s.Ties) t.Ropes.Step(dt); for (int i = 0; i < s.Boats.Count; i++) for (int j = i + 1; j < s.Boats.Count; j++) if (s.Boats[i].Crewed && s.Boats[j].Crewed) Mooring.Bump(s.Boats[i].Body, s.Boats[j].Body); }
             }
             foreach (var p in Players.Values)
             {
                 p.Bot?.Step(this, p, dt); // may travel, so the sector is read afterwards
                 var s = Sectors[(int)p.Sector];
-                if (p.BoatId >= 0) p.Pos = s.Boats[p.BoatId].DeckToWorld(p.DeckPos);
+                if (p.BoatId >= 0) p.Pos = s.Boat(p.BoatId).DeckToWorld(p.DeckPos);
                 var i = p.Input; i.Strike |= p.StrikeLatch; i.DragDelta += p.DragLatch; p.StrikeLatch = false; p.DragLatch = 0;
                 if (i.Aim.sqrMagnitude < 0.01f) i.Aim = Quaternion.Euler(0, p.Yaw, 0) * Vector3.forward;
                 Vector3 flat = new Vector3(i.Aim.x, 0, i.Aim.z).normalized, side = Vector3.Cross(Vector3.up, flat);
-                i.Butt = p.Pos + Vector3.up * 1.12f + flat * 0.32f + side * 0.16f;
+                Quaternion body = Quaternion.Euler(0, p.Yaw, 0); i.Butt = p.Butt is { } held ? p.Pos + body * held : p.Pos + Vector3.up * 1.12f + flat * 0.32f + side * 0.16f; p.Held = Quaternion.Inverse(body) * (i.Butt - p.Pos);
                 p.Session.Wind = s.Weather.Now.WindVector * 0.6f; p.Session.Current = Clock.Tide(s.Id);
                 p.Session.Step(dt, i);
             }
@@ -158,15 +227,15 @@ namespace Leviathan.Net
         }
 
         /// <summary>The person at the helm drops the anchor, or hauls it back up.</summary>
-        public bool ToggleAnchor(ServerPlayer p) { if (p.BoatId < 0) return false; var s = Sectors[(int)p.Sector]; var b = s.Boats[p.BoatId]; return b.Pilot == p.Id && b.Anchor.Toggle(b.Body, s.Bed.HeightAt); }
+        public bool ToggleAnchor(ServerPlayer p) { if (p.BoatId < 0) return false; var s = Sectors[(int)p.Sector]; var b = s.Boat(p.BoatId); return b.Pilot == p.Id && b.Anchor.Toggle(b.Body, s.Bed.HeightAt); }
 
         /// <summary>True while the boat under this angler is changing spots.</summary>
-        public bool Relocating(ServerPlayer p) => p.BoatId > 0 && Sectors[(int)p.Sector].Boats[p.BoatId].Relocating;
+        public bool Relocating(ServerPlayer p) => p.BoatId > 0 && Sectors[(int)p.Sector].Boat(p.BoatId).Relocating;
         void StepBoat(SectorSim s, ServerBoat b, float dt)
         {
             float throttle = 0, steer = 0; Players.TryGetValue(b.Pilot, out var pilot);
             if (pilot != null && !pilot.IsBot) { throttle = pilot.Throttle; steer = pilot.Steer; if (b.Anchor.State != AnchorState.Up) throttle = steer = 0; }
-            else if (b.Id != 0)
+            else if (b.Id is > 0 and < ServerBoat.FirstExtra)
             {
                 // Lie to and drift while lines are out. After some minutes the crew reels in, and the boat runs to another spot in one steady line.
                 bool fishing = false; foreach (var p in Players.Values) if (p.Sector == s.Id && p.BoatId == b.Id && p.Session.State is not AnglerState.Idle) fishing = true;
@@ -174,7 +243,7 @@ namespace Leviathan.Net
                 if (!b.Relocating && b.WaypointTimer <= 0)
                 {
                     b.Relocating = true; b.WaypointTimer = 90; var home = WorldLayout.Boats(s.Id)[b.Id].Pos; b.Waypoint = home;
-                    for (int k = 0; k < 20; k++) { var c = home + Quaternion.Euler(0, rng.Range(0, 360), 0) * Vector3.forward * rng.Range(20f, 60f); bool clear = s.Bed.DepthAt(c.x, c.z) > 12f && (c - b.Body.Pos).magnitude > 30; foreach (var o in s.Boats) if (o != b && ((o.Body.Pos - c).magnitude < 28 || (o.Waypoint - c).magnitude < 28)) clear = false; if (clear) { b.Waypoint = c; break; } } to = b.Waypoint - b.Body.Pos; to.y = 0;
+                    for (int k = 0; k < 20; k++) { var c = home + Quaternion.Euler(0, rng.Range(0, 360), 0) * Vector3.forward * rng.Range(20f, 60f); bool clear = s.Bed.DepthAt(c.x, c.z) > 9f && (c - b.Body.Pos).magnitude > 30; foreach (var o in s.Boats) if (o != b && ((o.Body.Pos - c).magnitude < 28 || (o.Waypoint - c).magnitude < 28)) clear = false; if (clear) { b.Waypoint = c; break; } } to = b.Waypoint - b.Body.Pos; to.y = 0;
                 }
                 if (b.Relocating && !fishing)
                 {
@@ -186,7 +255,7 @@ namespace Leviathan.Net
             b.Body.Throttle = throttle; b.Body.Steer = steer; b.Body.Step(dt, s.Surface); b.Anchor.Step(dt, b.Body, s.Bed.HeightAt);
             // In the fjord a sea anchor keeps an unattended boat off the cliffs. Off Jersey the whole fleet drifts with the tide and, more so, the wind.
             if (Mathf.Abs(throttle) < 0.01f) { Vector3 v = b.Body.Vel, set = s.Id == SectorId.JerseyReef ? BoatDrift.Velocity(Clock.Tide(s.Id), s.Weather.Now.WindVector) : Vector3.zero; float k = Mathf.Exp(-dt * 0.8f); b.Body.Vel = new Vector3(Mathf.Lerp(set.x, v.x, k), v.y, Mathf.Lerp(set.z, v.z, k)); bool crewed = pilot != null && !pilot.IsBot; if ((crewed || b.Id == 0) && b.Anchor.State != AnchorState.Holding && set != Vector3.zero) BoatDrift.Swing(b.Body, s.Weather.Now.WindVector, dt); }
-            if (b.Id != 0 && (pilot == null || pilot.IsBot)) foreach (var o in s.Boats) { if (o == b) continue; Vector3 off = b.Body.Pos - o.Body.Pos; off.y = 0; float gap = off.magnitude; if (gap < 13f && gap > .01f) b.Body.Vel += off / gap * ((13f - gap) * .35f * dt); } // AI skippers keep clear
+            if (b.Id is > 0 and < ServerBoat.FirstExtra && (pilot == null || pilot.IsBot)) foreach (var o in s.Boats) { if (o == b || !o.Crewed) continue; Vector3 off = b.Body.Pos - o.Body.Pos; off.y = 0; float gap = off.magnitude; if (gap < 13f && gap > .01f) b.Body.Vel += off / gap * ((13f - gap) * .35f * dt); } // AI skippers keep clear
             if (s.Bed.DepthAt(b.Body.Pos.x, b.Body.Pos.z) < 3f) { Vector3 n = s.Bed.NormalAt(b.Body.Pos.x, b.Body.Pos.z); n.y = 0; b.Body.Vel += n.normalized * dt * 6f; }
         }
     }

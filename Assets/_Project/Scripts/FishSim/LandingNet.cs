@@ -21,12 +21,13 @@ namespace Leviathan.FishSim
         /// <summary>
         /// Follows one point of a fish through the hoop, and returns the mesh nearest to it as a plane: normal and offset, so that dot(normal, point) + offset is the distance to it.
         /// touched is set when the point runs into the hoop or the mesh from outside.
+        /// before is the hoop as it was at the last step, turned and all: a hoop that tilts passes a point just as one that moves does, and a missed point would count as outside and be thrown out through the mesh.
         /// </summary>
-        public static float4 Meet(in NetHoop n, float3 was, float3 at, float dt, float room, ref bool inside, ref bool touched)
+        public static float4 Meet(in NetHoop n, in NetHoop before, float3 was, float3 at, float room, ref bool inside, ref bool touched)
         {
-            float3 o = at - n.Centre, before = was - (n.Centre - n.Velocity * dt); float along = math.dot(o, n.Axis), then = math.dot(before, n.Axis); float3 across = o - n.Axis * along; float r = math.length(across);
+            float3 o = at - n.Centre, from = was - before.Centre; float along = math.dot(o, n.Axis), then = math.dot(from, before.Axis); float3 across = o - n.Axis * along; float r = math.length(across);
             if (inside) { if (along < 0f) inside = false; }
-            else if (then <= 0f && along > 0f) { float share = then / math.min(-1e-6f, then - along); float3 through = math.lerp(before, o, share); through -= n.Axis * math.dot(through, n.Axis); inside = math.length(through) < n.Radius; }
+            else if (then <= 0f && along > 0f) { float share = then / math.min(-1e-6f, then - along); float3 through = math.lerp(from, o, share); through -= n.Axis * math.dot(through, n.Axis); inside = math.length(through) < n.Radius; }
             float3 outward = r > 1e-4f ? across / r : math.normalizesafe(math.cross(n.Axis, new float3(0.3f, 0.1f, 1f)));
             if (inside)
             {
@@ -39,6 +40,10 @@ namespace Leviathan.FishSim
             // the hoop itself, a ring one can bump into from in front
             float3 rim = o - outward * n.Radius; float d = math.length(rim); if (d < 0.5f * room) touched = true; return None;
         }
+        /// <summary>The same for a hoop that moved evenly and didn't turn.</summary>
+        public static float4 Meet(in NetHoop n, float3 was, float3 at, float dt, float room, ref bool inside, ref bool touched) { var before = n; before.Centre -= n.Velocity * dt; return Meet(n, before, was, at, room, ref inside, ref touched); }
+        /// <summary>Whether a point is in the space of the bag.</summary>
+        public static bool Within(in NetHoop n, float3 at) { float3 o = at - n.Centre; float along = math.dot(o, n.Axis); return along > 0f && along < n.Depth && math.length(o - n.Axis * along) < Wide(n, along); }
         /// <summary>With the middle of a fish in the bag, whether an end below the hoop has to be in too: it is within the hoop, or the body is too short to hang out over the rim to where it is.</summary>
         public static bool MustBeIn(in NetHoop n, float3 middle, float3 end)
         {

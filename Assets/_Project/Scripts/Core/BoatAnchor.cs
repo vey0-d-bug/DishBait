@@ -21,7 +21,7 @@ namespace Leviathan.Core
     /// <summary>A grapnel on a rope from the bow. It takes time to fall, bites on the bottom, lets the boat lie back on the rope, and takes longer to haul up.</summary>
     public sealed class BoatAnchor
     {
-        public const float MaxDepth = 60, FallSpeed = 5.5f, HaulSpeed = 3.2f; public static readonly Vector3 Cleat = new(0, 1.72f, 4.1f);
+        public const float MaxDepth = 60, FallSpeed = 5.5f, HaulSpeed = 3.2f; public static readonly Vector3 Cleat = new(0, 1.80f, 4.92f);
         public AnchorState State { get; private set; } public Vector3 Point { get; private set; }
         public static bool CanReach(float bottom) => bottom is < -1.5f and > -MaxDepth;
         /// <summary>How far the boat may lie from the spot above the anchor.</summary>
@@ -32,6 +32,9 @@ namespace Leviathan.Core
             if (State is AnchorState.Falling or AnchorState.Holding) { State = AnchorState.Rising; return true; }
             Vector3 p = b.Pos + b.Rot * Cleat; if (State == AnchorState.Up) { if (!CanReach(bed(p.x, p.z)) || new Vector2(b.Vel.x, b.Vel.z).magnitude > 3f) return false; Point = p; } State = AnchorState.Falling; return true;
         }
+
+        /// <summary>Sets an anchor that already holds, when a boat comes over from another world.</summary>
+        public void Hold(Vector3 point) { Point = point; State = AnchorState.Holding; }
 
         public void Step(float dt, BoatBody b, Func<float, float, float> bed)
         {

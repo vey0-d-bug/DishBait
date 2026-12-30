@@ -137,7 +137,7 @@ namespace Leviathan.Core
             Sector = s;
             bool sea = SectorInfo.IsSea(s), jersey = s == SectorId.JerseyReef;
             SurfaceTemp = jersey ? 20f : sea ? 8.5f : 11f; DeepTemp = jersey ? 12.5f : sea ? 5.5f : 4.2f;
-            ThermoclineDepth = jersey ? 14f : sea ? 28f : 7.5f; ThermoclineWidth = jersey ? 4f : sea ? 8f : 2.2f;
+            ThermoclineDepth = jersey ? 9f : sea ? 28f : 7.5f; ThermoclineWidth = jersey ? 4f : sea ? 8f : 2.2f;
             Turbidity = sea ? 0.25f : 0.08f;
         }
 
@@ -149,7 +149,7 @@ namespace Leviathan.Core
             float k = 1f - Mathf.Exp(-dt / 240f);
             SurfaceTemp = Mathf.Lerp(SurfaceTemp, surfTarget, k);
             // Wind mixes the top layer and pushes the thermocline down.
-            ThermoclineDepth = Mathf.Lerp(ThermoclineDepth, (jersey ? 11f : sea ? 24f : 6.5f) + w.WindSpeed * (sea ? 0.6f : 0.35f), k);
+            ThermoclineDepth = Mathf.Lerp(ThermoclineDepth, (jersey ? 6.5f : sea ? 24f : 6.5f) + w.WindSpeed * (sea ? 0.6f : 0.35f), k);
             Turbidity = Mathf.Lerp(Turbidity, Mathf.Clamp01((sea ? 0.2f : 0.06f) + 0.35f * w.Rain + 0.012f * w.WindSpeed), 1f - Mathf.Exp(-dt / 90f));
             // Insects hatch around dawn and dusk, in light wind and mild air.
             float dawn = Mathf.Exp(-Mathf.Pow((clock.Hour - 7.5f) / 1.8f, 2)), dusk = Mathf.Exp(-Mathf.Pow((clock.Hour - 19.5f) / 2f, 2));

@@ -8,7 +8,7 @@ namespace Leviathan.Client
     /// <summary>Everything the runtime spawns by name. Filled by ProjectBuilder.</summary>
     public sealed class GameAssets : ScriptableObject
     {
-        public GameObject[] Prefabs; public Material[] Materials; public AudioClip[] Clips; public ComputeShader Ripples; public Shader Composite; public Material WaterDecal; public PanelSettings Panel; public Font Font; public Texture2D SoftParticle;
+        public GameObject[] Prefabs; public Material[] Materials; public AudioClip[] Clips; public ComputeShader Ripples; public Shader Composite; public Material WaterDecal; public PanelSettings Panel; public Font Font; public Texture2D SoftParticle; /** Rays and picture of the bottom sonar, and the lit glass of its screen on the boat. */ public ComputeShader Sonar; public Material SonarGlow;
         /// <summary>Optional: a rigged humanoid used for the local player. Kept in Assets/_Private, never in the repository.</summary>
         public GameObject CustomBody;
         Dictionary<string, GameObject> p; Dictionary<string, Material> m; Dictionary<string, AudioClip> c;

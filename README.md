@@ -22,9 +22,15 @@ You need Windows 10 or 11 and a graphics card with DirectX 12 ray tracing. It wa
 
 | Script | What it does |
 |---|---|
-| `run_demo.cmd` | Starts the game with a private server and 16 AI anglers |
+| `run_demo.cmd` | Starts the game with 16 AI anglers, open to your Steam friends |
 | `run_server.cmd` | Starts a server on port 27960 that others on your network can join |
 | `run_client.cmd <host> <name>` | Joins a server |
+
+### With friends
+
+Start Steam, then switch on "Steam friends" in the `Esc` menu. The game remembers the choice, and does not touch Steam before that. When a Steam friend is on the same map, your two games become one: there is no lobby and no invitation, and up to 8 people fit. The world with more people stays, or else the one that opened first. You keep your place, boat, gear and progress, and you only move over while your line is in. When the owner of the world leaves, everyone goes on in their own from the same spot.
+
+`-nosteam` keeps Steam off whatever the menu says. Until the game has its own number on Steam, it shows up there as Valve's test game "Spacewar".
 
 The game starts muted. Turn the sound on in the `Esc` menu, or start it with `-sound`.
 
@@ -35,17 +41,21 @@ The game starts muted. Turn the sound on in the `Esc` menu, or start it with `-s
 | Mouse | Look and aim |
 | Hold and release left button | Cast. With the lure in the water, hold to reel. A held button soon reels fast, and eases off when a fish follows |
 | Left button with a conventional reel | Drops the rig straight down. Hold to reel it back up |
-| Right button | Strike. During a fight, hold to pump the rod. When hung up, tap to shake the rig loose |
+| Right button | Strike. With no bite, a flick that hops the bait and draws fish. During a fight, hold to pump the rod. When hung up, tap to shake the rig loose |
 | Mouse wheel, or `R` and `Shift`+`R` | Drag up and down |
 | `W` `A` `S` `D` | Walk, also on deck. In the water: swim, and push against a dock to climb out |
 | `Shift` / `Space` | Run / jump |
 | Arrow keys | Drive the boat |
 | `X` | Drop the anchor, or haul it back up |
+| `T` | Tie up to a friend's boat next to yours, or cast off |
+| `B` | Boat stereo on or off. `N` next song, `Shift`+`N` back, `-` and `=` volume. It plays your own MP3, OGG and WAV files; choose the folder in the Esc menu |
 | `Q` | Reset the line. With a fish on, hold it to let the fish go |
-| `C` | Lure camera: mouse looks round the lure, wheel zooms, and the reel turns slowly |
+| `C` | Lure camera, full screen: mouse looks round the lure, wheel zooms, and the reel turns slowly |
+| `P` | Small picture of the lure in the corner, on or off |
 | `V` | Third person |
 | `Tab` | Tackle bench: rod, reel, line, lure, weight, leader |
 | `M` | World atlas: travel, weather, market, leaderboard |
+| `E` | Talk to somebody at the marina |
 | `K` / `L` | Keep and sell, or release a landed fish |
 | `G` | Help another angler with the Leviathan |
 | `H` | Gauges on or off |
@@ -67,6 +77,7 @@ Ray-traced global illumination, reflections, ambient occlusion and sun shadows; 
 | Option | Effect |
 |---|---|
 | `Esc` menu | Ray tracing on or off, DLSS on or off |
+| `Esc` menu, Live marina chat | Answers made on your PC by a small language model (AI-generated dialogue), if the model is installed. Otherwise people say written lines |
 | `-nodlss` | Starts without DLSS, which is on by default |
 | `-rw 2560 -rh 1440` | Rendering size. The default is the window size |
 | `-rtoff gi,refl,ao,shadow` | Turns single ray-traced effects off |
@@ -121,6 +132,8 @@ The newer rod, reel, lure, rig, trout and flounder come from a separate set of B
 | `Tools/edittests.sh PlayMode` | Two clients and a server staying in step |
 | `Tools/menutest.sh` | Every menu, with real key presses and clicks |
 | `Tools/bodytest.sh` | Walks, jumps, swims, anchors and fishes with real key presses |
+| `Tools/talktest.sh` | Talks to people at the marina, and measures frame time with the chat model off, idle and answering |
+| `Tools/stereotest.sh` | Plays test tones in every format on the boat stereo, silently |
 | `Tools/motiontest.sh` | Drops a rig and fights a fluke, and measures the drawn motion on every frame |
 | `Tools/shots.sh all 2560 1440 <folder>` | Renders the audit views and measures frame rates |
 

@@ -1,0 +1,124 @@
+# who | Topic | conditions | text        who: a persona id, or * for anyone. A condition can be a flag, or !flag.
+# Names and numbers are always {facts}. A line is only used when every fact in it exists.
+* | Hello | | Hey, {player}. Good to see you on the dock.
+* | Hello | morning | Morning, {player}. Coffee's on inside.
+* | Hello | evening | Evening, {player}. One last trip before dark?
+* | Hello | night | Still up, {player}? The fish don't sleep either.
+* | Hello | rain | Get under the roof, {player}, you'll soak through.
+* | Hello | | {other_angler} just brought in a {other_fish}. You missed the fuss.
+guide | Hello | | There you are, {player}. Check your line before you go, please.
+guide | Hello | windy | Life jacket on today, {player}. The wind is doing {wind}.
+guide | Hello | | Welcome back, {player}. Ask me anything except where I fish.
+skipper | Hello | | Oh. It's you, {player}.
+skipper | Hello | | In my day we tied up without talking about it.
+skipper | Hello | clear | Nice weather. It won't last.
+buyer | Hello | | {player}! Got something for my scales?
+buyer | Hello | | If it's fresh, I'm interested. If it isn't, keep walking.
+mechanic | Hello | | Hey {player}! Listen to that engine. No, listen. Lovely.
+mechanic | Hello | | Careful, my hands are all grease. Good to see you, {player}.
+tackle | Hello | | {player}, show me your hook. When did you last sharpen it?
+tackle | Hello | | Hi {player}. I just re-spooled a reel and it is beautiful.
+bench | Hello | | Sit a minute, {player}. The water's not going anywhere.
+bench | Hello | morning | I like the mornings best. Just me and the gulls.
+bench | Hello | mist | Look at that mist. You could lose a whole boat in it.
+* | Biting | | Try {tip_place}. Plenty of {tip_fish} there.
+* | Biting | | {other_angler} had a {other_fish} at {other_place}, about {other_kg}.
+* | Biting | bite_good | They're feeding right now. Go!
+* | Biting | bite_slow | It's slow at the moment. Give it a few hours.
+* | Biting | tip_bottom | {tip_fish} lie flat on the sand. Keep your bait on the bottom.
+guide | Biting | | For {tip_fish}, work {tip_depth} down at {tip_place}.
+guide | Biting | tip_bottom | Drag it slowly along the bottom for {tip_fish}. Slower than that.
+guide | Biting | tip_dark | {tip_fish} stay deep and dark. Let your lure sink before you reel.
+guide | Biting | tip_shallow | {tip_fish} come up shallow. Cast long, and keep your shadow off the water.
+skipper | Biting | | Fish are where they always were. {tip_depth}, at {tip_place}.
+skipper | Biting | bite_slow | Nothing is biting. Good time to learn patience.
+skipper | Biting | | Even {other_angler} got a {other_fish}. So it can't be hard.
+buyer | Biting | | Never mind what's biting. Ask me what's paying.
+buyer | Biting | | Bring me {tip_fish} from {tip_place}. Nice clean ones.
+mechanic | Biting | | I went out last week and caught my own hat.
+mechanic | Biting | | People say {tip_place}. I only go there to test propellers.
+tackle | Biting | | At {tip_depth} you want enough weight to feel the bottom.
+tackle | Biting | tip_dark | Deep fish feel a lure before they see it. Pick something that thumps.
+tackle | Biting | tip_shallow | Clear, shallow water means thin line. They can see the thick stuff.
+bench | Biting | bite_good | The water has that look. I'd go now if my knees agreed.
+bench | Biting | | My brother swore by {tip_place}. He mostly caught naps.
+* | Market | | {high_fish} is paying {high_price} right now.
+* | Market | | Nobody wants {low_fish} this week. Only {low_price}.
+* | Market | !high_fish | Prices are flat today.
+guide | Market | | If you need credits, go after {high_fish}.
+skipper | Market | | {high_price} for {high_fish}. We used to give them away.
+skipper | Market | | Prices go up, prices go down. Fish don't care.
+buyer | Market | | {high_fish}, {high_price}. Bring me all you can carry.
+buyer | Market | | I'm drowning in {low_fish}. It's {low_price}, take it or leave it.
+buyer | Market | | Big ones pay better per kilo. That's no secret.
+buyer | Market | | Sell me too many of one fish and the price sinks. Mix it up.
+mechanic | Market | | I hear {high_fish} pays well. An engine rebuild pays better.
+tackle | Market | | {high_fish} is up, so everyone is buying the same lures.
+bench | Market | | {low_price} for {low_fish}. I'd let them swim.
+* | Bounty | | There's {bounty_reward} on {bounty_name}, over at {bounty_place}.
+* | Bounty | | {bounty_name} got away from {bounty_lost_by}. Somebody should fix that.
+* | Bounty | !bounty_name | No bounties up right now. Everyone's been landing their fish.
+guide | Bounty | | {bounty_name} is a {bounty_fish}. Check your drag before you try.
+skipper | Bounty | | {bounty_name}. Silly name for a {bounty_fish}. Still, {bounty_reward}.
+buyer | Bounty | | {bounty_reward} for {bounty_name}. I'd close the shop for that.
+mechanic | Bounty | | {bounty_lost_by} came back white as a sheet over {bounty_name}.
+tackle | Bounty | | Going for {bounty_name}? New leader first. I mean it.
+bench | Bounty | | I think I saw {bounty_name} once. Or a log. A very fast log.
+* | MyCatch | | A {my_fish}, {my_kg}. Well done.
+* | MyCatch | my_released | You let that {my_fish} go. Good on you.
+* | MyCatch | my_trophy | {my_kg}! That {my_fish} belongs on a wall.
+* | MyCatch | !my_fish | You haven't landed anything lately. Go and fix that.
+guide | MyCatch | | I heard about your {my_fish}. {my_kg}, very tidy.
+skipper | MyCatch | !my_trophy | {my_kg}. I've had bait bigger than that.
+skipper | MyCatch | my_trophy | {my_kg}. All right. That's a fish.
+buyer | MyCatch | my_released | You released it? A {my_fish}? You're breaking my heart.
+buyer | MyCatch | my_kept | Your {my_fish} sold fast. Got another?
+mechanic | MyCatch | | {my_kg}! That's heavier than my good wrench.
+tackle | MyCatch | | {my_kg} on that line? Then bring it in. I want to check it for wear.
+bench | MyCatch | | Your {my_fish} reminds me of one I had. Mine grows every year.
+* | Lost | just_lost | Heard you lost one. It happens to everyone.
+* | Lost | !just_lost | You've kept them on so far. Don't get smug.
+guide | Lost | just_lost | Next time, let it run. You reel when it rests.
+skipper | Lost | just_lost | Lost it, did you? They're always enormous when they get away.
+buyer | Lost | just_lost | That was my money swimming off, you know.
+mechanic | Lost | just_lost | At least the fish kept the hook and not the boat.
+tackle | Lost | just_lost | Loosen your drag a touch, and check the leader for nicks.
+bench | Lost | just_lost | The ones you lose are the ones you'll remember.
+* | Weather | clear | Can't complain about this sky.
+* | Weather | | Wind's from the {wind_from}, {wind}.
+* | Weather | rain | It's raining, in case you hadn't noticed.
+* | Weather | storm | Stay in. Nobody fishes well in a storm.
+guide | Weather | windy | {wind} out of the {wind_from}. Fish the sheltered side.
+guide | Weather | storm | Nobody leaves this dock in a storm. That includes you, {player}.
+skipper | Weather | storm | Call this a storm? Well. Yes, all right, it is one.
+skipper | Weather | !storm | {wind}. That's not wind. That's a sigh.
+buyer | Weather | rain | Rain keeps the lazy ones home, so there's less fish and better prices.
+mechanic | Weather | cold | {air}. Engines hate it and so do I.
+tackle | Weather | windy | With {wind} blowing, go heavier or you'll be casting at your own feet.
+bench | Weather | mist | The mist lifts when it's ready. Same as me.
+bench | Weather | | My knee says {air}, and wind from the {wind_from}.
+* | Board | | {top_angler} leads the board. {top_fish}, {top_kg}.
+* | Board | i_lead | You're on top of the board, {player}. Enjoy it.
+* | Board | !top_fish | The board is empty. Anyone could take it today.
+guide | Board | !i_lead | {top_angler}'s {top_fish} was {top_kg}. You could beat that.
+skipper | Board | | {top_kg} is on top. The board used to be harder.
+buyer | Board | | {top_angler} brought me that {top_fish}. {top_kg}, and argued over every credit.
+mechanic | Board | !i_lead | {top_angler} won't stop talking about that {top_fish}. Please beat it.
+tackle | Board | | {top_kg}, and I tied that leader myself.
+bench | Board | i_lead | Your name looks good up there, {player}.
+# When there is nothing to report. The live model is not asked then.
+* | Lost | !just_lost | Nothing lost lately? Then you're not fishing hard enough.
+guide | Lost | !just_lost | You haven't lost one that I know of. Keep it that way.
+skipper | Lost | !just_lost | Lost what? You haven't lost anything today.
+bench | Lost | !just_lost | You've not lost one yet. You will. We all do.
+guide | Board | !top_fish | Nobody's on the board yet. Weigh something in and it's yours.
+skipper | Board | !top_fish | Empty board. Says it all.
+buyer | Board | !top_fish | Nothing on the board and nothing on my scales. Off you go.
+bench | Board | !top_fish | An empty board is a hopeful thing.
+guide | Bounty | !bounty_name | No bounties today. Good day to fish for fun.
+skipper | Bounty | !bounty_name | No bounties. Nobody's lost one worth paying for.
+tackle | Bounty | !bounty_name | Nothing posted. Use the time to check your knots.
+guide | MyCatch | !my_fish | I haven't seen you weigh one in yet. Go on, surprise me.
+skipper | MyCatch | !my_fish | What catch?
+buyer | MyCatch | !my_fish | My scales are empty, and I'm looking at you.
+bench | MyCatch | !my_fish | No fish yet? Then you've still got the best part ahead.

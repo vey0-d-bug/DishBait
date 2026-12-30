@@ -8,7 +8,7 @@ namespace Leviathan.Client
     public sealed class InstancedScatter : MonoBehaviour
     {
         public ScatterData Data; public Mesh[] Lods; public Material[] Materials; public float LodDistance, MaxDistance = 60, CellSize = 10; public bool Shadows = true; public Vector4 ClearBox;
-        sealed class Cell { public Bounds B; public readonly List<Matrix4x4[]> Batches = new(); } readonly List<Cell> cells = new(); readonly Plane[] planes = new Plane[6];
+        sealed class Cell { public Bounds B; public readonly List<Matrix4x4[]> Batches = new(); } readonly List<Cell> cells = new(); readonly Plane[] planes = new Plane[6], more = new Plane[6];
 
         void OnEnable()
         {
@@ -19,10 +19,10 @@ namespace Leviathan.Client
 
         void LateUpdate()
         {
-            if (!Views.TryCover(out var view)) return; Views.Sides(view, planes); Vector3 e = view.Position;
+            if (!Views.TryCover(out var view)) return; Views.Sides(view, planes); Vector3 e = view.Position, e2 = default; bool two = Views.TryInset(out var small); if (two) { Views.Sides(small, more); e2 = small.Position; }
             foreach (var c in cells)
             {
-                float d = Mathf.Sqrt(c.B.SqrDistance(e)); if (d > MaxDistance) continue; bool seen = GeometryUtility.TestPlanesAABB(planes, c.B); bool cast = Shadows && d < (CellSize > 50 ? 160 : 26); if (!seen && !(cast && d < 40)) continue; var mesh = Lods[Lods.Length > 1 && d > LodDistance ? 1 : 0];
+                float d = Mathf.Sqrt(c.B.SqrDistance(e)); bool extra = false; if (two) { float d2 = Mathf.Sqrt(c.B.SqrDistance(e2)); extra = d2 < Mathf.Min(MaxDistance, 40) && GeometryUtility.TestPlanesAABB(more, c.B); if (extra) d = Mathf.Min(d, d2); } if (d > MaxDistance) continue; bool seen = extra || GeometryUtility.TestPlanesAABB(planes, c.B); bool cast = Shadows && d < (CellSize > 50 ? 160 : 26); if (!seen && !(cast && d < 40)) continue; var mesh = Lods[Lods.Length > 1 && d > LodDistance ? 1 : 0];
                 foreach (var b in c.Batches) for (int s = 0; s < mesh.subMeshCount; s++) { if (mesh.subMeshCount > 1 && d > 420 && Materials[s].name == "M_Bark") continue; var rp = new RenderParams(Materials[s]) { worldBounds = c.B, shadowCastingMode = cast ? ShadowCastingMode.On : ShadowCastingMode.Off, receiveShadows = true, layer = gameObject.layer }; Graphics.RenderMeshInstanced(rp, mesh, s, b); }
             }
         }

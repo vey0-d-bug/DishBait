@@ -28,7 +28,7 @@ namespace Leviathan.Tests
         [UnityTest] public IEnumerator TwoClientsSeeTheSameWorld()
         {
             yield return Boot(SectorId.NordicFjord); yield return For(1.5f);
-            Assert.AreEqual(a.SeaSeed, b.SeaSeed); Assert.That(a.SimTime, Is.EqualTo(b.SimTime).Within(0.08)); Assert.That(a.World.ClockSeconds, Is.EqualTo(b.World.ClockSeconds).Within(5)); Assert.AreEqual(a.World.Preset, b.World.Preset); Assert.AreEqual(5, a.Boats.Count);
+            Assert.AreEqual(a.SeaSeed, b.SeaSeed); Assert.That(a.SimTime, Is.EqualTo(b.SimTime).Within(0.08)); Assert.That(a.World.ClockSeconds, Is.EqualTo(b.World.ClockSeconds).Within(5)); Assert.AreEqual(a.World.Preset, b.World.Preset); Assert.AreEqual(6, a.Boats.Count, "four crews of AI anglers and a boat for each player"); Assert.AreNotEqual(a.Players[a.Id].B.Boat, b.Players[b.Id].B.Boat);
             // Same seed, wind and time give the same swell on both machines.
             var w = WeatherState.Of(a.World.Preset); var sa = new OceanFft(a.SeaSeed, w.WindSpeed, w.WindDirection); var sb = new OceanFft(b.SeaSeed, w.WindSpeed, w.WindDirection); sa.Evaluate(a.World.SimTime); sb.Evaluate(b.World.SimTime); for (int i = 0; i < 20; i++) Assert.AreEqual(sa.HeightAt(i * 9, i * 4), sb.HeightAt(i * 9, i * 4), 0.25f);
             foreach (var id in a.Boats.Keys) Assert.Less(Vector3.Distance(a.Boats[id].B.Pos, b.Boats[id].B.Pos), 0.6f);
@@ -51,7 +51,7 @@ namespace Leviathan.Tests
 
         [UnityTest] public IEnumerator BroadcastsAndBotsReachBothClients()
         {
-            yield return Boot(SectorId.AlpineLake, 16); int heardA = 0, heardB = 0; a.Caught += (_, _) => heardA++; b.Caught += (_, _) => heardB++; yield return For(1.2f); Assert.AreEqual(18, a.World.Online); Assert.GreaterOrEqual(a.Party.Count, 4); Assert.AreEqual(a.Market.PricePerKg(SpeciesId.LakeChar), b.Market.PricePerKg(SpeciesId.LakeChar), 1f);
+            yield return Boot(SectorId.AlpineLake, 16); int heardA = 0, heardB = 0; a.Caught += (_, _) => heardA++; b.Caught += (_, _) => heardB++; yield return For(1.2f); Assert.That(a.World.Online, Is.InRange(17, 18), "two people and 16 AI anglers, one of whom makes room for the second person"); Assert.GreaterOrEqual(a.Party.Count, 4); Assert.AreEqual(a.Market.PricePerKg(SpeciesId.LakeChar), b.Market.PricePerKg(SpeciesId.LakeChar), 1f);
             a.SetGear(new Loadout(1, 0, 0, 2)); yield return Until(() => a.Profile.Gear.Lure == 2 && b.Players[a.Id].B.Gear.Lure == 2, 5); a.SetGear(Loadout.Offshore); yield return For(0.4f); Assert.AreEqual(2, a.Profile.Gear.Lure, "gear that is not owned must be refused");
         }
     }

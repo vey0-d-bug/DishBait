@@ -219,15 +219,15 @@ namespace Leviathan.Tests
         {
             var w = TestWorld.Server(); var own = new Loadout(1, 0, 1, 2); var p = w.Join(new PlayerProfile { Name = "Mike", Gear = own }, SectorId.AlpineLake); Assert.AreEqual(own, p.Session.Gear); w.Place(p, SectorId.JerseyReef); Assert.AreEqual(Loadout.FlukeDrift, p.Session.Gear); Assert.IsTrue(p.Profile.Owns(p.Profile.Gear)); w.Place(p, SectorId.AlpineLake); Assert.AreEqual(own, p.Session.Gear);
         }
-        [Test] public void JerseyIs65To130FeetDeep()
+        [Test] public void JerseyIs40To75FeetDeep()
         {
             string f = Path.Combine(Application.streamingAssetsPath, "World", SectorInfo.HeightFiles[(int)SectorId.JerseyReef]); if (!File.Exists(f)) Assert.Ignore("the landscapes have not been built"); using var st = File.OpenRead(f); var bed = Bathymetry.Load(st); float deepest = 0, least = 999, most = 0; for (float x = -1190; x < 1190; x += 14) for (float z = -1190; z < 1190; z += 14) deepest = Mathf.Max(deepest, bed.DepthAt(x, z)); foreach (var r in WorldLayout.Reef) { float d = bed.DepthAt(r.x, r.z); least = Mathf.Min(least, d); most = Mathf.Max(most, d); }
-            Debug.Log($"[LVN] Jersey: wrecks in {least * 3.281f:0} to {most * 3.281f:0} ft, deepest {deepest * 3.281f:0} ft"); Assert.Greater(least * 3.281f, 65); Assert.Less(most * 3.281f, 130); Assert.Less(deepest * 3.281f, 130.5f);
+            Debug.Log($"[LVN] Jersey: wrecks in {least * 3.281f:0} to {most * 3.281f:0} ft, deepest {deepest * 3.281f:0} ft"); Assert.Greater(least * 3.281f, 43); Assert.Less(most * 3.281f, 60); Assert.Less(deepest * 3.281f, 79);
         }
         /// <summary>Something moving at a steady speed has to look steady: updates 30 times a second, pictures 100 times a second, drawn 85 ms behind.</summary>
-        [Test] public void DrawnMotionIsSmoothBetweenUpdates()
+        [TestCase(.085), TestCase(.12)] public void DrawnMotionIsSmoothBetweenUpdates(double behind)
         {
-            var t = new Leviathan.Net.Track<Vector3>(); double sent = 0; float last = 0, slow = 99, fast = 0; for (int i = 0; i < 400; i++) { double now = i * .01; while (sent <= now) { t.Push(sent, Vector3.down * (float)sent * 2.5f); sent += 1 / 30.0; } double draw = now - Leviathan.Net.NetClient.InterpolationDelay; t.Seek(draw); float y = Vector3.LerpUnclamped(t.A, t.B, t.Blend(draw)).y; if (i > 40) { float v = (last - y) / .01f; slow = Mathf.Min(slow, v); fast = Mathf.Max(fast, v); } last = y; }
+            var t = new Leviathan.Net.Track<Vector3>(); double sent = 0; float last = 0, slow = 99, fast = 0; for (int i = 0; i < 400; i++) { double now = i * .01; while (sent <= now) { t.Push(sent, Vector3.down * (float)sent * 2.5f); sent += 1 / 30.0; } double draw = now - behind; t.Seek(draw); float y = Vector3.LerpUnclamped(t.A, t.B, t.Blend(draw)).y; if (i > 40) { float v = (last - y) / .01f; slow = Mathf.Min(slow, v); fast = Mathf.Max(fast, v); } last = y; }
             Assert.That(slow, Is.EqualTo(2.5f).Within(.05f)); Assert.That(fast, Is.EqualTo(2.5f).Within(.05f));
         }
         [Test] public void GearIsLockedWhileFishing() { var s = TestWorld.Session(TestWorld.Eco(pop: 0.02f)); s.Step(0.1f, TestWorld.In(true)); Assert.IsFalse(s.Equip(Loadout.Offshore)); Assert.AreEqual(Loadout.Starter, s.Gear); }

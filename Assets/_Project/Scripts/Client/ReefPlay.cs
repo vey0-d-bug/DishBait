@@ -1,0 +1,279 @@
+using System;
+using System.Collections.Generic;
+using Leviathan.Contracts;
+using Leviathan.Core;
+using Leviathan.Electronics;
+using Leviathan.Feel;
+using Leviathan.FishSim;
+using Leviathan.Landing;
+using Leviathan.Reef;
+using Leviathan.Tackle;
+using Leviathan.Water;
+using Unity.Mathematics;
+using UnityEngine;
+using BoatState = Leviathan.Contracts.BoatState;
+using FishState = Leviathan.Net.FishState;
+
+namespace Leviathan.Client
+{
+    /// <summary>
+    /// Connects the reef simulation to the player: hands and boat go in, and rod, line, fish, net, gauges and sound come out. It runs only on the Jersey reef,
+    /// in the player's own world, while no other person is in it. In every other case the older fishing of the server runs, and the player is told why.
+    /// </summary>
+    public sealed class ReefPlay : IDisposable, ISkySource
+    {
+        static readonly bool wanted = Array.IndexOf(Environment.GetCommandLineArgs(), "-oldreef") < 0; const float FastCrank = 420, SlowCrank = 70, SeenFrom = 70, PingEvery = 1f / 30;
+        readonly App app; readonly Transform root; readonly Bathymetry bed; readonly WaterGpu gpu; readonly NetHands netHands = new(); readonly FeelDevices devices; readonly DrawnSea sea = new(); readonly LandingNetModel net;
+        readonly Dictionary<uint, FishView> drawn = new(); readonly List<uint> gone = new(); FishAgentState[] fish = new FishAgentState[512]; int fishCount; readonly float[] joints = new float[SpineShape.N];
+        readonly Dictionary<ushort, (Vector3 At, Quaternion Turn)> boatWas = new(); readonly HashSet<ushort> hulls = new(); readonly BoatState[] boats = new BoatState[32]; readonly AnglerBody[] bodies = new AnglerBody[64]; readonly HashSet<Transform> screens = new();
+        sealed class Other { public ReefAngler Mind; public float Yaw; public Vector3 Butt; public Quaternion Rod; public bool Seen; } readonly Dictionary<uint, Other> others = new(); uint born;
+        LandedFish caught; FishState shown; bool open, pressed, hooked; uint me; int ounces = -1; float ping, report, notedAt = -99; string told;
+
+        public readonly ReefSim Sim; public ReplayView Replay { get; private set; } public FeelPanel Panel { get; } public LineMeter Meter { get; } = new();
+        /// <summary>The new simulation runs the player's rod right now.</summary>
+        public bool On { get; private set; }
+        /// <summary>The fish on the catch screen, or null.</summary>
+        public FishState? Caught => caught != null ? shown : null;
+        /// <summary>The player holds the landing net: the mouse moves the hoop, not the view.</summary>
+        public bool NetInHand => On && netHands.Now.Held;
+        public TackleSim Rod => Sim.Rods.Find(me);
+        public double ClockSeconds => app.Net.World.ClockSeconds; public WeatherState Weather => app.Net.World.Weather;
+
+        public ReefPlay(App a, Bathymetry seabed)
+        {
+            app = a; bed = seabed; me = a.Net.Id; root = new GameObject("Reef simulation").transform; UnityEngine.Object.DontDestroyOnLoad(root.gameObject);
+            Sim = new ReefSim(bed, this, a.Net.SeaSeed, a.Assets.Sonar) { LocalAngler = me }; gpu = new WaterGpu(Sim.Sea); Sim.Sea.Drawn = sea; devices = FeelDevices.Create(Sim.Feel); Sim.Feel.Angler = me;
+            if (a.Assets.HasNew("LandingNet")) { net = a.Assets.Spawn("LandingNet", root).GetComponent<LandingNetModel>(); net.Hide(); }
+            Replay = new ReplayView(Sim.Feel, a.Hud.Root, "[Y] What happened?"); Panel = new FeelPanel(devices); a.Hud.AddReef(this); Sim.Net.Raised += OnNet; Sim.Net.Landed += OnLanded; Wrecks(); Stock();
+        }
+
+        // ---- when it runs --------------------------------------------------------------------------------------------------
+
+        /// <summary>Null when the new fishing can run. Otherwise what to tell the player, or an empty text when there is nothing to tell.</summary>
+        static string WhyNot(App a)
+        {
+            if (!wanted || a.Net.World.Sector != SectorId.JerseyReef || a.Shots != null || a.InBench) return ""; var g = a.Net.Profile.Gear;
+            if (a.Server == null || a.Realm != null && a.Realm.Guest) return "You're in a friend's world. Everyone here fishes with the older rods and fish for now. The new ones are back when you're on your own.";
+            if (a.Server.People > 1) return "A friend is in your world. Everyone here fishes with the older rods and fish for now. The new ones are back when you're on your own.";
+            return g.Rod == 4 && g.Reel == 4 && g.Lure == 8 && g.Weight > 0 ? null : "The new rod, line and fish need the Jersey drift outfit with a sinker. With this tackle you fish the older way.";
+        }
+
+        /// <summary>Once a frame, before the player moves. Makes, pauses and resumes the simulation, and puts its rod and line where the game looks for them.</summary>
+        public static void Begin(App a, ref ReefPlay reef)
+        {
+            if (!a.Net.Ready) return; if (reef != null && (a.Net.World.Sector != SectorId.JerseyReef || a.Net.Id != reef.me && reef.caught == null)) { reef.Dispose(); reef = null; }
+            string why = WhyNot(a); if (reef == null) { if (why == null && a.Bed(SectorId.JerseyReef) is { } bed) reef = new ReefPlay(a, bed); else { if (why is { Length: > 0 }) Tell(a, ref lastTold, why); return; } }
+            bool busy = reef.caught != null || a.Net.Self.State == AnglerState.TrophyReveal; if (why == null && !reef.On && !busy) reef.Start(); else if (why != null && reef.On && !busy) reef.Stop(); if (why is { Length: > 0 }) Tell(a, ref reef.told, why); if (reef.On) reef.Overlay(ref a.Net.Self);
+        }
+        static string lastTold; static void Tell(App a, ref string last, string text) { if (last == text) return; last = text; a.Hud.Banner(text); a.Hud.Note(text, 9); }
+
+        void Start()
+        {
+            if (told != null) { app.Hud.Note("The new rod, line and fish are back.", 5); Sim.NewWorld(); Stock(); } told = null; lastTold = null; On = true; open = pressed = hooked = false; boatWas.Clear(); Gear(true); uint id = me; app.Server.Run(w => { if (w.Players.TryGetValue(id, out var p)) p.Session.RunElsewhere(true); });
+        }
+        void Stop()
+        {
+            On = false; ReefHaze.NoWater(); open = hooked = false; netHands.Read(default, 0); Sim.SetNet(me, default); Rod?.ResetLine(); foreach (var id2 in new List<uint>(others.Keys)) Leave(id2); if (net != null) net.Hide(); foreach (var f in drawn.Values) UnityEngine.Object.Destroy(f.gameObject); drawn.Clear(); app.Player.LineOff(); uint id = me; app.Server?.Run(w => { if (w.Players.TryGetValue(id, out var p)) p.Session.RunElsewhere(false); });
+        }
+        public void Dispose()
+        {
+            if (On) Stop(); app.Hud.RemoveReef(this); gpu.Dispose(); sea.Dispose(); if (devices != null) UnityEngine.Object.Destroy(devices.gameObject); Sim.Dispose(); UnityEngine.Object.Destroy(root.gameObject);
+        }
+
+        /// <summary>The kinds of fish that have the new senses. Another kind is one more line here and in FishSpecies.</summary>
+        static bool IsNew(SpeciesId s) => FishSpecies.Get((ushort)s) != null;
+        /// <summary>An old fish that the new simulation has taken over isn't drawn, unless an AI angler has it on the line.</summary>
+        public bool Replaces(in FishState f) => On && IsNew(f.Species) && f.Mode != FishMode.Hooked;
+        /// <summary>
+        /// How many of a kind, and in which circles. These numbers set the pace of the fishing. Most fish are at the wrecks. Four patches of flounder lie on the open sand, somewhere else in every world, and between them
+        /// there is next to nothing, so it matters where the boat drifts. Measured, see docs/REEF.md. -reeffish 2 doubles them, for trying out.
+        /// </summary>
+        (int Count, float2 Centre, float Radius)[] Crowd(SpeciesDef d)
+        {
+            var wrecks = new float2(4, 14); if (d.Id == SpeciesId.BlackSeaBass) return new[] { (More(90), wrecks, 40f) }; if (d.Id != SpeciesId.SummerFlounder) return new[] { (More(d.Population), wrecks, 130f) };
+            float turn = app.Net.SeaSeed % 90 * Mathf.Deg2Rad; float2 Patch(int i) => wrecks + 65 * new float2(Mathf.Cos(turn + i * Mathf.PI / 2), Mathf.Sin(turn + i * Mathf.PI / 2));
+            return new[] { (More(150), wrecks, 40f), (More(40), Patch(0), 30f), (More(40), Patch(1), 30f), (More(40), Patch(2), 30f), (More(40), Patch(3), 30f), (More(40), wrecks, 130f) };
+        }
+        static int More(int n) { var a = Environment.GetCommandLineArgs(); int i = Array.IndexOf(a, "-reeffish"); return i >= 0 && i + 1 < a.Length && float.TryParse(a[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float k) ? Mathf.Clamp(Mathf.RoundToInt(n * k), 0, 1000) : n; }
+        void Stock()
+        {
+            foreach (var d in Species.All) if (Array.IndexOf(d.Sectors, SectorId.JerseyReef) >= 0 && FishSpecies.Get((ushort)d.Id) is { } kind) { uint seed = (app.Net.SeaSeed ^ 0x51AB1Eu) + (uint)d.Id * 977; foreach (var (count, centre, radius) in Crowd(d)) Sim.Populate(new[] { new ReefStock { Kind = kind, Count = count, TypicalKg = d.TypicalKg, MinKg = d.MinKg, MaxKg = d.MaxKg } }, centre, radius, seed += 7717); }
+        }
+
+        // ---- the frame -----------------------------------------------------------------------------------------------------
+
+        /// <summary>Once a frame, after boats and player have moved.</summary>
+        public void Tick(float dt)
+        {
+            if (!On || dt <= 0) return; var c = app.Player.Controls; Gear(false); Boats(dt); Bodies(); Hands(c, dt); Think(dt);
+            Sim.Advance(dt); gpu.Upload(); float ntu = Sim.Sea.State.Ntu; ReefHaze.FromWater(WaterClarity.DiverSight(ntu), ntu); ping += dt; if (ping >= PingEvery) { Sim.Ping(ping); ping = 0; }
+            var rod = Rod; var hub = Sim.Feel; hub.RodTip = rod.RodTip; hub.RodRight = app.Player.RodTurn * Vector3.right; hub.FreeSpool = open; var ear = app.Cam.transform; hub.Ears = new Ears { Position = ear.position, Rotation = ear.rotation, UnderWater = app.Rig != null && app.Rig.Underwater > .5f };
+            Fight(rod); DrawFish(dt); DrawNet(dt); if (c.Why) Replay.Toggle(); Replay.Tick(); Meter.Tick(hub.Line); Report(dt, rod);
+        }
+
+        void Gear(bool force)
+        {
+            int want = Mathf.RoundToInt(app.Net.Profile.Gear.WeightDef.Ounces); if (want <= 0 || !force && want == ounces) return; var old = Rod; if (old != null && old.State != RigState.AtRod) old.ResetLine();
+            var g = app.Net.Profile.Gear; var s = TackleSetup.JerseyDrift(want); s.Main = Line(g.LineDef); if (g.LeaderDef.Line != null) { s.Rig.Leader = Line(g.LeaderDef.Line); s.Rig.LeaderLength = Mathf.Max(.4f, g.LeaderDef.Length); }
+            if (!Sim.Rods.Equip(me, s)) return; ounces = want; var now = Rod; now.Raised -= OnTackle; now.Raised += OnTackle;
+            Sim.Feel.Gear = new GearFeel { Line = g.LineDef.Material == LineMaterial.Braid ? Feel.LineKind.Braid : g.LineDef.Material == LineMaterial.Fluoro ? Feel.LineKind.Fluoro : Feel.LineKind.Mono, LineDiameterMm = g.LineDef.DiameterMm, LineDensity = g.LineDef.Density, StretchPercent = g.LineDef.StretchPercent, RodSensitivity = g.RodDef.Sensitivity, DragClicksPerTurn = GearFeel.Default.DragClicksPerTurn, WhinePerTurn = GearFeel.Default.WhinePerTurn };
+        }
+        static LineSpec Line(LineDef d) => new() { Name = d.Name, Kind = d.Material == LineMaterial.Braid ? Tackle.LineKind.Braid : d.Material == LineMaterial.Fluoro ? Tackle.LineKind.Fluorocarbon : Tackle.LineKind.Nylon, Diameter = d.DiameterMm * .001, BreakN = d.BreakKg * 9.81, StretchAtBreak = d.StretchPercent * .01, AbrasionResistance = d.AbrasionResistance };
+
+        void Boats(float dt)
+        {
+            int n = 0; foreach (var (id, v) in app.Boats)
+            {
+                if (n >= boats.Length) break; Vector3 at = v.transform.position; Quaternion q = v.transform.rotation; var b = new BoatState { BoatId = id, Position = at, Rotation = q };
+                if (boatWas.TryGetValue(id, out var was) && (at - was.At).sqrMagnitude < 25) { b.Velocity = (at - was.At) / dt; (q * Quaternion.Inverse(was.Turn)).ToAngleAxis(out float deg, out var axis); if (deg > 180) deg -= 360; if (float.IsFinite(axis.x)) b.AngularVelocity = axis * (deg * Mathf.Deg2Rad / dt); }
+                boatWas[id] = (at, q); boats[n++] = b; if (hulls.Add(id)) Sim.SetHull(id, new HullShape { Length = WorldLayout.BoatLength, Beam = WorldLayout.BoatBeam, Gunwale = WorldLayout.BoatDeckSpots[0].y + LandingNetBody.RailHeight, Keel = -.9f });
+                if (Sim.Screen != null && app.Assets.SonarGlow != null && id == Boat && screens.Add(v.transform)) SonarScreen.AddTo(v.transform, id, Sim.Screen, app.Assets.SonarGlow);
+            }
+            sea.Refresh(app.Rig != null ? app.Rig.Water : null, boats.AsSpan(0, n), Sim.Time + Sim.Behind + dt); Sim.SetBoats(boats.AsSpan(0, n)); Sim.LocalBoat = Boat;
+        }
+        uint Boat => app.Player.Boat != null ? app.Player.Boat.Id : uint.MaxValue;
+
+        void Bodies()
+        {
+            var p = app.Player; int n = 0; var cam = app.Cam.transform; Vector3 eyes = p.Pos + Vector3.up * PersonBody.Eye; bodies[n++] = new AnglerBody { AnglerId = me, Player = 0, BoatId = Boat, Feet = p.Pos, Facing = Quaternion.Euler(0, p.Heading, 0), Head = eyes, HeadRotation = p.LureCam ? Quaternion.Euler(0, p.Yaw, 0) : cam.rotation, RodButt = p.RodButt, RodRotation = p.RodTurn, HasPose = true };
+            // AI anglers with the drift outfit fish with the same rods as the player. Anyone else is only seen by the fish.
+            foreach (var o in others.Values) o.Seen = false; double rt = app.Net.RenderTime; foreach (var (id, t) in app.Net.Players)
+            {
+                if (id == me || n >= bodies.Length) continue; float k = t.Blend(rt); bool aboard = t.B.Boat >= 0 && app.Boats.TryGetValue((ushort)t.B.Boat, out _); Vector3 at = aboard ? app.Boats[(ushort)t.B.Boat].transform.TransformPoint(t.B.DeckPos) : Vector3.LerpUnclamped(t.A.Pos, t.B.Pos, k); var q = Quaternion.Euler(0, t.B.Yaw, 0);
+                bool fishes = aboard && t.B.Gear.Rod == 4 && t.B.Gear.Lure == 8 && t.B.Gear.Weight > 0; Other me2 = null; if (fishes) { me2 = Join(id, t.B); me2.Seen = true; me2.Yaw = Mathf.LerpAngle(t.A.Yaw, t.B.Yaw, k); q = Quaternion.Euler(0, me2.Yaw, 0); me2.Butt = at + q * t.B.Butt; me2.Rod = q * Quaternion.Euler(-me2.Mind.Raise, 0, 0); }
+                bodies[n++] = new AnglerBody { AnglerId = id, Player = fishes ? 0 : id, BoatId = aboard ? (uint)t.B.Boat : uint.MaxValue, Feet = at, Facing = q, Head = at + Vector3.up * PersonBody.Eye, HeadRotation = q, HasPose = fishes, RodButt = fishes ? me2.Butt : default, RodRotation = fishes ? me2.Rod : quaternion.identity };
+            }
+            gone.Clear(); foreach (var (id, o) in others) if (!o.Seen) gone.Add(id); foreach (var id in gone) Leave(id);
+            Sim.SetBodies(bodies.AsSpan(0, n));
+        }
+
+        /// <summary>From now on this PC runs the rod of an AI angler, on fewer pieces than the player's, and a mate nets the fish.</summary>
+        Other Join(uint id, in Net.PlayerState p)
+        {
+            if (others.TryGetValue(id, out var o)) return o; others[id] = o = new Other { Mind = new ReefAngler(id * 7919UL + 13), Rod = Quaternion.identity }; Sim.Rods.Equip(id, TackleSetup.JerseyDrift(p.Gear.WeightDef.Ounces), true); Sim.Net.Mate(id, true); app.Server.Run(w => { if (w.Players.TryGetValue(id, out var q)) q.Session.RunElsewhere(true); }); return o;
+        }
+        void Leave(uint id) { if (!others.Remove(id)) return; Sim.Rods.Remove(id); app.Server?.Run(w => { if (w.Players.TryGetValue(id, out var q)) q.Session.RunElsewhere(false); }); }
+        void Think(float dt)
+        {
+            foreach (var (id, o) in others) { var r = Sim.Rods.Find(id); if (r == null) continue; o.Mind.Step(r, Sim.Fish.TryGetCatch(id, out var f) ? f.Mouth.y : -9, dt); Sim.SetHands(new RodHands { AnglerId = id, FullCrankRpm = r.HasFish ? ReefAngler.Pace : 200, DragSetting = ReefAngler.Drag, Reel = o.Mind.Reel }); }
+        }
+
+        float drag = .28f;
+        /// <summary>Left button: with the rig at the rod it lets go, and any later press puts the reel in gear and winds.</summary>
+        void Hands(in PlayerControls c, float dt)
+        {
+            var rod = Rod; bool modal = app.Hud.ModalOpen, still = app.Player.Body.Swimming || app.Player.Mover.Climbing, press = c.Reel && !pressed && !modal; pressed = c.Reel; drag = Mathf.Clamp(drag + c.Drag * .05f, .05f, 1);
+            if (press && caught == null && !still) { if (rod.State == RigState.AtRod) open = true; else open = false; } if (rod.State == RigState.Lost && press) { rod.ResetLine(); open = false; app.Hud.Note("You tied on a new rig", 2); }
+            Sim.SetHands(new RodHands { AnglerId = me, DragSetting = drag, FullCrankRpm = app.Player.LureCam ? SlowCrank : FastCrank, Reel = new ReelHands { Crank = c.Reel && !open && !still && caught == null && rod.State == RigState.Out ? 1 : 0, FreeSpool = open } });
+            Sim.SetNet(me, netHands.Read(new NetButtons { Net = c.Net && !modal && !still && caught == null, Mouse = c.Mouse, Lift = c.NetLift }, dt));
+        }
+
+        /// <summary>Q. With a fish on, the player has already held the key long enough.</summary>
+        public void ResetLine() { Rod.ResetLine(); open = false; app.Hud.Note("Line reset", 1.4f); }
+
+        // ---- what the rest of the game reads -------------------------------------------------------------------------------
+
+        /// <summary>The older parts of the game read rod and line from one record. While the simulation runs, that record says what it says.</summary>
+        void Overlay(ref Net.SelfState s)
+        {
+            if (caught != null) { s.State = AnglerState.TrophyReveal; s.LureWet = false; s.TensionN = 0; s.DragSlip = 0; return; } var r = Rod; Sim.Rods.TryGetLure(me, out var lure); s.State = StateOf(r); s.Charge = 0; s.Lure = r.Bait; s.Tip = r.RodTip; s.LureWet = r.State == RigState.Out && r.Bait.y < 0; s.OnBottom = r.State == RigState.Out && r.OnBottom;
+            s.LineOut = (float)r.LineOut; s.LineDepth = Mathf.Max(0, -r.Bait.y); s.TensionN = (float)r.TensionN; s.BreakN = r.Strain > .01 ? (float)(r.TensionN / r.Strain) : (float)(r.Setup.Main.BreakN * r.Setup.Main.KnotStrength); s.DragN = (float)r.DragN; s.Wear = (float)r.Wear; s.DragSlip = (float)r.DragSlip; s.LureSpeed = math.length(lure.Velocity); s.Fish = Sim.Fish.TryGetCatch(me, out var f) && f.Contact == HookContact.Hooked ? f.FishId : 0;
+        }
+        static AnglerState StateOf(TackleSim r) => r.State != RigState.Out ? AnglerState.Idle : r.Fight.Fish.Contact == HookContact.Hooked ? AnglerState.Fighting : r.Bait.y < 0 ? AnglerState.LureInWater : AnglerState.Flight;
+
+        /// <summary>Fish near a point, for the lure cameras.</summary>
+        public void Near(Vector3 at, float within, List<(uint Id, Vector3 At)> into) { for (int i = 0; i < fishCount; i++) if (math.distancesq(fish[i].Position, at) < within * within) into.Add((fish[i].FishId, fish[i].Position)); }
+
+        /// <summary>The server hears about the rod ten times a second, so that avatars, party list and boats go on working.</summary>
+        void Report(float dt, TackleSim r)
+        {
+            report -= dt; if (report > 0) return; report = .1f; if (caught == null) Report(me, r, app.Player.RodButt, app.Player.RodTurn); foreach (var (id, o) in others) { var q = Sim.Rods.Find(id); if (q != null) Report(id, q, o.Butt, o.Rod); }
+        }
+        void Report(uint id, TackleSim r, Vector3 butt, Quaternion turn)
+        {
+            Sim.Rods.TryGetLure(id, out var lure); var say = new RodReport { State = StateOf(r), Lure = r.Bait, LureVel = lure.Velocity, Tip = r.RodTip, Butt = butt, RodDir = turn * Vector3.forward, LineOut = (float)r.LineOut, TensionN = (float)r.TensionN, DragSlip = (float)r.DragSlip, Wet = r.State == RigState.Out && r.Bait.y < 0, OnBottom = r.OnBottom }; app.Server.Run(w => { if (w.Players.TryGetValue(id, out var p)) p.Session.Repeat(say); });
+        }
+
+        // ---- what happens --------------------------------------------------------------------------------------------------
+
+        void Say(string text, float seconds = 3) => app.Hud.Note(text, seconds);
+        void OnTackle(TackleSim r, TackleEvent e)
+        {
+            switch (e)
+            {
+                case TackleEvent.Splash: Vector3 at = r.Sinker; at.y = 0; app.Audio.At("Plop1", at, 1); app.Ripples?.Splash(at, .16f, .075f, .5f); app.Fx.Spray(at + Vector3.up * .03f, Vector3.up * 1.7f, 26, .05f, .45f); break;
+                case TackleEvent.Bottom: if (open) { open = false; Say("On the bottom. Raise and lower the rod to work the bait.", 3); } break;
+                case TackleEvent.Snagged: Say("Hung up. Work the rod up and down to shake it loose, or drive back over it.", 4); break;
+                case TackleEvent.Freed: Say("It came free.", 2); break;
+                case TackleEvent.SinkerLost: Say("The sinker is gone. Press Q for a new one.", 4); break;
+                case TackleEvent.RigLost: open = false; app.Audio.At("LineSnap", app.Player.Pos + Vector3.up, 1); Say("The line parted and the rig is gone. Click to tie on a new one.", 4); break;
+                case TackleEvent.RodBroke: open = false; app.Audio.At("LineSnap", app.Player.Pos + Vector3.up, 1); Say("The rod broke. Press Q for the spare.", 5); break;
+                case TackleEvent.Tangled: Say("The spool overran and the line is in a knot. Wind to pick it out.", 4); break;
+                case TackleEvent.TangleCleared: Say("The knot is out.", 2); break;
+                case TackleEvent.Back: open = false; break;
+            }
+        }
+        /// <summary>No sign says that a fish has the bait. The player feels it, or sees it at the rod tip. Only a fish that is really on gets a word.</summary>
+        void Fight(TackleSim r)
+        {
+            bool on = r.State == RigState.Out && r.Fight.Fish.Contact == HookContact.Hooked; if (on && !hooked) { open = false; Say("Fish on!", 2); } hooked = on;
+            if (on && r.Bait.y > -3.5f && !NetInHand && Time.time - notedAt > 25) { notedAt = Time.time; Say("Hold F for the net. Move it with the mouse, and lift with the left button.", 5); }
+        }
+        void OnNet(uint angler, LandingEvent e)
+        {
+            if (angler != me) return; switch (e) { case LandingEvent.LastRun: Say("It's running again. Let it go.", 2.5f); break; case LandingEvent.InTheBag: Say("It's in the net. Lift!", 2); break; case LandingEvent.SlippedOut: Say("It slipped out of the net.", 2); break; case LandingEvent.Lost: Say("It got off.", 3); break; }
+        }
+        void OnLanded(LandedFish f)
+        {
+            var species = (SpeciesId)f.Species; if (f.AnglerId != me) { if (others.TryGetValue(f.AnglerId, out var o)) o.Mind.Rest(14); Book(f.AnglerId, species, f.Kg); Newcomer(species); return; } caught = f; open = hooked = false; shown = new FishState { Id = f.FishId, Species = species, Kg = f.Kg, Pos = app.Player.Pos, Mode = FishMode.Hooked, Stamina = .2f };
+            Book(me, species, f.Kg);
+        }
+        void Book(uint id, SpeciesId species, float kg) => app.Server.Run(w => { if (w.Players.TryGetValue(id, out var p)) p.Session.LandElsewhere(Ecosystem.Guest(Species.Get(species), kg)); });
+        /// <summary>One comes for every one that is taken, so the reef doesn't empty. Over time each circle gets its share.</summary>
+        void Newcomer(SpeciesId s) { var d = Species.Get(s); var crowd = Crowd(d); int all = 0; foreach (var c in crowd) all += c.Count; if (all == 0) return; int turn = (int)((born + 1) * 37 % (uint)all), at = 0; while (turn >= crowd[at].Count) turn -= crowd[at++].Count; Sim.Fish.Populate(FishSpecies.Get((ushort)s), 1, crowd[at].Centre, crowd[at].Radius, d.TypicalKg, d.MinKg, d.MaxKg, app.Net.SeaSeed + ++born * 6151); }
+        /// <summary>Keep or let go. True when the fish was one of ours.</summary>
+        public bool Resolve(bool keep)
+        {
+            if (caught == null) return false; if (!keep) { Vector3 at = app.Player.Pos + app.Player.Flat * 2.2f; at.y = -.4f; LandingModule.LetGo(Sim.Fish, caught, at, Sim.Time); } else Newcomer((SpeciesId)caught.Species); caught = null; uint id = me; app.Server.Run(w => { if (w.Players.TryGetValue(id, out var p)) w.ResolveCatch(p, keep); }); return true;
+        }
+
+        // ---- pictures ------------------------------------------------------------------------------------------------------
+
+        void DrawFish(float dt)
+        {
+            if (Sim.Fish.Count > fish.Length) fish = new FishAgentState[Sim.Fish.Count + 64]; fishCount = Sim.Fish.CopyAgents(fish); float late = (float)Sim.Behind; Vector3 cam = app.Cam.transform.position, lure = Rod.Bait; bool wet = Rod.State == RigState.Out && lure.y < 0; gone.Clear(); foreach (var id in drawn.Keys) gone.Add(id);
+            for (int i = 0; i < fishCount; i++)
+            {
+                ref var f = ref fish[i]; f.Position += f.Velocity * late; Vector3 at = f.Position;
+                // One sees about 20 ft down there, so a deep fish is only drawn near the camera or the bait. The second number keeps a fish at the edge from coming and going.
+                float seen = at.y > -4 ? SeenFrom : drawn.ContainsKey(f.FishId) ? 18 : 15; if ((at - cam).sqrMagnitude > seen * seen && (!wet || (at - lure).sqrMagnitude > seen * seen)) continue;
+                if (!drawn.TryGetValue(f.FishId, out var v)) { v = FishView.Create(app.Assets, (SpeciesId)f.Species, Species.Get((SpeciesId)f.Species).TypicalKg, root); drawn[f.FishId] = v; } gone.Remove(f.FishId); v.transform.SetPositionAndRotation(at, f.Rotation); v.transform.localScale = Vector3.one * f.LengthM;
+                Sim.Fish.TryGetDetail(f.FishId, out var d); v.Phase = d.TailPhase; v.Speed = Mathf.Clamp01(math.length(f.Velocity) / (f.LengthM * 3)); v.Bend = 0; v.Limp = 0; v.Mouth = d.Jaw; v.Joints(joints, Sim.Fish.CopyJoints(f.FishId, joints));
+                v.Sense = new FishSense { Mode = ModeOf(f.Activity), Stamina = d.Stamina, Light = Mathf.Clamp01(app.Rig.SunElevation / 25f + .02f) * Mathf.Exp(at.y * .08f), HasTarget = d.HasGaze, Target = d.Gaze };
+            }
+            foreach (var id in gone) { UnityEngine.Object.Destroy(drawn[id].gameObject); drawn.Remove(id); }
+        }
+        static FishMode ModeOf(FishActivity a) => a switch { FishActivity.Rest or FishActivity.Buried => FishMode.Rest, FishActivity.Forage => FishMode.Feed, FishActivity.Investigate => FishMode.Investigate, FishActivity.Follow => FishMode.Stalk, FishActivity.Strike => FishMode.Strike, FishActivity.Hooked => FishMode.Hooked, FishActivity.Flee => FishMode.Flee, _ => FishMode.Cruise };
+
+        void DrawNet(float dt)
+        {
+            if (net == null) return; if (!Sim.Net.TryGetNet(me, out var v)) { net.Hide(); return; } bool has = Sim.Fish.TryGetCatch(me, out var f) && f.Hold.Any; net.Show(v, has, f, Sim.Sea.Sample(v.Hoop.x, v.Hoop.z, Sim.Time).Height, RodView.Tide, dt);
+        }
+
+        /// <summary>The sonar meets the real steel of the wrecks: their plates without the growth on them.</summary>
+        void Wrecks()
+        {
+            if (Sim.Screen == null || app.Rig == null) return; var done = new HashSet<int>();
+            foreach (var t in app.Rig.GetComponentsInChildren<Transform>(true))
+            {
+                int kind = t.name == "Locomotive" ? 0 : t.name.StartsWith("SubwayCar") && t.name.Length == 10 ? t.name[9] - '0' + 1 : -1; if (kind < 0 || !done.Add(kind)) continue; var points = new List<float3>(); var corners = new List<int>();
+                foreach (var r in t.GetComponentsInChildren<MeshRenderer>(true))
+                {
+                    if (r.name.Contains("_LOD") && !r.name.EndsWith("_LOD0")) continue; var m = r.GetComponent<MeshFilter>().sharedMesh; if (m == null) continue; if (!m.isReadable) { Debug.LogWarning($"[LVN] sonar: the mesh {m.name} can't be read, so that wreck stays invisible to it"); continue; }
+                    var mats = r.sharedMaterials; var place = t.worldToLocalMatrix * r.transform.localToWorldMatrix; int first = points.Count; bool any = false; for (int s = 0; s < m.subMeshCount && s < mats.Length; s++) if (mats[s] != null && (mats[s].name.Contains("ReefIron") || mats[s].name.Contains("ReefSteel"))) { any = true; foreach (int i in m.GetTriangles(s)) corners.Add(first + i); } if (any) foreach (var p in m.vertices) points.Add(place.MultiplyPoint3x4(p));
+                }
+                if (corners.Count > 0) Sim.Screen.Shapes.Register((uint)(ProxyShape.Locomotive + kind), points.ToArray(), corners.ToArray()); else Debug.LogWarning($"[LVN] sonar: no steel found on {t.name}");
+            }
+        }
+    }
+}

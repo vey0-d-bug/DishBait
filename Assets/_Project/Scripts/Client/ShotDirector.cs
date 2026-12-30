@@ -15,7 +15,7 @@ namespace Leviathan.Client
     /// </summary>
     public sealed class ShotDirector : MonoBehaviour
     {
-        sealed class Shot { public string Name; public SectorId Sector; public int Weather; public float Hour, Fov = 50, Settle = 7; public Vector3 Pos, Look; public bool Hud, Bench, Fp, Bobber, Hold, Fight; public System.Action<ShotDirector> Setup, Each; public float Dof; }
+        sealed class Shot { public string Name; public SectorId Sector; public int Weather; public float Hour, Fov = 50, Settle = 7; public Vector3 Pos, Look; public bool OnlyAsked, Hud, Bench, Fp, Bobber, Hold, Fight; public System.Action<ShotDirector> Setup, Each; public float Dof; }
         App app; readonly Queue<Shot> queue = new(); Shot cur; float t; string dir; bool asked, ready, capture; int frames; public bool OwnsCamera => cur != null && !cur.Bench && !(cur.Hold && cur.Fp); /* first person on a moving boat: the player's own eyes */ public bool ForceBobber => cur is { Bobber: true }; public bool HoldWeather => cur is { Hold: true }; Vector3 bobber; FishView fish; Transform lure; readonly List<GameObject> temp = new(); int hits; float fpsSum; int fpsN;
 
         Shot[] All() => new[]
@@ -28,12 +28,14 @@ namespace Leviathan.Client
             new Shot { Name = "06_stormy_deep_sea", Sector = SectorId.NordicFjord, Weather = 5, Hour = 17.2f, Fov = 60, Settle = 12, Hold = true, Setup = s => { s.app.Player.ThirdPerson = true; s.Hook(SpeciesId.GiantFjordCod, 34, Loadout.Offshore, new Vector3(15f, -16f, 13f)); }, Each = s => s.Storm() },
             new Shot { Name = "07_trophy_catch_showcase", Sector = SectorId.ChinookRun, Weather = 0, Hour = 7.9f, Pos = new(-1.2f, 1.35f, -3.5f), Look = new(-.1f, .72f, 1.5f), Fov = 38, Settle = 9, Dof = 1.02f, Setup = s => { var r = s.app.Player.MakeReveal(SpeciesId.ChinookSalmon, 11.5f); r.gameObject.name = "ShotReveal"; }, Each = s => s.Trophy() },
             new Shot { Name = "08_fishing_mmo_hud", Sector = SectorId.AlpineLake, Weather = 1, Hour = 7.7f, Fp = true, Hud = true, Bobber = true, Fight = true, Pos = new(-6.7f, 2.25f, 47.7f), Look = new(1.5f, 1.05f, 62f), Fov = 60, Settle = 9, Setup = s => s.Hook(SpeciesId.ChinookSalmon, 9f, new Loadout(1, 0, 1, 0), new Vector3(4.5f, -1.2f, 13f)), Each = s => { var q = s.app.Net.Self.Lure; s.bobber = new Vector3(q.x, 0, q.z); if (s.hits++ % 20 == 0) s.app.Ripples?.Splash(s.bobber, .10f, .035f, .10f); } },
-            new Shot { Name = "09_jersey_shore_reef", Sector = SectorId.JerseyReef, Weather = 1, Hour = 9.2f, Fov = 58, Settle = 10, Hold = true, Setup = s => { s.app.Player.ThirdPerson = true; s.Hook(SpeciesId.SummerFlounder, 4.6f, Loadout.FlukeDrift, new Vector3(7f, -17f, 4f)); }, Each = s => s.Deck(new Vector3(-1.05f, 2.75f, -5.4f), new Vector3(.9f, 1.75f, 2.6f), 62) },
+            new Shot { Name = "09_jersey_shore_reef", Sector = SectorId.JerseyReef, Weather = 1, Hour = 9.2f, Fov = 58, Settle = 10, Hold = true, Setup = s => { s.app.Player.ThirdPerson = true; s.Hook(SpeciesId.SummerFlounder, 4.6f, Loadout.FlukeDrift, new Vector3(7f, -11f, 4f)); }, Each = s => s.Deck(new Vector3(-1.05f, 2.75f, -5.4f), new Vector3(.9f, 1.75f, 2.6f), 62) },
             new Shot { Name = "10_subway_car_reef", Sector = SectorId.JerseyReef, Weather = 1, Hour = 11.5f, Fov = 68, Settle = 9, Setup = s => s.Reef(), Each = s => s.ReefEach() },
-            new Shot { Name = "11_jersey_drift_outfit", Sector = SectorId.JerseyReef, Weather = 1, Hour = 9.4f, Fov = 60, Settle = 9, Hold = true, Fp = true, Hud = true, Setup = s => s.Hook(SpeciesId.SummerFlounder, 2.4f, Loadout.FlukeDrift, new Vector3(4.5f, -19f, 1f)), Each = s => { if (s.app.Boats.TryGetValue(0, out var b)) s.app.Player.Yaw = b.transform.eulerAngles.y + 78; s.app.Player.Pitch = 9; } },
+            new Shot { Name = "11_jersey_drift_outfit", Sector = SectorId.JerseyReef, Weather = 1, Hour = 9.4f, Fov = 60, Settle = 9, Hold = true, Fp = true, Hud = true, Setup = s => s.Hook(SpeciesId.SummerFlounder, 2.4f, Loadout.FlukeDrift, new Vector3(4.5f, -12f, 1f)), Each = s => { if (s.app.Boats.TryGetValue(0, out var b)) s.app.Player.Yaw = b.transform.eulerAngles.y + 78; s.app.Player.Pitch = 9; } },
+            new Shot { Name = "12_fish_eyes_near", OnlyAsked = true, Sector = SectorId.AlpineLake, Weather = 1, Hour = 10.5f, Fov = 30, Settle = 5, Setup = s => s.Eyes(), Each = s => s.EyesEach(false) },
+            new Shot { Name = "13_fish_eyes_switch", OnlyAsked = true, Sector = SectorId.AlpineLake, Weather = 1, Hour = 10.5f, Fov = 62, Settle = 5, Setup = s => s.Eyes(), Each = s => s.EyesEach(true) },
         };
 
-        public void Begin(App a, string which, string outDir) { app = a; dir = Path.GetFullPath(outDir); Directory.CreateDirectory(dir); var all = All(); foreach (var s in all) if (which is "" or "all" || System.Array.IndexOf(which.Split(','), int.Parse(s.Name[..2]).ToString()) >= 0) queue.Enqueue(s); QualitySettings.lodBias = 3; Application.targetFrameRate = -1; }
+        public void Begin(App a, string which, string outDir) { app = a; dir = Path.GetFullPath(outDir); Directory.CreateDirectory(dir); var all = All(); foreach (var s in all) if (which is "" or "all" && !s.OnlyAsked || System.Array.IndexOf(which.Split(','), int.Parse(s.Name[..2]).ToString()) >= 0) queue.Enqueue(s); QualitySettings.lodBias = 3; Application.targetFrameRate = -1; }
 
         public void Tick()
         {
@@ -55,13 +57,28 @@ namespace Leviathan.Client
         {
             uint me = app.Net.Id; app.Server?.Run(w =>
             {
-                if (!w.Players.TryGetValue(me, out var p)) return; foreach (var i in new[] { (0, (int)gear.Rod), (1, (int)gear.Reel), (2, (int)gear.Line), (3, (int)gear.Lure) }) if (!p.Profile.Owned(i.Item1).Contains(i.Item2)) p.Profile.Owned(i.Item1).Add(i.Item2); w.SetGear(p, gear); w.Step(1 / 60f); var e = p.Session.Eco; var f = e.Spawn(Species.Get(id), new FishGenome { Growth = 1, Boldness = 1, Metabolism = 1, Vigour = 1 }, kg); float yaw = p.BoatId >= 0 ? w.Sectors[(int)p.Sector].Boats[p.BoatId].Body.Rot.eulerAngles.y : 30; f.Pos = p.Pos + Quaternion.Euler(0, yaw, 0) * at; f.Pos.y = at.y; p.Session.ForceHook(f, Vector3.Distance(p.Session.RodTip, f.Pos) - .2f);
+                if (!w.Players.TryGetValue(me, out var p)) return; foreach (var i in new[] { (0, (int)gear.Rod), (1, (int)gear.Reel), (2, (int)gear.Line), (3, (int)gear.Lure) }) if (!p.Profile.Owned(i.Item1).Contains(i.Item2)) p.Profile.Owned(i.Item1).Add(i.Item2); w.SetGear(p, gear); w.Step(1 / 60f); var e = p.Session.Eco; var f = e.Spawn(Species.Get(id), new FishGenome { Growth = 1, Boldness = 1, Metabolism = 1, Vigour = 1 }, kg); float yaw = p.BoatId >= 0 ? w.Sectors[(int)p.Sector].Boat(p.BoatId).Body.Rot.eulerAngles.y : 30; f.Pos = p.Pos + Quaternion.Euler(0, yaw, 0) * at; f.Pos.y = at.y; p.Session.ForceHook(f, Vector3.Distance(p.Session.RodTip, f.Pos) - .2f);
             });
         }
 
         void Underwater()
         {
             WorldLayout.UnderwaterStage(app.Bed(SectorId.AlpineLake), out var sc, out var sf); cur.Pos = sc + Vector3.down * Mathf.Min(.95f, app.Bed(SectorId.AlpineLake).DepthAt(sc.x, sc.z) - .55f); cur.Look = cur.Pos + sf * 3 + Vector3.up * .55f; lure = Temp(app.Assets.Spawn("LureCrank")).transform; fish = FishView.Create(app.Assets, SpeciesId.RainbowTrout, 3.4f, null); Temp(fish.gameObject); var ln = Temp(new GameObject("Line")); ln.AddComponent<MeshFilter>().sharedMesh = (tube = new LiveTube(24, 6, .01f)).Mesh; ln.AddComponent<MeshRenderer>().sharedMaterial = app.Assets.Mat("FxLineClear");
+        }
+        readonly List<FishView> pairs = new();
+        /// <summary>Trout and flounder, each once with the eyes of the near model and once with those of the middle one.</summary>
+        void Eyes()
+        {
+            Underwater(); fish.gameObject.SetActive(false); lure.gameObject.SetActive(false); pairs.Clear(); cur.Look = cur.Pos + (cur.Look - cur.Pos).normalized * 3; for (int i = 0; i < 4; i++) { var f = FishView.Create(app.Assets, i < 2 ? SpeciesId.RainbowTrout : SpeciesId.SummerFlounder, i < 2 ? 3.4f : 2.6f, null); Temp(f.gameObject); pairs.Add(f); foreach (var g in f.GetComponentsInChildren<LODGroup>()) g.ForceLOD(i % 2); }
+        }
+        /// <summary>Near: only the near models, filling the picture. Otherwise all four where the game changes from one to the other.</summary>
+        void EyesEach(bool far)
+        {
+            Vector3 c = cur.Pos, f = (cur.Look - cur.Pos).normalized, r = Vector3.Cross(Vector3.up, f), u = Vector3.Cross(f, r); for (int i = 0; i < 4; i++)
+            {
+                var v = pairs[i]; bool flat = i >= 2; v.gameObject.SetActive(far || i % 2 == 0); float L = v.transform.localScale.x; Vector3 at = far ? c + f * (L / (.14f / QualitySettings.lodBias) / (2 * Mathf.Tan(31 * Mathf.Deg2Rad))) + r * ((i % 2 * 2 - 1) * L * .8f) + u * (flat ? -L * 1.15f : -L * .2f) : c + f * 1.05f + r * (L * .42f + (flat ? .02f : 0)) + u * (flat ? -.17f : .13f);
+                v.transform.SetPositionAndRotation(at, flat ? Quaternion.LookRotation(-r - f * .15f, u * .55f - f) : Quaternion.LookRotation(-r - f * .12f)); v.Speed = .1f; v.Phase = 0; v.Sense = new FishSense { Mode = FishMode.Stalk, Stamina = 1, Light = 1, HasTarget = true, Target = c };
+            }
         }
         LiveTube tube; readonly Vector3[] pts = new Vector3[24];
         void UnderwaterEach()
