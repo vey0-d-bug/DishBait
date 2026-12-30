@@ -158,7 +158,7 @@ namespace Leviathan.Client
             foreach (var (id, o) in others) { var r = Sim.Rods.Find(id); if (r == null) continue; o.Mind.Step(r, Sim.Fish.TryGetCatch(id, out var f) ? f.Mouth.y : -9, dt); Sim.SetHands(new RodHands { AnglerId = id, FullCrankRpm = r.HasFish ? ReefAngler.Pace : 200, DragSetting = ReefAngler.Drag, Reel = o.Mind.Reel }); }
         }
 
-        float drag = .35f;
+        float drag = .28f;
         /// <summary>Left button: with the rig at the rod it lets go, and any later press puts the reel in gear and winds.</summary>
         void Hands(in PlayerControls c, float dt)
         {
