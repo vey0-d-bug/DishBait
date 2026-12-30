@@ -1,6 +1,6 @@
 # Rod, reel, line and rig (workstream 02 of ADR-001)
 
-Branch `tackle-physics`, on `player-body` with `vr-groundwork` merged in. Contracts version 4. Nothing in the game calls it yet: the joining steps are below.
+Branch `rods-on-threads`: `leader-on-steel` (on `reef-join` 7f1f94c) with rods shared out over several threads. It replaces `tackle-threads`. Contracts version 4. Nothing in the game calls it yet: the joining steps are below.
 Checked outside Unity only. **It has not been compiled in Unity or with the real Burst compiler.**
 
 ## What it does
@@ -12,6 +12,7 @@ One bottom rig on a conventional reel, for drift fishing in 20 to 40 m: rod, ree
 | `TackleModule.cs` | The way in. All rods of this PC, the loops, and what other workstreams read. |
 | `TackleSim.cs` | One rod: hands, reel, snags, wear, breaking, tangles, sounds, readouts. |
 | `TackleCore.cs` | The solver. Burst code, no managed memory. |
+| `RodCrew.cs` | A few threads that share out the rods of one step. |
 | `TackleSpecs.cs` | Rod, reel, line, rig and what each kind of bottom does. |
 
 ## How the solver works
@@ -71,7 +72,7 @@ Other players' rods are still drawn by the existing `TackleView`. `AnglerPose` i
 
 ## What was checked
 
-27 checks (41 cases), run on .NET outside Unity with the real `Unity.Mathematics` source. All pass.
+29 checks (43 cases), run on .NET outside Unity with the real `Unity.Mathematics` source. All pass.
 
 | Check | Result |
 |---|---|
@@ -111,7 +112,34 @@ Time for each 60 Hz tick, without Burst, on a shared cloud processor that varies
 | Full rod, boat rocking 0.35 m every 3 s, on sand, gravel and steel | 1.0 to 1.6 ms | 1.6 to 3.1 ms | 4.7 ms |
 | Full rod and 16 AI rods on gravel, same rocking | 4.8 to 6.8 ms | 6.4 to 9.2 ms | 17 ms |
 
-The budget is 1.5 ms on average and 4 ms at worst, for the last row, with Burst on the RTX 5090 PC. **Burst has to make it 3 to 5 times faster, which is not proven.** If it doesn't, rods can run on several threads, because they don't touch each other. The event sinks and `Raised` would then need a queue, since they are called from inside a step.
+The budget is 1.5 ms on average and 4 ms at worst, for the last row, with Burst on the RTX 5090 PC. On one thread Burst would have to make it 3 to 5 times faster, which is not proven, so this branch can use several.
+
+## Rods on several threads
+
+`new TackleModule(context, helperThreads: 3)` shares the rods out. 0, the default, does everything on the calling thread. `Step` still returns only when every rod is done, so nothing changes for the caller. Three rules keep it safe:
+
+1. Hands and fish come first, one rod after another on the calling thread (`TackleSim.Begin`). A hooked fish belongs to another module and posts events of its own.
+2. Then the rods are solved side by side (`Solve`). A rod touches nothing but itself. Sounds, touch and `Raised` events wait in a queue inside the rod.
+3. Then the queues are emptied on the calling thread (`Finish`), always in the same order.
+
+So event sinks and handlers of `Raised` need no locks. A handler now runs after its step is finished instead of in the middle of it. Asking the water stays on the calling thread, because the water module keeps shared scratch space. Looking for steel is shared out, which `ISolidField` allows.
+
+A test plays 40 seconds with nine rods, fish, a reset and a steel wall, with and without helpers: every position, sound and event is the same to the last bit.
+
+Full rod and 16 AI rods on gravel, rocking boat, without Burst, on a shared 4-core cloud machine. Milliseconds for each 60 Hz tick, four kinds of load, two runs of 5 s each, 2026-12-30:
+
+| Helpers | Average | 99 % | Worst |
+|---|---|---|---|
+| 0 | 3.9 to 4.3 | 5.4 to 7.5 | 12.1 |
+| 1 | 1.8 to 2.9 | 2.3 to 4.3 | 5.9 |
+| 2 | 1.3 to 1.9 | 1.6 to 2.9 | 3.3 |
+| 3 | 1.2 to 1.6 | 1.6 to 2.5 | 3.6 |
+
+With three helpers every core of that machine is taken, so anything else that runs makes a step wait. An earlier run had single ticks of 12 ms that looked like that. The gaming PC has eight cores that the game shares too: measure two and three helpers there.
+
+To switch it on: in the constructor of `Reef/ReefSim.cs`, write `new TackleModule(this, 3)` instead of `new TackleModule(this)`. `ReefSim.Dispose` already ends the helpers.
+
+In Unity: call `Dispose` when the world or play mode ends, or the helpers stay. The very first step always runs on the calling thread, so that Burst sets up its direct calls there.
 
 ## Estimates, not measurements
 

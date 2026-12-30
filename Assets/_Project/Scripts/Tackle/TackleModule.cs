@@ -12,7 +12,11 @@ namespace Leviathan.Tackle
     public sealed class TackleModule : ISimModule, ITackleReadout, ILineCurveSource, IRenderInstanceSource, IAcousticProxySource, IDisposable
     {
         readonly ITackleContext ctx; readonly List<TackleSim> rods = new List<TackleSim>(); readonly AnglerSeat[] seats = new AnglerSeat[64]; uint world; bool started;
-        public TackleModule(ITackleContext context) { ctx = context; }
+        // The rods of the step being worked on, and the threads that share them. Full rods come first: they take longest, so nobody waits for one that was started last.
+        readonly RodCrew crew; TackleSim[] busy = new TackleSim[16]; int many; bool warm; ISolidField steel; readonly Action<int> solve, touchSteel;
+
+        /// <summary>helperThreads = 0 does everything on the calling thread. With helpers the answers are the same to the last bit; call Dispose, or the helpers stay.</summary>
+        public TackleModule(ITackleContext context, int helperThreads = 0) { ctx = context; crew = new RodCrew(helperThreads); solve = i => busy[i].Solve(); touchSteel = i => busy[i].SenseSolids(steel); }
         public SimLoops Loops => SimLoops.Micro | SimLoops.Meso | SimLoops.Odor | SimLoops.Frame;
 
         /// <summary>Gives an angler tackle. Nothing is simulated for an angler without it. Light is for AI anglers. False while the rig is out.</summary>
@@ -22,7 +26,7 @@ namespace Leviathan.Tackle
         }
         public void Remove(uint anglerId) { int i = rods.FindIndex(r => r.AnglerId == anglerId); if (i < 0) return; rods[i].Dispose(); rods.RemoveAt(i); }
         public TackleSim Find(uint anglerId) { foreach (var r in rods) if (r.AnglerId == anglerId) return r; return null; }
-        public void Dispose() { foreach (var r in rods) r.Dispose(); rods.Clear(); }
+        public void Dispose() { crew.Dispose(); foreach (var r in rods) r.Dispose(); rods.Clear(); }
 
         /// <summary>True for an angler whose rod belongs to this PC. Without seats, such as in a bare test, everything here is ours.</summary>
         bool Ours(uint anglerId, int count, uint me) { if (count == 0) return true; for (int i = 0; i < count; i++) if (seats[i].AnglerId == anglerId) return seats[i].Player == me; return false; }
@@ -31,16 +35,19 @@ namespace Leviathan.Tackle
         {
             var session = ctx.Session; if (!started || session.WorldNumber != world) { if (started) foreach (var r in rods) r.ForgetWorld(); world = session.WorldNumber; started = true; }
             if (loop == SimLoops.Frame) { foreach (var r in rods) r.Show(); return; }
-            int count = ctx.Anglers?.CopySeats(seats) ?? 0;
-            foreach (var rod in rods)
+            int count = ctx.Anglers?.CopySeats(seats) ?? 0; many = 0; if (busy.Length < rods.Count) busy = new TackleSim[rods.Count * 2];
+            for (int light = 0; light < 2; light++) foreach (var rod in rods) if (rod.Light == (light == 1) && Ours(rod.AnglerId, count, session.LocalPlayer)) busy[many++] = rod;
+            if (loop == SimLoops.Odor) { for (int i = 0; i < many; i++) busy[i].Smell(time, dt, ctx.Odors); return; }
+            if (loop == SimLoops.Meso)
             {
-                if (!Ours(rod.AnglerId, count, session.LocalPlayer)) continue;
-                if (loop == SimLoops.Odor) { rod.Smell(time, dt, ctx.Odors); continue; }
-                if (loop == SimLoops.Meso) { rod.Publish(time); rod.Sense(ctx, ctx.Solids, time); continue; }
-                if (loop != SimLoops.Micro || !ctx.TryGetInput(rod.AnglerId, out var input)) continue;
-                IHookedFishBody fish = ctx.TryGetHookedFish(rod.AnglerId, out var body) ? body : null;
-                rod.Step(time, dt, input, fish, ctx.Sounds, rod.Light ? null : ctx.Touch);
+                for (int i = 0; i < many; i++) { busy[i].Publish(time); busy[i].SenseWater(ctx, time); }
+                steel = ctx.Solids; crew.Run(many, touchSteel); return;
             }
+            if (loop != SimLoops.Micro) return;
+            // Hands and fish one after the other, then the solving side by side, then the events one after the other again, always in the same order.
+            int go = 0; for (int i = 0; i < many; i++) { var rod = busy[i]; if (!ctx.TryGetInput(rod.AnglerId, out var input)) continue; rod.Begin(time, dt, input, ctx.TryGetHookedFish(rod.AnglerId, out var body) ? body : null); busy[go++] = rod; }
+            if (warm) crew.Run(go, solve); else { for (int i = 0; i < go; i++) solve(i); warm = go > 0; } // the first step stays on this thread, so that Burst sets up its calls here
+            for (int i = 0; i < go; i++) busy[i].Finish(ctx.Sounds, busy[i].Light ? null : ctx.Touch);
         }
 
         // ---- readouts ------------------------------------------------------------------------------------------------
