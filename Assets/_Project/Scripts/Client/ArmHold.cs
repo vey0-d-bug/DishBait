@@ -25,6 +25,18 @@ namespace Leviathan.Client
 
         public static ArmGoal Bar(GripShape[] family, float radius, float3 point, float3 along, bool eitherWay, float[] fingers) { ArmSolver.Between(family, radius, fingers, out var at, out var way); return new ArmGoal { At = at, Way = way, Point = point, Along = along, EitherWay = eitherWay }; }
         public static ArmGoal Knob(float3 point, float3 axle, float[] fingers) { ArmData.Knob.Fingers.CopyTo(fingers, 0); return new ArmGoal { At = ArmData.Knob.At, Way = ArmData.Knob.Way, Point = point, Along = axle, Free = true }; }
+        /// <summary>Behind the drift reel, with the thumb where it brakes the spool. spool: its middle. The hand may not turn round the handle, or the thumb would miss.</summary>
+        public static ArmGoal Spool(float3 spool, float3 along, float3 up, float[] fingers) { var s = ArmData.Spool; s.Fingers.CopyTo(fingers, 0); return new ArmGoal { At = s.At, Way = s.Way, Side = s.Up, Point = spool - up * SeatHeight - along * ArmData.SpoolBehind, Along = along, Palm = up, Firm = 14 }; }
+        /// <summary>How high the middle of the drift reel's spool lies over the middle of the handle.</summary>
+        public const float SeatHeight = .0475f;
+        /// <summary>Where the thumb is. hand: 0 off the spool, 1 on it. press: 0 for a thumb that only rides on the line, 1 for one that stops the spool. lever: 1 on the lever that lets the spool go.</summary>
+        public static void Thumb(float[] fingers, float hand, float press, float lever) { var ride = ArmData.Spool.Fingers; for (int i = 0; i < 5; i++) fingers[i] = lerp(lerp(ArmData.ThumbLift[i], lerp(ride[i], ArmData.ThumbPress[i], press), hand), ArmData.ThumbLever[i], lever); }
+
+        /// <summary>The lower jaw between thumb and index finger, the thumb in the mouth. Along points from the fingers to the thumb, Up along the jaw to its tip, Wide is half the thickness.</summary>
+        public static ArmGoal Jaw(in FishPlace p, float[] fingers) { ArmSolver.Between(ArmData.Jaws, p.Wide, fingers, out var at, out var way, out var up); return new ArmGoal { At = at, Way = way, Side = up, Point = p.At, Along = p.Along, Palm = p.Up, Firm = .4f }; }
+        /// <summary>Whether this fish is held up by the mouth, and where its lower jaw is taken then: on the model with the mouth shut, in fish lengths. A flatfish's mouth opens to the side.</summary>
+        public static bool ByTheMouth(int species, out FishPlace jaw) { jaw = new FishPlace { At = new float3(-.0285f, .018f, .455f), Along = normalize(new float3(.82f, 0, -.57f)), Up = normalize(new float3(.57f, 0, .82f)), Wide = .0074f, High = .017f }; return species == 7; }
+
         /// <summary>
         /// A hand below a fish, its palm against the lowest point of the skin there. The fingers come after ArmSolver.Solve, from Wrap.
         /// turn: a fish is broad enough for the hand to lie across it at an angle, the way the forearm comes. Towards the head for a left hand, towards the tail for a right one.

@@ -110,9 +110,14 @@ namespace Leviathan.Client
         // ---- Catch reveal: wet hands hold the landed fish in front of the camera.
         void RevealTick(float dt, in Net.SelfState self)
         {
-            bool on = self.State == AnglerState.TrophyReveal && !(app.Shots != null && app.Shots.OwnsCamera); if (!on && HoldReveal && revealRoot != null) { var at = app.Cam.transform; float size = Mathf.Clamp(held.transform.localScale.x, .3f, 1.05f); revealRoot.SetPositionAndRotation(at.position + at.rotation * RevealAt(size), at.rotation); held.Limp = .55f; return; } if (!on) { if (revealRoot != null && app.Shots == null) { Destroy(revealRoot.gameObject); revealRoot = null; app.Hud.ShowReveal(false); if (app.Rig != null) Dof(false, 1); } return; }
-            if (revealRoot == null) { Net.FishState f; if (app.Reef?.Caught is { } own) f = own; else if (app.Net.Fish.TryGetValue(self.Fish, out var t)) f = t.B; else return; MakeReveal(f.Species, f.Kg); app.Hud.ShowReveal(true, f, app.Net.Market); Pitch = 14; Dof(true, RevealAt(Mathf.Clamp(held.transform.localScale.x, .3f, 1.05f)).z); }
-            var c = app.Cam.transform; float scale = Mathf.Clamp(held.transform.localScale.x, .3f, 1.05f); revealRoot.SetPositionAndRotation(c.position + c.rotation * (RevealAt(scale) + Vector3.down * (.012f * Mathf.Sin(Time.time * 1.3f))), c.rotation * Quaternion.Euler(0, 0, Mathf.Sin(Time.time * .9f) * 1.5f)); held.Phase += dt * 5; held.Limp = .55f; held.Speed = .2f + .5f * Mathf.Max(0, Mathf.Sin(Time.time * .7f) - .7f); dripT -= dt; if (dripT < 0) { dripT = .05f; app.Fx.Drip(held.transform.TransformPoint(new Vector3(0, -.11f, UnityEngine.Random.Range(-.42f, .42f)))); }
+            bool on = self.State == AnglerState.TrophyReveal && !(app.Shots != null && app.Shots.OwnsCamera); if (!on && HoldReveal && revealRoot != null) { var at = app.Cam.transform; float size = Mathf.Clamp(held.transform.localScale.x, .3f, 1.05f); raised = Raise; if (hang != null) return; revealRoot.SetPositionAndRotation(at.position + at.rotation * RevealAt(size), at.rotation); held.Limp = .55f; return; } if (!on) { if (revealRoot != null && app.Shots == null) { Destroy(revealRoot.gameObject); revealRoot = null; app.Hud.ShowReveal(false); if (app.Rig != null) Dof(false, 1); } return; }
+            if (revealRoot == null) { Net.FishState f; if (app.Reef?.Caught is { } own) f = own; else if (app.Net.Fish.TryGetValue(self.Fish, out var t)) f = t.B; else return; MakeReveal(f.Species, f.Kg); app.Hud.ShowReveal(true, f, app.Net.Market); Pitch = hang != null ? 20 : 14; Dof(true, hang != null ? .46f : RevealAt(Mathf.Clamp(held.transform.localScale.x, .3f, 1.05f)).z); }
+            raised += dt; if (hang == null) Lying(dt); dripT -= dt; if (dripT < 0) { dripT = .05f; float z = UnityEngine.Random.Range(-.42f, .42f); app.Fx.Drip(held.transform.TransformPoint(hang != null ? new Vector3(0, -.01f, -.45f) : new Vector3(0, -.11f, z))); }
+        }
+        /// <summary>Most fish lie across the view on both hands.</summary>
+        void Lying(float dt)
+        {
+            var c = app.Cam.transform; float scale = Mathf.Clamp(held.transform.localScale.x, .3f, 1.05f); revealRoot.SetPositionAndRotation(c.position + c.rotation * (RevealAt(scale) + Vector3.down * (.012f * Mathf.Sin(Time.time * 1.3f) + .5f * StillDown)), c.rotation * Quaternion.Euler(0, 0, Mathf.Sin(Time.time * .9f) * 1.5f)); held.Phase += dt * 5; held.Limp = .55f; held.Speed = .2f + .5f * Mathf.Max(0, Mathf.Sin(Time.time * .7f) - .7f);
         }
         public void Dof(bool on, float focus) { if (app.Rig.Global.profile.TryGet(out DepthOfField d)) { d.active = on; d.focusDistance.value = focus; } app.CamData.physicalParameters.aperture = on ? 2.2f : 8; app.CamData.physicalParameters.focusDistance = focus; }
 
@@ -122,15 +127,15 @@ namespace Leviathan.Client
         public Transform MakeReveal(SpeciesId s, float kg)
         {
             if (revealRoot != null) Destroy(revealRoot.gameObject); revealRoot = new GameObject("Reveal").transform; held = FishView.Create(app.Assets, s, kg, revealRoot); float L = held.transform.localScale.x; if (L > 1.05f) held.transform.localScale *= 1.05f / L; L = held.transform.localScale.x; held.transform.localRotation = Quaternion.LookRotation(Vector3.left, Vector3.up) * Quaternion.Euler(-4, 0, 0); held.Limp = .5f; held.Sense = new FishSense { Mode = FishMode.Hooked, Held = true, Stamina = .35f, Light = 1 };
-            hold = ArmHold.Fish((int)s); hold.Places(held.transform.position, held.transform.rotation, L, out belly, out tail); bellyBone = held.BoneNear(belly.At); tailBone = held.BoneNear(tail.At); belly = On(bellyBone, belly); tail = On(tailBone, tail); return revealRoot;
+            hold = ArmHold.Fish((int)s); hold.Places(held.transform.position, held.transform.rotation, L, out belly, out tail); bellyBone = held.BoneNear(belly.At); tailBone = held.BoneNear(tail.At); belly = On(bellyBone, belly); tail = On(tailBone, tail); BeginHang(s); return revealRoot;
         }
         /// <summary>A place on the skin as its bone sees it, and back. So the hands follow when the fish hangs down or moves its tail.</summary>
         static ArmHold.FishPlace On(Transform bone, ArmHold.FishPlace p) { p.At = bone.InverseTransformPoint(p.At); p.Along = bone.InverseTransformDirection(p.Along); p.Up = bone.InverseTransformDirection(p.Up); return p; }
         static ArmHold.FishPlace From(Transform bone, ArmHold.FishPlace p) { p.At = bone.TransformPoint(p.At); p.Along = bone.TransformDirection(p.Along); p.Up = bone.TransformDirection(p.Up); return p; }
-        /// <summary>One hand under the fish, the other round its tail. Both arms come from the shoulders, wherever the fish is held.</summary>
+        /// <summary>One hand under the fish, the other round its tail, or a flounder by its mouth. Both arms come from the shoulders, wherever the fish is held.</summary>
         void LateUpdate()
         {
-            if (revealRoot == null || armL == null) return; var cam = app.Cam.transform; Quaternion chest = Quaternion.Euler(0, cam.eulerAngles.y, 0);
+            if (revealRoot == null || armL == null) return; var cam = app.Cam.transform; Quaternion chest = Quaternion.Euler(0, cam.eulerAngles.y, 0); if (hang != null) { Hang(cam.position, chest, Time.deltaTime); return; }
             armL.Hold(Grip.Belly, hold, From(bellyBone, belly), cam.position, chest, Time.deltaTime); armR.Hold(Grip.Tail, hold, From(tailBone, tail), cam.position, chest, Time.deltaTime);
         }
         /// <summary>For pictures: keeps a fish in the hands without a catch.</summary>

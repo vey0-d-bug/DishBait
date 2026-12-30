@@ -17,6 +17,8 @@ namespace Leviathan.Client
         public bool EitherWay;
         /// <summary>The way the palm has to look, up for a hand under a fish. Zero when it does not matter.</summary>
         public float3 Palm;
+        /// <summary>The side of the hand that has to look the way of Palm, on a resting left hand. Zero for the palm itself. And how firmly, zero for the usual weight.</summary>
+        public float3 Side; public float Firm;
     }
 
     /// <summary>
@@ -70,7 +72,7 @@ namespace Leviathan.Client
             r[k++] = (o.Bend - 85) / 45; r[k++] = (o.Twist - 5) / 38; r[k++] = (o.Flex + 18) / 28; r[k++] = (o.Tilt - 6) / 14; r[k++] = Past(o.Bend, 0, 145); r[k++] = Past(o.Twist, -80, 80); r[k++] = Past(o.Flex, -65, 75); r[k++] = Past(o.Tilt, -20, 32);
             r[k++] = o.Over * 100; r[k++] = .8f * (swing - .35f); r[k++] = 1.6f * max(0, swing - .8f); r[k++] = 3 * max(0, .1f - swing);
             float3 lean = g.Free ? .9f * cross(rotate(hand, g.Way), way) : default; r[k++] = lean.x; r[k++] = lean.y; r[k++] = lean.z;
-            float3 off = dot(g.Palm, g.Palm) > 0 ? 2.2f * (rotate(hand, ArmData.Palm) - g.Palm) : default; r[k++] = off.x; r[k++] = off.y; r[k] = off.z;
+            float3 off = dot(g.Palm, g.Palm) > 0 ? (g.Firm > 0 ? g.Firm : 2.2f) * (rotate(hand, dot(g.Side, g.Side) > 0 ? g.Side : ArmData.Palm) - g.Palm) : default; r[k++] = off.x; r[k++] = off.y; r[k] = off.z;
         }
         static float Sum(float[] r) { float s = 0; for (int i = 0; i < Rows; i++) s += r[i] * r[i]; return s; }
 
@@ -156,9 +158,10 @@ namespace Leviathan.Client
         }
 
         /// <summary>The grip for a bar of this thickness, between the two that were worked out nearest to it. fingers has room for 21 angles.</summary>
-        public static void Between(GripShape[] family, float radius, float[] fingers, out float3 at, out float3 way)
+        public static void Between(GripShape[] family, float radius, float[] fingers, out float3 at, out float3 way) => Between(family, radius, fingers, out at, out way, out _);
+        public static void Between(GripShape[] family, float radius, float[] fingers, out float3 at, out float3 way, out float3 up)
         {
-            int i = 0; while (i < family.Length - 2 && family[i + 1].Radius < radius) i++; var a = family[i]; var b = family[min(i + 1, family.Length - 1)]; float t = b.Radius > a.Radius ? saturate((radius - a.Radius) / (b.Radius - a.Radius)) : 0; for (int k = 0; k < fingers.Length; k++) fingers[k] = lerp(a.Fingers[k], b.Fingers[k], t); at = lerp(a.At, b.At, t); way = normalize(lerp(a.Way, b.Way, t));
+            int i = 0; while (i < family.Length - 2 && family[i + 1].Radius < radius) i++; var a = family[i]; var b = family[min(i + 1, family.Length - 1)]; float t = b.Radius > a.Radius ? saturate((radius - a.Radius) / (b.Radius - a.Radius)) : 0; for (int k = 0; k < fingers.Length; k++) fingers[k] = lerp(a.Fingers[k], b.Fingers[k], t); at = lerp(a.At, b.At, t); way = normalize(lerp(a.Way, b.Way, t)); up = normalizesafe(lerp(a.Up, b.Up, t));
         }
     }
 }

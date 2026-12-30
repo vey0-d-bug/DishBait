@@ -1,12 +1,15 @@
 """Writes ArmData.cs: the measured skeleton and the grips, in metres, for a left arm hanging in the scan's own pose."""
-from hold3 import *; from hand2 import HJ as _HJ, PT, AX as HAX, CH, td, TA, SA, SB, SR, K0; import hand2
+from hold3 import *; from hand2 import HJ as _HJ, PT, AX as HAX, CH, td, TA, SA, SB, SR, K0; import hand2; import grips6 as hand6
 OUT=''+__import__('os').path.dirname(__import__('os').path.abspath(__file__))+'/../../Assets/_Project/Scripts/Client/ArmData.cs'
 C0=Wr*S0; m=lambda P:R_@(np.asarray(P)-K0)            # hand's frame -> rest frame about the wrist
 s=lambda P:(np.asarray(P)-Wr)*S0
 f=lambda v:'new('+', '.join(('%.6f'%x).rstrip('0').rstrip('.')+'f' for x in v)+')'
-G5=pickle.load(open('grips5.pkl','rb')); L=[]
+G5=pickle.load(open('grips5.pkl','rb')); G6=pickle.load(open('grips6.pkl','rb')); L=[]
 def grip(nm,k): o,q,*_=G5[k]; return f"            new({k[1] if len(k)>1 else 0}f, {f(m(o['p']))}, {f(R_@nrm(o['a']))}, new[] {{ "+', '.join('%.4ff'%x for j in (1,2,3,4,5) for x in q[j])+" })"
 bars=[k for k in G5 if k[0]=='bar']; bars.sort(key=lambda k:k[1]); cr=sorted([k for k in G5 if k[0]=='cradle' and k[1]>=.029],key=lambda k:k[1])
+ang=lambda q:"new[] {{ ".replace('{{','{')+", ".join('%.4ff'%x for x in q)+" }"
+def jaw(k): o,q,*_=G6[k]; return f"            new({k}f, {f(m(o['c']))}, {f(R_@nrm(o['n']))}, new[] {{ "+', '.join('%.4ff'%x for j in (1,2,3,4,5) for x in q[j])+f" }}, {f(R_@nrm(o['a']))})"
+SO,SQ,_,_,_,_,ST=G6['spool']; jaws=sorted(k for k in G6 if k!='spool')
 rows=[]; 
 for k in range(2,6): rows.append((HAX[k],N if False else hand2.N))
 txt=f'''using Unity.Mathematics;
@@ -42,13 +45,23 @@ namespace Leviathan.Client
         /// <summary>Thumb, index and middle finger on the knob of a reel.</summary>
         public static readonly GripShape Knob =
 {grip('k',('knob',))};
+        /// <summary>The lower jaw of a fish between thumb and index finger, by half its thickness there. At is the middle of the jaw 16 mm below its tip, Way runs from the fingers through the jaw to the thumb, and Up along the jaw to its tip.</summary>
+        public static readonly GripShape[] Jaws =
+        {{
+{(","+chr(10)).join(jaw(k) for k in jaws)}
+        }};
+        /// <summary>Behind the drift reel, the thumb on the line of the spool. At lies on the rod's axis, SpoolBehind metres behind the spool's. Up is the side where the reel sits.</summary>
+        public static readonly GripShape Spool =
+            new({hand6.ROD}f, {f(m(SO['p']))}, {f(R_@nrm(SO['a']))}, new[] {{ {', '.join('%.4ff'%x for j in (1,2,3,4,5) for x in SQ[j])} }}, {f(R_@nrm(SO['u']))}); public const float SpoolBehind = {'%.5f'%((SO['c']-SO['p'])@SO['a'])}f;
+        /// <summary>The thumb's five angles when it presses the spool hard, when it is lifted off, and on the lever that lets the spool go.</summary>
+        public static readonly float[] ThumbPress = {ang(ST['press'])}, ThumbLift = {ang(ST['lift'])}, ThumbLever = {ang(ST['lever'])};
     }}
 
     /// <summary>One way to hold something: where its middle lies from the wrist, which way it runs through the hand, and the angles of the 21 finger joints.</summary>
     public sealed class GripShape
     {{
-        public readonly float Radius; public readonly float3 At, Way; public readonly float[] Fingers;
-        public GripShape(float radius, float3 at, float3 way, float[] fingers) {{ Radius = radius; At = at; Way = way; Fingers = fingers; }}
+        public readonly float Radius; public readonly float3 At, Way, /** For a grip that can't turn round what it holds: the thing's upper side. */ Up; public readonly float[] Fingers;
+        public GripShape(float radius, float3 at, float3 way, float[] fingers, float3 up = default) {{ Radius = radius; At = at; Way = way; Fingers = fingers; Up = up; }}
     }}
 }}
 '''
