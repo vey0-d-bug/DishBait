@@ -9,13 +9,13 @@ namespace Leviathan.Client
     public sealed class ReefHaze : CustomPass
     {
         /// <summary>How far one sees on a normal day, in feet. Off Jersey it is often less; this is kinder to the player. -seefeet tries another number.</summary>
-        public const float SeeFeet = 28;
+        public const float SeeFeet = 35;
         /// <summary>The olive green of plankton and silt, as the share of the light that the water throws back. -seecolor 0.02,0.06,0.04 tries another.</summary>
         static Color water = new(.0115f, .040f, .0235f);
         /// <summary>Silt makes the green go brown. This is the water of a storm.</summary>
         static readonly Color silt = new(.021f, .036f, .0135f); static float sight = float.NaN, murk;
         /// <summary>A thing is just visible at this share of the distance after which 2 % of it is left.</summary>
-        const float JustVisible = 20f / SeeFeet;
+        const float JustVisible = 20f / 28;
         /// <summary>The reef's own water says how far a diver sees, so that weather and tide change it for eyes, lure cameras and fish alike. NaN while it isn't running: then SeeFeet holds.</summary>
         public static void FromWater(float diverMetres, float ntu) { sight = diverMetres; murk = Mathf.InverseLerp(1.1f, 6f, ntu); }
         public static void NoWater() { sight = float.NaN; murk = 0; }
