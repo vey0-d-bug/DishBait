@@ -62,7 +62,14 @@ namespace Leviathan.Client
         // ---- flatfish ----
         // Average colour of the sands (Tools/blender/seasand.py) and of a flounder's upper side as it is painted, all linear. A summer flounder takes on how bright and how brown the bottom is.
         static readonly Vector3 OnSand = new(.206f, .189f, .151f), OnGravel = new(.213f, .191f, .152f), OnSilt = new(.112f, .101f, .077f), Skin = new(.197f, .139f, .077f);
-        static readonly int Tint = Shader.PropertyToID("_BaseColor"); Vector3 dress = Vector3.one; bool dressed; Vector3 worn; List<(Material m, Color own)> skin; void OnDestroy() { if (skin != null) foreach (var (m, _) in skin) Destroy(m); }
+        static readonly int Tint = Shader.PropertyToID("_BaseColor"); Vector3 floorNow; float bare; bool dressed; Vector4 worn; List<(Material m, Color own, Vector3 paint)> skin; void OnDestroy() { if (skin != null) foreach (var (m, _, _) in skin) Destroy(m); }
+
+        /// <summary>Average linear colour of the upper side as this material paints it. ItemForge measures it and writes it on the material: the fins are painted much paler than the body.</summary>
+        static Vector3 Paint(Material m)
+        {
+            var s = m.GetTag("LvnPaint", false, "").Split(' '); if (s.Length != 3) return Skin; var c = System.Globalization.CultureInfo.InvariantCulture;
+            return float.TryParse(s[0], System.Globalization.NumberStyles.Float, c, out float r) && float.TryParse(s[1], System.Globalization.NumberStyles.Float, c, out float g) && float.TryParse(s[2], System.Globalization.NumberStyles.Float, c, out float b) && Mathf.Min(r, Mathf.Min(g, b)) > .005f ? new Vector3(r, g, b) : Skin;
+        }
 
         /// <summary>
         /// A flatfish on the bottom lies on the sand as it is: tilted with the ripple under it, not flat across the crests. And its skin slowly takes on the shade of the ground.
@@ -78,19 +85,19 @@ namespace Leviathan.Client
                 Vector3 up = Vector3.Cross(2 * ahead + Vector3.up * (n - s), 2 * right + Vector3.up * (e - w)).normalized; at.y += near * ((n + s + e + w + 2 * sand) / 6 - sand); turn = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(Vector3.up, up), near) * turn;
             }
             if (Species != SpeciesId.SummerFlounder) return;
-            var kind = ground.At(at.x, at.z); Vector3 floor = kind == SubstrateId.Silt ? OnSilt : kind == SubstrateId.Gravel ? OnGravel : OnSand; float M(float a, float b) => Mathf.Clamp(a / b, .4f, 1.8f);
-            Vector3 want = Vector3.Lerp(new Vector3(M(floor.x, Skin.x), M(floor.y, Skin.y), M(floor.z, Skin.z)), Vector3.one, (off - .3f) / .9f); dress = dressed ? Vector3.Lerp(dress, want, 1 - Mathf.Exp(-dt / (off > .3f ? 8f : 40f))) : want; dressed = true;
+            var kind = ground.At(at.x, at.z); Vector3 floor = kind == SubstrateId.Silt ? OnSilt : kind == SubstrateId.Gravel ? OnGravel : OnSand; float slow = dressed ? 1 - Mathf.Exp(-dt / (off > .3f ? 8f : 40f)) : 1; floorNow = Vector3.Lerp(floorNow, floor, slow); bare = Mathf.Lerp(bare, Mathf.Clamp01((off - .3f) / .9f), slow); dressed = true;
             if (skin == null)
             {   // Body and fins, not the eyes and the mouth. Each fish gets materials of its own: with a property block instead, the card loses track of where the fish was a frame ago and smears it.
-                skin = new List<(Material, Color)>(); var mine = new Dictionary<Material, Material>();
+                skin = new List<(Material, Color, Vector3)>(); var mine = new Dictionary<Material, Material>();
                 foreach (var r in GetComponentsInChildren<Renderer>(true))
                 {
                     var m = r.sharedMaterials; bool any = false;
-                    for (int i = 0; i < m.Length; i++) if (m[i] != null && m[i].HasProperty(Tint) && (m[i].name.Contains("Body") || m[i].name.Contains("Fin") || m[i].name.Contains("FishFlounder"))) { if (!mine.TryGetValue(m[i], out var own)) { own = mine[m[i]] = new Material(m[i]); skin.Add((own, m[i].GetColor(Tint).linear)); } m[i] = own; any = true; }
+                    for (int i = 0; i < m.Length; i++) if (m[i] != null && m[i].HasProperty(Tint) && (m[i].name.Contains("Body") || m[i].name.Contains("Fin") || m[i].name.Contains("FishFlounder"))) { if (!mine.TryGetValue(m[i], out var own)) { own = mine[m[i]] = new Material(m[i]); skin.Add((own, m[i].GetColor(Tint).linear, Paint(m[i]))); } m[i] = own; any = true; }
                     if (any) r.sharedMaterials = m;
                 }
             }
-            if ((dress - worn).sqrMagnitude < 1e-5f) return; worn = dress; foreach (var (m, own) in skin) m.SetColor(Tint, new Color(own.r * dress.x, own.g * dress.y, own.b * dress.z, own.a).gamma);
+            Vector4 wear = new(floorNow.x, floorNow.y, floorNow.z, bare * .2f); if ((wear - worn).sqrMagnitude < 4e-7f) return; worn = wear; float M(float a, float b) => Mathf.Lerp(Mathf.Clamp(a / b, .2f, 1.8f), 1, bare);
+            foreach (var (m, own, paint) in skin) m.SetColor(Tint, new Color(own.r * M(floorNow.x, paint.x), own.g * M(floorNow.y, paint.y), own.b * M(floorNow.z, paint.z), own.a).gamma);
         }
 
         /// <summary>The simulation has fewer joints than the model or more, so each bone takes its share of the joints that lie along it. The whole bend stays the same.</summary>
