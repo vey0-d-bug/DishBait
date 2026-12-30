@@ -77,7 +77,7 @@ namespace Leviathan.FishSim
         /// Seconds of full effort in its fast muscle: the same for every salmon up to 2.5 kg, then quickly longer. A choice for the game, not a measurement:
         /// small fish are meant to come in within a minute and big ones to take 2 to 4.
         /// </summary>
-        public static float Lasts(FishSpecies s, float kg) => s.WhiteSeconds * (1f + 2.4f * math.pow(math.log2(math.max(1f, kg / 2.5f)), 0.6f));
+        public static float Lasts(FishSpecies s, float kg) => math.min(80f, s.WhiteSeconds * (1f + 2.4f * math.pow(math.log2(math.max(1f, kg / 2.5f)), 0.6f))); // without the limit a 10 kg fish fought for up to 7 minutes on the fly rod
 
         /// <summary>
         /// What a hooked salmon tries. It runs, leaps, shakes, sulks nose to the current, and once it is tired it lets the river carry it down and out of the pool.
