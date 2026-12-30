@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Leviathan.Contracts;
 using Leviathan.Core;
 using Leviathan.Tackle;
@@ -57,6 +58,35 @@ namespace Leviathan.Client
         public float Mouth = -1; float[] simJoints; int bones;
         /// <summary>The bend of each joint from head to tail in radians, for a fish on the hook. None for a free fish.</summary>
         public void Joints(float[] q, int count) { bones = count; if (count == 0) return; simJoints ??= new float[count]; if (simJoints.Length < count) simJoints = new float[count]; Array.Copy(q, simJoints, count); }
+
+        // ---- flatfish ----
+        // Average colour of the sands (Tools/blender/seasand.py) and of a flounder's upper side as it is painted, all linear. A summer flounder takes on how bright and how brown the bottom is.
+        static readonly Vector3 OnSand = new(.206f, .189f, .151f), OnGravel = new(.213f, .191f, .152f), OnSilt = new(.112f, .101f, .077f), Skin = new(.197f, .139f, .077f);
+        static readonly int Tint = Shader.PropertyToID("_BaseColor"); Vector3 dress = Vector3.one; bool dressed; List<(Renderer r, int slot, Color own)> skin; MaterialPropertyBlock block;
+
+        /// <summary>
+        /// A flatfish on the bottom lies on the sand as it is: tilted with the ripple under it, not flat across the crests. And its skin slowly takes on the shade of the ground.
+        /// Well off the bottom it gets its own colours back. Only the picture changes, the simulation keeps the fish level.
+        /// </summary>
+        public void OnTheSand(Bathymetry bed, Water.BottomMap ground, ref Vector3 at, ref Quaternion turn, float length, float dt)
+        {
+            if (!flat) return; float sand = bed.SandAt(at.x, at.z), off = at.y - sand, near = Mathf.Clamp01(1 - (off - .06f) / .12f);
+            if (near > 0)
+            {
+                Vector3 ahead = turn * Vector3.forward, right = turn * Vector3.right; ahead.y = right.y = 0; ahead = ahead.normalized * (.30f * length); right = right.normalized * (.17f * length); float x = at.x, z = at.z;
+                float n = bed.SandAt(x + ahead.x, z + ahead.z), s = bed.SandAt(x - ahead.x, z - ahead.z), e = bed.SandAt(x + right.x, z + right.z), w = bed.SandAt(x - right.x, z - right.z);
+                Vector3 up = Vector3.Cross(2 * ahead + Vector3.up * (n - s), 2 * right + Vector3.up * (e - w)).normalized; at.y += near * ((n + s + e + w + 2 * sand) / 6 - sand); turn = Quaternion.Slerp(Quaternion.identity, Quaternion.FromToRotation(Vector3.up, up), near) * turn;
+            }
+            if (Species != SpeciesId.SummerFlounder) return;
+            var kind = ground.At(at.x, at.z); Vector3 floor = kind == SubstrateId.Silt ? OnSilt : kind == SubstrateId.Gravel ? OnGravel : OnSand; float M(float a, float b) => Mathf.Clamp(a / b, .4f, 1.8f);
+            Vector3 want = Vector3.Lerp(new Vector3(M(floor.x, Skin.x), M(floor.y, Skin.y), M(floor.z, Skin.z)), Vector3.one, (off - .3f) / .9f); dress = dressed ? Vector3.Lerp(dress, want, 1 - Mathf.Exp(-dt / (off > .3f ? 8f : 40f))) : want; dressed = true;
+            if (skin == null)
+            {   // body and fins, not the eyes and the mouth
+                skin = new List<(Renderer, int, Color)>(); block = new MaterialPropertyBlock();
+                foreach (var r in GetComponentsInChildren<Renderer>(true)) { var m = r.sharedMaterials; for (int i = 0; i < m.Length; i++) if (m[i] != null && m[i].HasProperty(Tint) && (m[i].name.Contains("Body") || m[i].name.Contains("Fin") || m[i].name.Contains("FishFlounder"))) skin.Add((r, i, m[i].GetColor(Tint).linear)); }
+            }
+            foreach (var (r, slot, own) in skin) { r.GetPropertyBlock(block, slot); block.SetColor(Tint, new Color(own.r * dress.x, own.g * dress.y, own.b * dress.z, own.a).gamma); r.SetPropertyBlock(block, slot); }
+        }
 
         /// <summary>The simulation has fewer joints than the model or more, so each bone takes its share of the joints that lie along it. The whole bend stays the same.</summary>
         void BendBySimulation(Vector3 axis)

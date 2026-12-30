@@ -67,7 +67,7 @@ class Mesh:
         return self
     def tris(self): return sum(len(p[3]) for l in self.parts.values() for p in l)
     def bounds(self): a = np.concatenate([p[0] for l in self.parts.values() for p in l]); return a.min(0), a.max(0)
-    def save(self, name):
+    def save(self, name, quiet=False):
         path = os.path.join(OUT, 'meshes', name + '.lvm'); os.makedirs(os.path.dirname(path), exist_ok=True)
         V_, N_, U_, W_, B_, subs, base = [], [], [], [], [], [], 0
         for mat in sorted(self.parts):
@@ -85,7 +85,8 @@ class Mesh:
             if self.bones:
                 for bn, parent, pos in self.bones: b = bn.encode(); f.write(struct.pack('<i', len(b))); f.write(b); f.write(struct.pack('<i3f', parent, *map(float, pos)))
                 f.write(np.concatenate(W_).astype('<f4').tobytes()); f.write(np.concatenate(B_).astype('<i4').tobytes())
-        print(f'  {name}: {len(v)} verts, {sum(i.size for _, i in subs) // 3} tris, {[m for m, _ in subs]}', flush=True); return self
+        if not quiet: print(f'  {name}: {len(v)} verts, {sum(i.size for _, i in subs) // 3} tris, {[m for m, _ in subs]}', flush=True)
+        return self
 
 def vertex_normals(v, t):
     a, b, c = v[t[:, 0]], v[t[:, 1]], v[t[:, 2]]; fn = np.cross(b - a, c - a).astype(np.float64); n = np.zeros((len(v), 3))

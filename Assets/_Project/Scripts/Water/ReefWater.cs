@@ -95,7 +95,8 @@ namespace Leviathan.Water
 
         public WaterColumnSample Sample(float3 pos)
         {
-            float bed = Bed.HeightAt(pos.x, pos.z), depth = Math.Max(0, -bed), below = Math.Max(0, -pos.y); if (depth <= 0) return new WaterColumnSample { Substrate = Bottom.At(pos.x, pos.z) };
+            // Depth down to the sand as it is drawn, ripples and all: this is where sinkers and fish come to rest. The current map only knows the bottom every 1.5 m.
+            float bed = Bed.HeightAt(pos.x, pos.z), depth = Math.Max(0, -Bed.SandAt(pos.x, pos.z)), below = Math.Max(0, -pos.y); if (depth <= 0) return new WaterColumnSample { Substrate = Bottom.At(pos.x, pos.z) };
             float3 f = Flow(pos, bed, out float t); float s = Waves.Surge(below), temp = WaterFormulas.TemperatureC(below, state.SurfaceTempC, state.DeepTempC, state.ThermoclineDepth, WaterLayers.ThermoclineWidth);
             return new WaterColumnSample { Depth = depth, Flow = f, Turbulence = MathF.Sqrt(t * t + s * s), TempC = temp, DissolvedOxygenMgL = WaterLayers.Oxygen(temp, state.SurfaceTempC, state.DeepTempC), SalinityPpt = WaterLayers.SalinityPpt, TurbidityNtu = state.Ntu, Substrate = Wrecks.Covers(pos.x, pos.z) ? SubstrateId.ArtificialReef : Bottom.At(pos.x, pos.z) };
         }
@@ -138,7 +139,7 @@ namespace Leviathan.Water
         {
             float dx = q.x - p.x, dy = q.y - p.y, dz = q.z - p.z, d = MathF.Sqrt(dx * dx + dy * dy + dz * dz); if (d < 2.5f * WreckShapes.Skin) return false;
             int n = Math.Min(160, 1 + (int)(d / .75f)); float skin = WreckShapes.Skin / d; // the depth map has a point every 1.5 m
-            for (int i = 0; i <= n; i++) { float t = Mathf.Lerp(skin, 1 - skin, i / (float)n); if (Bed.HeightAt(p.x + dx * t, p.z + dz * t) > p.y + dy * t + .03f) return true; }
+            for (int i = 0; i <= n; i++) { float t = Mathf.Lerp(skin, 1 - skin, i / (float)n); float x = p.x + dx * t, z = p.z + dz * t, y = p.y + dy * t + .03f; if (Bed.HeightAt(x, z) > y && Bed.SandAt(x, z) > y) return true; } // a bait in the trough of a ripple isn't hidden by a map that knows no ripples
             return Wrecks.Blocks(new Vector3(p.x, p.y, p.z), new Vector3(q.x, q.y, q.z));
         }
 
