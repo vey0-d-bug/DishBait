@@ -27,7 +27,7 @@ namespace Leviathan.Water
                     kinds[j * n + i] = (byte)(water.Wrecks.Covers(x, z) ? SubstrateId.ArtificialReef : water.Bottom.At(x, z));
                 }
             bed = new Texture2D(n, n, GraphicsFormat.R32_SFloat, TextureCreationFlags.None) { name = "LvnBedHeight", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.HideAndDontSave }; bed.SetPixelData(heights, 0); bed.Apply(false, true);
-            substrate = new Texture2D(n, n, GraphicsFormat.R8_UInt, TextureCreationFlags.None) { name = "LvnSubstrate", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Point, hideFlags = HideFlags.HideAndDontSave }; substrate.SetPixelData(kinds, 0); substrate.Apply(false, true);
+            substrate = new Texture2D(n, n, GraphicsFormat.R8_UNorm, TextureCreationFlags.None) { name = "LvnSubstrate", wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Point, hideFlags = HideFlags.HideAndDontSave }; substrate.SetPixelData(kinds, 0); substrate.Apply(false, true);
             flood = Box("LvnFlowFlood", water.Currents.BoxFlood); ebb = Box("LvnFlowEbb", water.Currents.BoxEbb);
             constants = new GraphicsBuffer(GraphicsBuffer.Target.Constant, 1, Marshal.SizeOf<WaterGpuConstants>()); Upload();
         }

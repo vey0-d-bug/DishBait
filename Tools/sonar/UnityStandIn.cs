@@ -19,9 +19,9 @@ namespace UnityEngine
     }
     public sealed class Texture2D : Texture
     {
-        readonly bool whole; public Texture2D(int w, int h, TextureFormat f, bool mips, bool linear) { width = w; height = h; } public Texture2D(int w, int h, Experimental.Rendering.GraphicsFormat f, Experimental.Rendering.TextureCreationFlags c) { width = w; height = h; whole = true; }
-        byte[] data; public void SetPixelData<T>(T[] a, int mip) where T : unmanaged { var b = MemoryMarshal.AsBytes(a.AsSpan()); if (!whole) { data = b.ToArray(); return; } var u = new uint[b.Length]; for (int i = 0; i < u.Length; i++) u[i] = b[i]; data = MemoryMarshal.AsBytes(u.AsSpan()).ToArray(); }
-        public void Apply(bool mips, bool drop) { Image ??= new Gpu.Image(width, height, 1, whole); Image.Write(data); }
+        readonly bool bytes; public Texture2D(int w, int h, TextureFormat f, bool mips, bool linear) { width = w; height = h; } public Texture2D(int w, int h, Experimental.Rendering.GraphicsFormat f, Experimental.Rendering.TextureCreationFlags c) { width = w; height = h; bytes = true; }
+        byte[] data; public void SetPixelData<T>(T[] a, int mip) where T : unmanaged { var b = MemoryMarshal.AsBytes(a.AsSpan()); if (!bytes) { data = b.ToArray(); return; } var u = new float[b.Length]; for (int i = 0; i < u.Length; i++) u[i] = b[i] / 255f; data = MemoryMarshal.AsBytes(u.AsSpan()).ToArray(); }
+        public void Apply(bool mips, bool drop) { Image ??= new Gpu.Image(width, height, 1, false); Image.Write(data); }
     }
     public sealed class GraphicsBuffer
     {
@@ -51,7 +51,7 @@ namespace UnityEngine
         public void Dispatch(int k, int x, int y, int z) => kernels[k].Run(x, y, z, n => bound[k].TryGetValue(n, out var o) ? o is GraphicsBuffer b ? b.Buffer : (object)((Texture)o).Image : Shader.Textures.TryGetValue(n, out var t) ? t.Image : Shader.Constants.TryGetValue(n, out var c) ? c.Buffer : null, values, k == kernels.Count - 1); // the last pass of a ping: by then every number must have been set
     }
 }
-namespace UnityEngine.Experimental.Rendering { public enum GraphicsFormat { R8_UInt } public enum TextureCreationFlags { None } }
+namespace UnityEngine.Experimental.Rendering { public enum GraphicsFormat { R8_UNorm } public enum TextureCreationFlags { None } }
 namespace UnityEngine.Rendering
 {
     public struct NativeView<T> where T : unmanaged { readonly byte[] d; public NativeView(byte[] a) { d = a; } public T this[int i] => MemoryMarshal.Cast<byte, T>(d)[i]; public T[] ToArray() => MemoryMarshal.Cast<byte, T>(d).ToArray(); }
