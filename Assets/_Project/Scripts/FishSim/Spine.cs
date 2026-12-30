@@ -70,7 +70,7 @@ namespace Leviathan.FishSim
         public float3 LineN, Flow, Toward; public float Speed;   // wanted speed, body lengths per second
         public float Strength, Shake, Roll;                      // muscle left; extra swing for a head shake; rad/s it wants to roll about its long axis
         public float SurfaceY, BottomY;
-        public float4 Wall0, Wall1, Wall2; public float Room;    // solid surfaces at head, middle and tail: normal and offset, so that dot(normal, point) + offset is the distance to it
+        public float4 Wall0, Wall1, Wall2; public float Room, Swallow; public float3 Moves;    // solid surfaces at head, middle and tail: normal and offset, so that dot(normal, point) + offset is the distance to it. Swallow: how much more of a blow it takes up than steel, 1/s. Moves: how fast it moves itself
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -177,7 +177,7 @@ namespace Leviathan.FishSim
                         float4 wall = i < 3 ? input->Wall0 : i < 8 ? input->Wall1 : input->Wall2; double px = at[0] + r[0] * sx, pz = at[2] + r[6] * sx, sunk = input->Room - (wall.x * px + wall.y * py + wall.z * pz + wall.w);
                         if (sunk > 0)
                         {
-                            double wny = r[1] * wall.x + r[4] * wall.y + r[7] * wall.z, wnz = r[2] * wall.x + r[5] * wall.y + r[8] * wall.z, wnx = r[0] * wall.x + r[3] * wall.y + r[6] * wall.z, vy1 = y + c * sx, vz1 = z - bb * sx, vn = x * wnx + vy1 * wny + vz1 * wnz, push = Math.Max(0, m / K * (6e3 * Math.Min(sunk, .1) - 90 * vn));
+                            double wny = r[1] * wall.x + r[4] * wall.y + r[7] * wall.z, wnz = r[2] * wall.x + r[5] * wall.y + r[8] * wall.z, wnx = r[0] * wall.x + r[3] * wall.y + r[6] * wall.z, vy1 = y + c * sx, vz1 = z - bb * sx, vn = x * wnx + vy1 * wny + vz1 * wnz, push = Math.Max(0, m / K * (6e3 * Math.Min(sunk, .1) - (90 + input->Swallow) * (vn - wall.x * input->Moves.x - wall.y * input->Moves.y - wall.z * input->Moves.z)));
                             double sxv = x - vn * wnx, syv = vy1 - vn * wny, szv = vz1 - vn * wnz, rub = .5 * push / (Math.Sqrt(sxv * sxv + syv * syv + szv * szv) + .02), lx = push * wnx - rub * sxv, ly = push * wny - rub * syv, lz = push * wnz - rub * szv; fx += lx; fy += ly; fz += lz; ty -= sx * lz; tz += sx * ly;
                         }
                     }
