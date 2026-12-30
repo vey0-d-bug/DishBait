@@ -32,7 +32,7 @@ if __name__=='__main__':
         if mode=='d': cam(at+[-.30,.02,.05],at+[0,-.03,0],38)
         if mode=='u': cam(at+[.12,.10,.30],at+[0,-.03,0],38)
     else:
-        B,Q,_=rod(43,0); arm('L_rod43','Bar'); arm(f'R_{k}43','Spool'); sun2(); s=B+Q@np.array([0,.0475,.37])
+        B,Q,_=rod(43,0); arm('L_rod43','Bar'); arm(f'R_{k}43','Knob' if k=='star' else 'Spool'); sun2(); s=B+Q@np.array([0,.0475,.37])
         if len(A)>6: loops(s,Q,float(A[6]),0)
         if mode=='e': fp.eye(25)
         if mode=='c': cam(s*.45+[.03,.05,0],s,34)

@@ -50,6 +50,10 @@ namespace Leviathan.Tests
                 float3 ride = Tip(1, 0, 0), press = Tip(1, 1, 0), off = Tip(0, 0, 0), push = Tip(1, 0, 1); Assert.Less(abs(ride.x), .0155f, "over the line"); Assert.That(Off(ride), Is.InRange(.024f, .040f), "rides"); Assert.Less(Off(press), Off(ride), "presses"); Assert.Greater(Off(off), Off(ride) + .005f, "lifted"); Assert.Greater(push.x, .015f, "the lever is on the right"); Assert.Less(distance(push, new float3(.0305f, .030f, -.024f)), .025f, "at the lever");
             }
         }
+        [Test] public void The_star_wheel_is_in_reach_at_every_angle_of_the_rod()
+        {
+            var f = new float[21]; var a = new ArmSolver(true); for (float lift = 15; lift <= 78; lift += 7) { quaternion q = Rod(lift); a.Restart(); var g = ArmHold.Star(ArmHold.Butt(lift) + rotate(q, new float3(0, ArmHold.SeatHeight, .37f)), rotate(q, ahead), rotate(q, new float3(0, 1, 0)), f); a.Solve(g); Assert.Less(distance(Held(a, g), g.Point), .001f); Assert.Less(a.Lean, .001f); Assert.Less(a.Strain, 8f); Person(a, "star wheel at " + lift); Assert.Greater(transform(a.Pose[ArmSolver.Hand], new float3()).x, g.Point.x, "the hand comes from the right"); }
+        }
         [Test] public void A_flounder_hangs_by_its_jaw_in_easy_reach([Values(.30f, .45f, .6f, .8f, 1.05f)] float size)
         {
             var f = new float[21]; ArmHold.ByTheMouth(7, out var jaw); quaternion turn = new FishHang().Pose(jaw.At); var a = new ArmSolver(false); var p = new ArmHold.FishPlace { At = FishHang.At(size), Along = rotate(turn, jaw.Along), Up = rotate(turn, jaw.Up), Wide = jaw.Wide * size }; var g = ArmHold.Jaw(p, f); a.Solve(g); a.Close(f); Assert.Less(distance(Held(a, g), g.Point), .001f); Assert.Less(a.Lean, .001f); Person(a, "jaw of " + size);

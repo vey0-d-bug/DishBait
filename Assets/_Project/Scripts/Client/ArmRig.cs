@@ -4,7 +4,7 @@ using UnityEngine;
 namespace Leviathan.Client
 {
     /// <summary>What a hand is doing. It takes the hand a moment to go from one to another.</summary>
-    public enum Grip { Rod, Net, Knob, Belly, Tail, Jaw, Spool }
+    public enum Grip { Rod, Net, Knob, Belly, Tail, Jaw, Spool, Star }
 
     /// <summary>One of the player's own arms on screen. ArmSolver finds the pose, this moves the bones, and picks the shapes of palm and sleeve that go with it.</summary>
     public sealed class ArmRig
@@ -24,7 +24,7 @@ namespace Leviathan.Client
         public void Hold(Grip g, Vector3 at, Vector3 along, float radius, Vector3 eye, Quaternion body, float dt, float within = Usual)
         {
             Take(g, eye, body, out var home, within); float3 p = home * (at - eye), way = home * along;
-            Close(g == Grip.Knob ? ArmHold.Knob(p, way, fingers) : ArmHold.Bar(ArmData.Bars, radius, p, way, false, fingers), g == Grip.Knob ? 1 : 0, dt);
+            Close(g == Grip.Knob || g == Grip.Star ? ArmHold.Knob(p, way, fingers) : ArmHold.Bar(ArmData.Bars, radius, p, way, false, fingers), g == Grip.Knob || g == Grip.Star ? 1 : 0, dt);
         }
         /// <summary>Behind the drift reel. spool: its middle, along: to the tip of the rod, up: to the side of the reel. The rest as in ArmHold.Thumb.</summary>
         public void HoldSpool(Vector3 spool, Vector3 along, Vector3 up, float on, float press, float lever, Vector3 eye, Quaternion body, float dt)

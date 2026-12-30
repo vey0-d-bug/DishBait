@@ -40,6 +40,8 @@ namespace Leviathan.Client
         public bool FreeSpool => open;
         /// <summary>The thumb on the spool, for the drawn hand: 0 = off it, 0.15 = rests on it, 0.6 = slows it, 1 = stops it.</summary>
         public float Thumb => On ? spool.Look(open) : 0;
+        /// <summary>How far the star wheel is turned: the drag, 0.05 to 1.</summary>
+        public float Drag => drag;
         /// <summary>A hooked fish is close enough to lead it over the net.</summary>
         public bool FishBeside => hooked && Rod.State == RigState.Out && Rod.LineOut < 5;
         /// <summary>Where the hands want the net to be.</summary>
@@ -300,7 +302,7 @@ namespace Leviathan.Client
 
         void DrawNet(float dt)
         {
-            if (net == null) return; if (!Sim.Net.TryGetNet(me, out var v)) { net.Hide(); return; } bool has = Sim.Fish.TryGetCatch(me, out var f) && f.Hold.Any; net.Show(v, has, f, Sim.Sea.Sample(v.Hoop.x, v.Hoop.z, Sim.Time).Height, RodView.Tide, dt);
+            if (net == null) return; bool out_ = Sim.Net.TryGetNet(me, out var v); if (!app.Player.NetMoves(ref v, out_, dt)) { net.Hide(); return; } bool has = Sim.Fish.TryGetCatch(me, out var f) && f.Hold.Any; net.Show(v, has, f, Sim.Sea.Sample(v.Hoop.x, v.Hoop.z, Sim.Time).Height, RodView.Tide, dt);
         }
 
         /// <summary>The sonar meets the real steel of the wrecks: their plates without the growth on them.</summary>
