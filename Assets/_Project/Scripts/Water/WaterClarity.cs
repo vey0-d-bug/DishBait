@@ -51,8 +51,8 @@ namespace Leviathan.Water
             return -(Quaternion.Euler(-elevationDegrees, 118f + (hour - 7.7f) * 14f, 0) * Vector3.forward);
         }
 
-        /// <summary>Daylight just under the surface, lux on a level square metre: sun and sky, less clouds, less what the surface throws back. Moon and stars at night.</summary>
-        public static float SurfaceLux(float elevationDegrees, float cloud, float rain, float moonPhase, float ripple)
+        /// <summary>Daylight just under the surface, lux on a level square metre: sun and sky, less clouds, less what the surface throws back. Moon and stars at night. sunShare = the part that comes straight from the sun.</summary>
+        public static float SurfaceLux(float elevationDegrees, float cloud, float rain, float moonPhase, float ripple, out float sunShare)
         {
             float s = Mathf.Sin(elevationDegrees * Mathf.Deg2Rad), sun = 0, sky;
             if (s > .01f) { float air = 1f / (s + .15f * MathF.Pow(elevationDegrees + 3.885f, -1.253f)); sun = 128000f * MathF.Exp(-.21f * air) * s; }
@@ -62,8 +62,11 @@ namespace Leviathan.Water
             // Waves let low sunlight in that a flat surface would throw back.
             float t = 1f - Mathf.Lerp(Fresnel(Mathf.Max(.01f, s)), Mathf.Min(.2f, Fresnel(Mathf.Max(.01f, s))), ripple);
             float direct = Mathf.Lerp(1f, .05f, cloud * cloud);
-            return Mathf.Max(night * clouds * .93f, (sun * (direct * t + (1 - direct) * .93f) + sky * .93f) * clouds);
+            float straight = sun * direct * t, day = straight + (sun * (1 - direct) + sky) * .93f, dark = night * .93f;
+            sunShare = day > dark ? straight / day : 0; return Mathf.Max(dark, day) * clouds;
         }
+
+        public static float SurfaceLux(float elevationDegrees, float cloud, float rain, float moonPhase, float ripple) => SurfaceLux(elevationDegrees, cloud, rain, moonPhase, ripple, out _);
 
         /// <summary>Share of light thrown back by a flat water surface. The argument is the sine of the sun's height.</summary>
         public static float Fresnel(float cosIn)

@@ -75,8 +75,9 @@ namespace Leviathan.Water
             {
                 AbsorptionPerMetre = a, ScatteringPerMetre = b, PhaseG = WaterClarity.PhaseG, TurbidityNtu = state.Ntu, SurfaceTempC = state.SurfaceTempC, DeepTempC = state.DeepTempC, ThermoclineDepth = state.ThermoclineDepth, ThermoclineWidth = WaterLayers.ThermoclineWidth,
                 MapOrigin = new float2(-Bed.Size / 2, -Bed.Size / 2), MapSize = Bed.Size, MapTexel = Bed.Size / (Bed.Resolution - 1), FlowOrigin = Currents.Origin, FlowSize = Currents.Size, TidePhase = tide, FlowScale = tide * TideStrength + state.WindCurrent / Reference, SurfaceDrift = WaterLayers.SurfaceDrift(state), SurfaceDriftDepth = WaterLayers.SurfaceDriftDepth, SalinityPpt = WaterLayers.SalinityPpt,
-                SunDirection = Weather.SunDirection, SurfaceLux = WaterClarity.SurfaceLux(sunHeight, w.Cloud, w.Rain, (float)(clock / WorldClock.SecondsPerDay % 29.53 / 29.53), ripple)
+                SunDirection = Weather.SunDirection, SurfaceLux = WaterClarity.SurfaceLux(sunHeight, w.Cloud, w.Rain, (float)(clock / WorldClock.SecondsPerDay % 29.53 / 29.53), ripple, out float sunShare)
             };
+            constants.SunShare = sunShare;
         }
 
         /// <summary>Metres of water over the reef, and the depth-averaged current there at the biggest spring flood in the baked map, m/s. Both follow from the files, so a new seabed needs no change here.</summary>
