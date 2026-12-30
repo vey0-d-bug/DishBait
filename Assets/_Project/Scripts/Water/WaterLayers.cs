@@ -60,8 +60,13 @@ namespace Leviathan.Water
         /// <summary>Drag of the sea surface on the wind. Large and Pond 1981.</summary>
         static float AirDrag(float wind) => wind < 11f ? .0012f : (.49f + .065f * Mathf.Min(wind, 26f)) * .001f;
 
-        /// <summary>Silt that waves lift off the bottom, and what rain washes out of the bay. Estimate, set so that a calm day shows a white disc down to about 7 m.</summary>
-        static float NtuTarget(in WeatherState w, float bedSpeed) => 1.5f + 1.8f * w.Rain + 30f * Mathf.Pow(Mathf.Max(0, bedSpeed - .08f), 1.5f);
+        /// <summary>
+        /// Clarity in dry weather. A diver sees a wreck from about 20 ft, at the upper end of the 15 to 20 ft that Divers Alert Network gives as the New Jersey average. Mike's wish: murky as it should be there,
+        /// but not to the letter. 1.5 would be 16 ft.
+        /// </summary>
+        public const float DryNtu = 1.1f;
+        /// <summary>Silt that waves lift off the bottom, and what rain washes out of the bay. Estimate. The .4 brings rain and storms to the same murk as with 1.5 in dry weather.</summary>
+        static float NtuTarget(in WeatherState w, float bedSpeed) { float stirred = 1.8f * w.Rain + 30f * Mathf.Pow(Mathf.Max(0, bedSpeed - .08f), 1.5f); return DryNtu + stirred + .4f * Mathf.Clamp01(stirred); }
 
         /// <summary>hours = hours on the world clock. depth = metres of water over the reef. bedSpeed = rms speed of the waves' sway at the bottom.</summary>
         public static void Step(ref WaterState s, float hours, in WeatherState w, float depth, float bedSpeed, float sunHeight)

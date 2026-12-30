@@ -29,6 +29,16 @@ Nothing here is tied to one depth. `ReefWater.Depth` is the average over the wre
 
 The warm layer does not get thinner over a shallower bottom, because wind and sun set it. Off Tuckerton the cold water reaches in to 12 m when the wind blows up the coast (Chant and others 2004, http://codar.com/images/about/2004Chant_JGR.pdf). So on a 50 ft bottom the wind of the last day or two decides how cold the flounder lie, and a storm mixes the water to the bottom. How far each wind moves the layer is an estimate that keeps it inside the 5 to 14 m measured off Tuckerton.
 
+## Visibility
+
+| At 50 ft, noon | Diver sees a wreck | Pale bait | Flounder sees a drifting squid strip | Light at the bottom |
+|---|---|---|---|---|
+| Dry weather, 1.1 NTU | 20 ft | 21 ft | 22 ft | 4,200 lux |
+| Rainy day, 2.7 NTU | 9 ft | 9 ft | 8 ft | 370 lux |
+| Hurricane, 5.8 NTU | 5 ft | 4 ft | 3 ft | 30 lux |
+
+These are calculated, not seen on screen. Wrecks follow the published diver rule, 4.8 / (light lost per metre). Baits follow the shared light formulas, and for the flounder the fish module's own sight code. Divers Alert Network gives 15 to 20 ft as the New Jersey average (https://dan.org/alert-diver/article/new-jersey-the-underwater-garden-state/). The number to change is `WaterLayers.DryNtu`; rain and storms add to it.
+
 ## What it replaces on the reef
 
 - `WorldClock.TideAt` and `BoatDrift`'s tide input. The old tide peaks at 0.62 m/s, three to five times what is measured off New Jersey.
