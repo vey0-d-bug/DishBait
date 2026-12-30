@@ -145,8 +145,8 @@ Estimates: strength of the urge and how fast it grows and wears out, best pace a
 | Lift after the take, of 8 hooked | 0.1 s 0, 0.3 s 0, 0.9 s 7, 1.5 s 7, 4 s 0 |
 | Noise 7 m away, of 20 fresh fish that still took | none 15, a mild knock (158 dB) 15, a hard bang (188 dB) 0, the same bang by white water 15. The levels are test inputs, not measured wading |
 | 60 salmon for 15 minutes | 129 leaps, 70 at the falls. 15 went up the ladder, none over the 3 m fall |
-| Hook to beaten and within 4.2 m on the real fly rod, rod lowered on leaps | 2 kg 30 and 34 s, 4 kg 84 and 118 s, 6 kg 140 to 155 s, 10 kg 162 to 182 s. 12 fish, all landed |
-| The same with a tight line on every leap | 4 kg 1 of 2 lost, 6 kg 1 of 4, 10 kg 1 of 4 |
+| Hook to beaten and within 4.2 m on the real fly rod, rod lowered on leaps | 2 kg 30 and 34 s, 4 kg 84 and 118 s, 6 kg 115 to 139 s, 10 kg 124 to 137 s. 12 fish, all landed |
+| The same with a tight line on every leap | 4 kg 1 of 2 lost, 6 kg 0 of 4, 10 kg 1 of 4 |
 | Time | 60 salmon and 4 flies 0.13 ms a tick alone, 0.37 beside every other test; .NET, without Burst, test river included |
 
 ### Results in the Big Falls river
@@ -159,8 +159,9 @@ Estimates: strength of the urge and how fast it grows and wears out, best pace a
 | Where they rest (10, 50, 90 %) | current 0.18, 0.32, 0.47 m/s; depth 1.4, 2.4, 3.7 m |
 | 40 and 100 m3/s, measured before the mix of days changed | 143 and 135 leaps; 0 and 1 up the ladder. Its steps suit about 70 m3/s |
 | Time | 0.19 ms a tick with an angler near, 0.09 without; .NET, without Burst |
-| Whole fights, rod lowered on leaps, 5 each | 2 kg 38 to 54 s, twice 124 and 145 s; 4 kg 1 landed at 114 s, 2 lost, 2 unfinished; 6 kg 125 to 153 s, all landed; 10 kg 166 and 173 s, 2 lost, 1 unfinished |
-| The same with a tight line | 2 kg 4 of 5 lost, 4 kg 3, 6 kg 2 and 2 unfinished, 10 kg 3 |
+| Whole fights, rod lowered on leaps, 5 each | 2 kg 38 to 54 s, twice 124 and 145 s; 4 kg 1 landed at 114 s, 2 lost, 2 unfinished; 6 kg 119 and 136 s, 1 lost, 2 unfinished; 10 kg 107 to 144 s, all landed |
+| The same with a tight line | 2 kg 4 of 5 lost, 4 kg 3, 6 kg 3 and 1 unfinished, 10 kg 4 |
+| Whole trips on `big-falls` 43b5be2 (`Tools/triptests/run.sh`), fresh fish, hook to net | 2 kg 42 to 62 s, 6 of 7 landed; 4 kg 93 to 161 s, 8 of 9; 6 kg 51 to 209 s, 6 of 9; 10 kg 178 to 382 s, middle 235 s, 10 of 16 |
 
 "Unfinished" is after 5 minutes: a beaten fish slid down the current and the scripted angler, stopped by deep water or rock, couldn't follow it. The two slow 2 kg fish are the same case. Five fish a size is too few for a loss rate.
 
@@ -169,7 +170,8 @@ Estimates: strength of the urge and how fast it grows and wears out, best pace a
 - The fights were timed with a scripted angler, and end when a beaten fish is within 4.2 m, not in the net. The script holds a loose loop of line until it lifts, 1.1 s after the take: with a tight line the fish feels the rod while it turns and spits the fly. A person will do better or worse.
 - A 4 kg fish takes a bit over a minute and a half, less than the 2 minutes meant for big fish.
 - How much a leap on a tight line tears the hook hole (`Mouth.InTheAir`) was tuned on the real rod, whose bend takes much of the jerk.
-- `FlySim` can't wind loose line back onto the reel, so a fish that runs takes the stripped line against the hand first.
+- These fights don't wind loose line back onto the reel, so a fish that runs takes the stripped line against the hand first. `FlySim` can wind it on `big-falls` (`LineHand.Reel`), and the whole trips do.
+- Some 10 kg fish still take over 4 minutes to the net. Endurance stops growing at 80 s of full effort (`River.Lasts`), from about 5 kg up.
 - Never compiled in Unity or with Burst.
 - The falling water in `Falls` was read by the fish, but how hard it pushes a leaping one is an estimate.
 
