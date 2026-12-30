@@ -20,7 +20,7 @@ One hand holds the net, so the reel stands still while it is out. Reel the fish 
 - **No rule says when a fish is caught.** The hoop is a real opening with a mesh bag behind it. Mouth, middle and tail of the fish each count as inside only if they passed through the hoop, and count as outside again when they leave the same way. The mesh pushes on the fish's skeleton through the wall contacts that steel already uses. Middle and one end inside and the bag at the rail for 0.4 s: landed. Out of the water a rim can't hold a fish by one end, so a fish with only its head or tail in falls out.
 - **The net has weight.** The hand pulls with at most 130 N, water holds the mesh back, and a fish in the bag weighs what it weighs out of the water. The bag hangs square to the handle, so its opening faces the fish while the net reaches down. Hands swing the hoop at 2 m/s at most, which is two hands 0.8 m apart moving 0.55 m/s on a 3 m lever; under water the drag of the mesh stops an arm at about the same speed. Held further out, it can't reach as deep.
 - **The hoop bumps against the hull**, from the shape in `TryGetHull`, and reports `Knock`. The bag, the handle and the fish don't collide with the hull.
-- **The last run.** Below 0.45 of its fast muscle, a hooked fish within 4 m of the surface looks for the boat and for people with the same sight as a free fish. When it makes one out, it finds a last reserve and runs. The hoop or mesh touching it from outside does the same. Four times at most, each weaker. No dice, and it isn't told where the net is.
+- **The last run.** Once it is tired (0.25 of its fast muscle left for a small fish, 0.6 for a trophy), a hooked fish within 4 m of the surface looks for the boat and for people with the same sight as a free fish. When it makes one out, it finds a last reserve and runs. The hoop or mesh touching it from outside does the same (`Fight.JabRuns`). The boat: once for a small fish, up to four times for a trophy, each weaker (`FishSpecies.LastRuns`, `LastReserve`). A fish that got more than 2.5 m down again can take fright at the boat again. The hoop gives a small fish one run more, so careful netting is quicker. No dice, and it isn't told where the net is.
 - **A hooked fish is more easily alarmed than a free one.** Since d06ed6e a free fish ignores a boat that only drifts overhead. A hooked fish close to the surface is being pulled towards the hull, so seeing it is enough.
 - **Losing it.** Slack line lets the hook fall out, too much pull tears it out, a worn line breaks. New: a swinging head works the hole wider. In the water only the pull above 0.4 of what the lip can carry does that (`Mouth.Rough`, `Mouth.Easy`), so a careful line costs next to nothing. Out of the water the fish hangs on the hook with its weight and every swing counts (`Mouth.Working`), so hauling it up without a net loses it. Also new: a hoop that hits the line or the head knocks on the hook (`LandingNet.Knock`). A hook that was swallowed holds far better than one in the lip. In the bag the hook no longer matters: when the line breaks or is reset, the fish stays in the net (`HookedView.LineGone`), can still be landed, and is free when it leaves the bag. Landing it then leaves the next cast alone.
 - **The boat is only read.** The net is worked out from the angler's seat and the boat's state, so it also works on a boat that another PC runs, and on foot.
@@ -110,3 +110,14 @@ Net size, reach (3 m from the shoulder), hand strength, hand speed and water dra
 ## Not in this version
 
 Netting a friend's fish, a gaff, lifting small fish by the line, the net catching on hook or line, the line wrapping round the hull, and fish seeing the net before it touches them.
+
+## Pace of a fight
+
+Small fish are quick, big ones are a battle. All of it is in `FishSpecies`, by weight against `TrophyKg` (flounder 4.5 kg, sea bass 2.3 kg), and counts only on the hook, so free fish and bites don't change.
+
+- `Stamina`: how long the fast muscle lasts, 0.35 to 1.9 times `WhiteSeconds`.
+- `LastRuns`, `LastReserve`: runs from the boat or the net.
+- `TackleAssist.StopForNet`, on by default: with a fish on, winding stops with 1.3 rod lengths of line out. With less line, a raised rod lifts the fish out of the water and a lowered one holds it out of the net's reach.
+- **For the game:** start the player's drag at .28 (about 5.5 lb) instead of .35, in `ReefPlay`. At .35 a trophy never takes line for long.
+
+Checked with `Tools/fightbench`: the real reef water at 50 ft and a scripted player who reels, eases off when the drag slips and nets the fish alone. It isn't a person. The results are in its README.

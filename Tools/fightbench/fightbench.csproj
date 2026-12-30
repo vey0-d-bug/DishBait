@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><Src Condition="'$(Src)'==''">../..</Src><DefineConstants>$(DefineConstants);$(Extra)</DefineConstants><Fish Condition="'$(Fish)'==''">$(Src)/Assets/_Project/Scripts/FishSim</Fish><Tack Condition="'$(Tack)'==''">$(Src)/Assets/_Project/Scripts/Tackle</Tack><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><AllowUnsafeBlocks>true</AllowUnsafeBlocks><EnableDefaultCompileItems>false</EnableDefaultCompileItems><Nullable>disable</Nullable><LangVersion>9.0</LangVersion><NoWarn>CS0436;CS0162;CS0649;CS0169;CS0414;CS8981;CS1591;CS0219</NoWarn><InvariantGlobalization>true</InvariantGlobalization><TieredPGO>true</TieredPGO></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Maths)/Unity.Mathematics/**/*.cs" Exclude="$(Maths)/Unity.Mathematics/math_unity_conversion.cs" />
+    <Compile Include="$(Reef)/Assets/_Project/Scripts/Water/*.cs" Exclude="$(Reef)/Assets/_Project/Scripts/Water/WaterGpu.cs" />
+    <Compile Include="$(Reef)/Assets/_Project/Scripts/Contracts/*.cs" />
+    <Compile Include="$(Reef)/Assets/_Project/Scripts/Core/Bathymetry.cs;$(Reef)/Assets/_Project/Scripts/Core/Environment.cs;$(Reef)/Assets/_Project/Scripts/Core/WorldLayout.cs;$(Reef)/Assets/_Project/Scripts/Core/Rng.cs" />
+    <Compile Include="$(Fish)/*.cs" />
+    <Compile Include="$(Tack)/*.cs" /><Compile Include="$(Src)/Assets/_Project/Scripts/Landing/*.cs" />
+    <Compile Include="*.cs" />
+  </ItemGroup>
+</Project>
