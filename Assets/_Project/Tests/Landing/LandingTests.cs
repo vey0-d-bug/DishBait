@@ -93,21 +93,21 @@ namespace Leviathan.Tests.Landing
             Console.WriteLine($"landed {landed}, lost {lost}, still on {open}; net at most {fastest:F1} m/s past the deck; longest a fish hung in a raised net {longest:F1} s\n" + string.Join("\n", said)); Assert.GreaterOrEqual(landed, 16); Assert.Less(fastest, 3.5f); Assert.Less(longest, 5f, "it comes aboard or falls out");
         }
 
-        /// <summary>The same fish, handled badly: hauled up on a locked drag without a net, or the net swept at it.</summary>
-        [TestCase("haul")] [TestCase("stab")] public void Bad_handling_loses_fish(string how)
+        /// <summary>The same fish, handled badly: hauled up on a locked drag without a net, or the net swept at it. A swept net costs the fish mostly because it never goes in; the hook comes out of a lip in about 1 fight in 4 (6 of 19 here), so that needs many fights to tell.</summary>
+        [TestCase("haul", 6, 2)] [TestCase("stab", 24, 2)] public void Bad_handling_loses_fish(string how, int fights, int least)
         {
-            var sizes = new[] { 0.6f, 1.4f, 3f }; var swells = new[] { 3.5f, 5f }; int landed = 0, lost = 0; var said = new string[6];
-            System.Threading.Tasks.Parallel.For(0, 6, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 3 }, i =>
+            var sizes = new[] { 0.6f, 1.4f, 3f }; var swells = new[] { 3.5f, 5f, 4f, 6f, 3.25f, 4.5f, 5.5f, 3.75f }; int landed = 0, lost = 0; var said = new string[fights];
+            System.Threading.Tasks.Parallel.For(0, fights, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 3 }, i =>
             {
-                using var s = Beside(1, 0.35f); s.Period = swells[i % 2]; s.Hook(sizes[i / 2], true); if (how == "haul") s.Rod.Assist &= ~TackleAssist.StopForNet; s.BringUp(); double up = s.Now; // with the help on, the reel won't haul a fish out of the water
+                using var s = Beside(1, 0.35f); s.Period = swells[i / 6 * 2 + i % 2]; s.Hook(sizes[i % 6 / 2], true); if (how == "haul") s.Rod.Assist &= ~TackleAssist.StopForNet; s.BringUp(); double up = s.Now; // with the help on, the reel won't haul a fish out of the water
                 s.Run(120, () => s.Caught.Count > 0 || !s.On, () =>
                 {
                     s.Lead(); if (how == "haul") { s.Drag = 1; s.Crank = 70; s.Raise = 80; }
                     if (how == "stab") { var f = s.Look(); float beat = (float)(s.Now % 1.2); s.HasNet = true; s.Want = new NetInput { Held = true, Side = math.clamp(math.dot(f.Mouth - s.Feet, s.Right) + (beat < 0.6f ? 0.6f : -0.6f), -1.4f, 1.4f), Out = math.clamp(math.dot(f.Mouth - s.Feet, s.Ahead), 0.6f, 2.3f), Lift = 0.45f }; }
                 });
-                if (s.Caught.Count > 0) System.Threading.Interlocked.Increment(ref landed); else if (!s.On && s.Now - up > 1) System.Threading.Interlocked.Increment(ref lost); said[i] = $"  bad {how} {sizes[i / 2]} kg {(s.Caught.Count > 0 ? "landed" : s.On ? "still on" : "lost")} after {s.Now - up:F0} s";
+                if (s.Caught.Count > 0) System.Threading.Interlocked.Increment(ref landed); else if (!s.On && s.Now - up > 1) System.Threading.Interlocked.Increment(ref lost); said[i] = $"  bad {how} {sizes[i % 6 / 2]} kg {(s.Caught.Count > 0 ? "landed" : s.On ? "still on" : "lost")} after {s.Now - up:F0} s";
             });
-            Console.WriteLine($"landed {landed} lost {lost} handled badly: {how}\n" + string.Join("\n", said)); Assert.GreaterOrEqual(lost, 2);
+            Console.WriteLine($"landed {landed} lost {lost} handled badly: {how}\n" + string.Join("\n", said)); Assert.AreEqual(0, landed, "a fish handled like this never comes aboard"); Assert.GreaterOrEqual(lost, least);
         }
 
         [TestCase(false)] [TestCase(true)] public void A_fish_in_the_bag_stays_there_when_the_line_goes(bool recast)
