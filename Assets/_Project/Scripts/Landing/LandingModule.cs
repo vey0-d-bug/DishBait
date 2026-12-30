@@ -31,7 +31,7 @@ namespace Leviathan.Landing
     /// </summary>
     public sealed class LandingModule : ISimModule, ILandingNetSource
     {
-        sealed class Hand { public uint Id; public LandingNetBody Net; public NetInput Want; public bool Mate, Bagged, WasWet, HadFish; public int Runs; public float Aboard, Quiet, Idle; public LandingNetState State; public bool Show; }
+        sealed class Hand { public uint Id; public LandingNetBody Net; public NetInput Want; public bool Mate, Bagged, WasWet, HadFish; public int Runs; public float Aboard, Quiet, Idle, Clear; public LandingNetState State; public bool Show; }
         const uint NoFish = 0xFFFFFFFF;
         public const float AboardSeconds = 0.4f; // how long the bag has to be up with the fish in it
         readonly ILandingContext ctx; readonly TackleModule tackle; readonly FishModule fish; readonly List<Hand> hands = new List<Hand>(); readonly AnglerSeat[] seats = new AnglerSeat[64]; readonly BoatState[] boats = new BoatState[64]; uint world; bool started;
@@ -79,7 +79,7 @@ namespace Leviathan.Landing
 
             // The deck is where it is now; the net then swings to where it will be at the end of this tick's micro steps.
             float load = on && f.Hold.Middle ? f.Kg * 9.81f * math.saturate(1f - f.Wet) : 0f; h.Net.Step(want, feet, up, right, ahead, deck, surface, ctx.Water.Sample(new float3(h.Net.Position.x, math.min(h.Net.Position.y, -0.1f), h.Net.Position.z)).Flow, load, dt);
-            if (aboard && ctx.TryGetHull(seat.BoatId, out var hull) && h.Net.KeepOff(hull, boat.Position, boat.Rotation, deck) > 0.4f) Raise(h, LandingEvent.Knock);
+            h.Clear += dt; if (aboard && ctx.TryGetHull(seat.BoatId, out var hull)) { float hit = h.Net.KeepOff(hull, boat.Position, boat.Rotation, deck); if (hit > 0.4f && h.Clear > 0.3f) Raise(h, LandingEvent.Knock); if (hit > 0f) h.Clear = 0; } // leaning on the side is one knock
             float3 hoop = SpaceFormulas.In(feet, turn, h.Net.Position); quaternion back = SpaceFormulas.Back(turn); bool first = !h.Show;
             h.State = new LandingNetState { Time = time, AnglerId = h.Id, FishInside = on && f.Hold.Head && f.Hold.Middle ? f.FishId : NoFish, HoopPosition = hoop, HoopVelocity = first ? default : (hoop - h.State.HoopPosition) / dt, HoopRotation = SpaceFormulas.Turn(back, h.Net.Rotation), GripPosition = SpaceFormulas.In(feet, turn, h.Net.Grip), LoadN = h.Net.LoadN, InHand = 1 }; h.Show = true;
             bool wet = h.Net.Position.y < surface; if (wet && !h.WasWet) Raise(h, LandingEvent.Splash); h.WasWet = wet; if (!on || f.Contact != HookContact.Hooked) return;

@@ -60,6 +60,7 @@ One hand holds the net, so the reel stands still while it is out. Reel the fish 
 | The same 5, the net swept at them | 3 lost, 2 still on after 120 s, none landed |
 | Fastest hoop in the 24 fights | 3.2 m/s past the deck, with the boat's roll and the spring of the arm in it |
 | Longest time a fish hung in a raised net without being landed | 1.0 s |
+| The architecture review's own fights on the real reef water, calm, storm, and storm with the hull | 18 hooked, 15 landed, 3 lost, no faults. Hoop at most 4.9 m/s past the boat, fish hung for 1.2 s at most |
 | Hoop swept along a 3 m wide hull | never inside it, and the fish is still landed |
 | Fish that sees the boat | runs again; in the dark it doesn't |
 | Angler on a boat run by another PC, fish sent over | landed |
