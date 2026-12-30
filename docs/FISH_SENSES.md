@@ -354,3 +354,20 @@ At 70 rpm the drifting line is too slack for the lift alone, so the hook often d
 Fish push each other aside (`Bodies.cs`, `FishModule.Apart`). Each is a spindle with an oval section, thickest a third of the way back. Before, only a cruising school kept its distance, and fish after the same bait swam through each other. A hooked fish and a flat one that lies still don't give way; one under the sand isn't in the way. Eight schools of 12 round one bait: of the pairs within half a metre, 83 % were more than 2 cm in each other before, 3 % now (deepest 17 cm and 10 cm). `FishModule.Solid = false` switches it off for comparing.
 
 A hooked fish could slip under a plate that stands on the sand, because the sand gives way under a fish that is pulled into it: 36 of 240 tries. A head pressed into the sand now meets the steel at the height of the sand: 0 of 240.
+
+## Jigs: snaps that never counted
+
+A fish closes its mouth on the middle of a bait. The rod code then put the hook, 5 to 7 cm further up on a long soft bait, into that mouth within one step. On a tight line that was a jerk of about 30 N, and the bait was out again in the same moment. Half to two thirds of all snaps at a worked jig were lost that way and nearly all at one held still. `TackleSim.SolveStep` now draws the hook in at 0.5 m/s [E].
+
+Flounder that bite within 60 s, one fish at a time:
+
+| | Before | Now |
+|---|---|---|
+| Six dressed jigs, worked, fish 1.5 m away | 81 of 360 | 143 of 360 |
+| Three dressed jigs, worked, 1.5 m | 47 of 300 | 85 of 300 |
+| The same three held still, 1.5 m | 9 of 300 | 75 of 300 |
+| The same three, worked, 3.5 m | not measured | 82 of 180 |
+| The same three held still, 3.5 m | not measured | 36 of 180 |
+| Three-way rig as sold, worked, 1.5 m | 9 of 60 | 9 of 60 |
+
+With the old way of turning, over the nose, fewer snaps were lost to the jerk (half instead of two thirds), so 112 of 360 bit. It was not better hunting: with the hook drawn in, the old way gives 162.

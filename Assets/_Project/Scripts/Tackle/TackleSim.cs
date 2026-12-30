@@ -331,10 +331,14 @@ namespace Leviathan.Tackle
             for (int i = 0; i < happened.Count; i++) Raised?.Invoke(this, happened[i]); happened.Clear();
         }
 
+        const double DrawnIn = 0.5; double3 toHook; bool inMouth; // m/s, how fast a hook goes from beside the mouth into it [E]
         void SolveStep(double time, double h, in AnglerControlInput input, bool mouth)
         {
             c->H = h; c->Axis = axis; c->R[0] = butt + axis * Setup.Rod.Handle; c->ReelPoint = butt + axis * Setup.Rod.ReelAt; int hook = CoreData.Hook, nr = c->RodCount;
-            if (mouth) { held[hook] = 0; c->PinK[hook] = PinStiff; c->PinAt[hook] = fishNow.MouthPosition; } else if (held[hook] <= 0) c->PinK[hook] = 0;
+            if (mouth)
+            {   // The mouth closes on the middle of the bait, and the hook of a long one is still a few centimetres away. It is drawn in from there: put into the mouth at once, it would jerk a tight line hard enough to lose the fish.
+                if (!inMouth) toHook = c->X[hook] - (double3)fishNow.MouthPosition; double gap = math.length(toHook); toHook = gap < 1e-6 ? default : toHook * (math.max(0, gap - DrawnIn * h) / gap); held[hook] = 0; c->PinK[hook] = PinStiff; c->PinAt[hook] = (double3)fishNow.MouthPosition + toHook;
+            } else if (held[hook] <= 0) c->PinK[hook] = 0;
 
             for (int i = 0; i <= c->Top; i++) // the bottom under each node, bumps included for the rig
             {
@@ -346,7 +350,7 @@ namespace Leviathan.Tackle
             c->LineSpeed = math.lerp(c->LineSpeed, c->SpoolV, 0.2); spin += math.max(c->SpoolV, spoolSpeed) * h / Setup.Reel.Radius(c->S + LineOut, Setup.Main.Diameter);
 
             Snags(h, mouth); Breaks(h); if (State != RigState.Lost || c->Top > CoreData.Swivel) Regrid(h);
-            Readings(time, h, input, mouth, sinkerWas);
+            Readings(time, h, input, mouth, sinkerWas); inMouth = mouth;
         }
 
         /// <summary>Line left beyond the tip for the net, in rod lengths. With less, a raised rod lifts the fish out of the water and a lowered one holds it out of the net's reach. [E]</summary>
