@@ -99,7 +99,7 @@ namespace Leviathan.Tackle
         public void Sense(IWaterField water, ISurfaceField surface, float3 air, double time)
         {
             int n = c->Top + 1; wind = air; for (int i = 0; i < n; i++) ask[i] = (float3)c->X[i]; water.Sample(new ReadOnlySpan<float3>(ask, 0, n), new Span<WaterColumnSample>(told, 0, n));
-            for (int i = 0; i < n; i++) { stream[i] = told[i].Flow; bedY[i] = -told[i].Depth; level[i] = bedY[i] > 0 ? Far : surface.Sample(ask[i].x, ask[i].z, time).Height; }
+            for (int i = 0; i < n; i++) { stream[i] = told[i].Flow; bedY[i] = -told[i].Depth; double top = surface.Sample(ask[i].x, ask[i].z, time).Height; level[i] = top > bedY[i] + 0.002 ? top : Far; } // y = 0 means nothing here: above a falls the bed lies higher than that
         }
 
         // ---- drawing -------------------------------------------------------------------------------------------------
