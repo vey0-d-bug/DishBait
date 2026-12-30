@@ -63,16 +63,16 @@ namespace Leviathan.Reef
         public void SetHull(uint boat, HullShape shape) => hulls[boat] = shape;
         public void SetNet(uint angler, in NetInput want) { netAngler = angler; net = want; }
 
-        /// <summary>Runs the ticks that are due. Bodies and boats move evenly between the last frame and this one, so a rod isn't jerked along at the frame rate.</summary>
+        /// <summary>Runs the ticks that are due. Each tick gets bodies and boats as they were at its own moment between the last frame and this one, so a rod moves as evenly at 45 or 144 frames a second as at 60.</summary>
         public int Advance(float dt)
         {
-            if (dt <= 0) return 0; owed += dt; int due = (int)(owed / Tick); if (due > MostTicks) { owed = MostTicks * Tick; due = MostTicks; } if (due == 0) { Rods.Step(SimLoops.Frame, Time, dt); return 0; } var clock = System.Diagnostics.Stopwatch.StartNew(); double before = 0;
-            for (int i = 1; i <= due; i++) { One(due == 1 ? 1 : i / (float)due, due * Tick); double ms = clock.Elapsed.TotalMilliseconds; worst = Math.Max(worst, ms - before); before = ms; } owed -= due * Tick; Fish.Step(SimLoops.Frame, Time, dt); Rods.Step(SimLoops.Frame, Time, dt); LastMs = clock.Elapsed.TotalMilliseconds; return due;
+            if (dt <= 0) return 0; double from = owed; owed += dt; int due = (int)(owed / Tick); bool hitch = due > MostTicks; if (hitch) { owed = MostTicks * Tick; due = MostTicks; } if (due == 0) { Rods.Step(SimLoops.Frame, Time, dt); return 0; } var clock = System.Diagnostics.Stopwatch.StartNew(); double before = 0;
+            for (int i = 1; i <= due; i++) { One(hitch ? i / (float)due : (float)Math.Clamp((i * (double)Tick - from) / dt, 0, 1)); double ms = clock.Elapsed.TotalMilliseconds; worst = Math.Max(worst, ms - before); before = ms; } owed -= due * Tick; Fish.Step(SimLoops.Frame, Time, dt); Rods.Step(SimLoops.Frame, Time, dt); LastMs = clock.Elapsed.TotalMilliseconds; return due;
         }
 
-        void One(float share, float span)
+        void One(float share)
         {
-            double t = Time; Between(share, span); foreach (var b in bodiesAt.AsSpan(0, bodies)) Hold(b);
+            double t = Time; Between(share); foreach (var b in bodiesAt.AsSpan(0, bodies)) Hold(b);
             Roster.Set(bodiesAt.AsSpan(0, bodies), boatsAt.AsSpan(0, boats), Sea.Weather.SunDirection, t, session.WorldNumber);
             // The order of the tick: water, tackle, fish, landing, then the fine steps, and touch last.
             if (ticks % (SimRates.MesoHz / SimRates.MacroHz) == 0) { float h = 1f / SimRates.MacroHz; Sea.Step(SimLoops.Macro, t, h); Fish.Step(SimLoops.Macro, t, h); }
@@ -84,7 +84,7 @@ namespace Leviathan.Reef
         /// <summary>One ping. Thirty times a second, with the picture, never on a server.</summary>
         public void Ping(float dt) => Screen?.Step(SimLoops.Sonar, Time, dt);
 
-        void Between(float k, float span)
+        void Between(float k)
         {
             for (int i = 0; i < boats; i++)
             {

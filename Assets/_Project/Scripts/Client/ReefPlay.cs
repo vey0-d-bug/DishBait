@@ -84,10 +84,12 @@ namespace Leviathan.Client
         static bool IsNew(SpeciesId s) => FishSpecies.Get((ushort)s) != null;
         /// <summary>An old fish that the new simulation has taken over isn't drawn, unless an AI angler has it on the line.</summary>
         public bool Replaces(in FishState f) => On && IsNew(f.Species) && f.Mode != FishMode.Hooked;
+        /// <summary>How many of a kind, and in which circle. These numbers set the pace of the fishing. -reeffish 2 doubles them, for trying out.</summary>
+        static (int Count, float2 Centre, float Radius) Crowd(SpeciesDef d) => d.Id switch { SpeciesId.BlackSeaBass => (More(48), new float2(4, 12), 45), /* round the wrecks */ _ => (More(d.Population), default, 130) };
+        static int More(int n) { var a = Environment.GetCommandLineArgs(); int i = Array.IndexOf(a, "-reeffish"); return i >= 0 && i + 1 < a.Length && float.TryParse(a[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float k) ? Mathf.Clamp(Mathf.RoundToInt(n * k), 0, 1000) : n; }
         void Stock()
         {
-            var stock = new List<ReefStock>(); foreach (var d in Species.All) if (Array.IndexOf(d.Sectors, SectorId.JerseyReef) >= 0 && FishSpecies.Get((ushort)d.Id) is { } kind) stock.Add(new ReefStock { Kind = kind, Count = d.Population, TypicalKg = d.TypicalKg, MinKg = d.MinKg, MaxKg = d.MaxKg });
-            Sim.Populate(stock, default, 130, app.Net.SeaSeed ^ 0x51AB1E); // the same number of fish as before, but round the wrecks, where the boats drift
+            foreach (var d in Species.All) if (Array.IndexOf(d.Sectors, SectorId.JerseyReef) >= 0 && FishSpecies.Get((ushort)d.Id) is { } kind) { var (count, centre, radius) = Crowd(d); Sim.Populate(new[] { new ReefStock { Kind = kind, Count = count, TypicalKg = d.TypicalKg, MinKg = d.MinKg, MaxKg = d.MaxKg } }, centre, radius, app.Net.SeaSeed ^ 0x51AB1Eu + (uint)d.Id * 977); }
         }
 
         // ---- the frame -----------------------------------------------------------------------------------------------------
@@ -211,7 +213,7 @@ namespace Leviathan.Client
         }
         void OnNet(uint angler, LandingEvent e)
         {
-            if (angler != me) return; switch (e) { case LandingEvent.LastRun: Say("It saw the boat. Let it run.", 2.5f); break; case LandingEvent.InTheBag: Say("It's in the net. Lift!", 2); break; case LandingEvent.SlippedOut: Say("It slipped out of the net.", 2); break; case LandingEvent.Lost: Say("It got off.", 3); break; }
+            if (angler != me) return; switch (e) { case LandingEvent.LastRun: Say("It's running again. Let it go.", 2.5f); break; case LandingEvent.InTheBag: Say("It's in the net. Lift!", 2); break; case LandingEvent.SlippedOut: Say("It slipped out of the net.", 2); break; case LandingEvent.Lost: Say("It got off.", 3); break; }
         }
         void OnLanded(LandedFish f)
         {
@@ -220,7 +222,7 @@ namespace Leviathan.Client
         }
         void Book(uint id, SpeciesId species, float kg) => app.Server.Run(w => { if (w.Players.TryGetValue(id, out var p)) p.Session.LandElsewhere(Ecosystem.Guest(Species.Get(species), kg)); });
         /// <summary>One comes for every one that is taken, so the reef doesn't empty.</summary>
-        void Newcomer(SpeciesId s) { var d = Species.Get(s); Sim.Fish.Populate(FishSpecies.Get((ushort)s), 1, default, 130, d.TypicalKg, d.MinKg, d.MaxKg, app.Net.SeaSeed + ++born * 6151); }
+        void Newcomer(SpeciesId s) { var d = Species.Get(s); var (_, centre, radius) = Crowd(d); Sim.Fish.Populate(FishSpecies.Get((ushort)s), 1, centre, radius, d.TypicalKg, d.MinKg, d.MaxKg, app.Net.SeaSeed + ++born * 6151); }
         /// <summary>Keep or let go. True when the fish was one of ours.</summary>
         public bool Resolve(bool keep)
         {
