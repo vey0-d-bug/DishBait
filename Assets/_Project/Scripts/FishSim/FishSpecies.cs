@@ -14,9 +14,11 @@ namespace Leviathan.FishSim
         // Body
         public float LengthCoeff;                 // kg = LengthCoeff * metres^3
         public float DepthShare, WidthShare;      // back-to-belly and side-to-side size as a share of length
-        public bool Flat;                         // lies on its side on the bottom
+        public bool Flat;                         // lies flat on the bottom
+        public BodyPlan Plan;                     // outline and swimming for the skeleton
         public float BladderShare;                // swim bladder radius as a share of length, 0 = none
         public float ExcessWeight;                // share of its weight that the water does not carry
+        public float NoseAt = 0.47f, MouthAt = 0.47f, EyeAt = 0.40f, AimAt = 0.45f; // how far ahead of its middle, as shares of length. Its middle is where its weight is: in a skate that is the disc. AimAt: the point it steers onto the bait
 
         // Sight
         public float2 ConePeakNm, ConeWeight;     // the two colour channels
@@ -38,6 +40,7 @@ namespace Leviathan.FishSim
 
         // Smell, in units of OdorSample.Concentration
         public float SmellFed, SmellStarved;
+        public bool ByNose;                       // finds food by scent alone: slows down where it is strong and sweeps back when it has passed it
 
         // Swimming, m/s
         public float Crawl, Shamble, Glide, Strike, Burst;
@@ -46,6 +49,11 @@ namespace Leviathan.FishSim
         // Cover. 0 for a fish of the open sand.
         public float Cover;                       // m: how far from its wreck it goes for food without a second thought
         public float Hover;                       // m: how high above the bottom it usually holds itself
+        public float Roam;                        // m/s: a fish that never lies still goes about at this speed. 0 = it rests
+
+        // Day and night
+        public bool FeedsInDark;                  // goes looking for food without any light
+        public float DayShare = 1f;               // what is left of its appetite in daylight
 
         // Comfort
         public float TempOpt, TempWidth, MinOxygen;
@@ -63,9 +71,15 @@ namespace Leviathan.FishSim
         public float GrabRadius;                  // how far from the mouth the snap reaches, share of length
         public float JawN;                        // N per kg^(1/3): what the tissue at the lip carries before it tears
 
+        public float SettleSeconds;               // it lies down over a bait and holds it there this long before it eats. 0 = it doesn't
+        public float Careless = 1f;               // how much harder a line may tug at the bait in its mouth before it minds
+        public float CarryOff = 0.25f;            // lengths a second at which it moves off with a bait in its mouth
+
         // Fight
+        public float Spin;                        // rad/s: it rolls about its long axis when it shakes its head
         public float ThrustN;                     // N per kg^(2/3) at full effort, only for a free fish. A hooked one gets its push from the water.
         public float RunsAt = 1.1f;               // how hard a steady pull sets off the next run, as a share of 6 N per kg^(2/3)
+        public float Plods = 0.9f;                // lengths a second it still swims against the line between runs
         public float WhiteSeconds;                // full effort until the fast muscle is empty
         public float RecoverSeconds;              // to refill it in water with plenty of oxygen
         public float TrophyKg;                    // a fish worth telling about. How long a hooked fish lasts goes by this, see Stamina
@@ -91,7 +105,7 @@ namespace Leviathan.FishSim
 
         public static readonly FishSpecies SummerFlounder = new FishSpecies
         {
-            Id = SummerFlounderId, Name = "Summer flounder",
+            Id = SummerFlounderId, Name = "Summer flounder", Plan = BodyPlan.Flounder,
             LengthCoeff = 11f, DepthShare = 0.42f, WidthShare = 0.075f, Flat = true, BladderShare = 0f, ExcessWeight = 0.045f, // no bladder [M]; weight in water [R] flatfish
             ConePeakNm = new float2(449, 525), ConeWeight = new float2(0.83f, 1f),   // [M] Horodysky 2010
             HalfLight = 1.43f,                                                       // [M] K50 0.14 to 0.17 log cd/m2, day and night alike
@@ -113,7 +127,7 @@ namespace Leviathan.FishSim
 
         public static readonly FishSpecies BlackSeaBass = new FishSpecies
         {
-            Id = BlackSeaBassId, Name = "Black sea bass",
+            Id = BlackSeaBassId, Name = "Black sea bass", Plan = BodyPlan.SeaBass,
             LengthCoeff = 13.3f,                                                     // [M] FishBase: 0.01148 g/cm^3.04, total length, as a cube law for 30 to 50 cm
             DepthShare = 0.29f, WidthShare = 0.145f, BladderShare = 0.057f, ExcessWeight = 0f, // [E] from photographs; [R] a bladder of 5 % of the body, as in most sea fish, which carries its weight
             ConePeakNm = new float2(485, 540), ConeWeight = new float2(1f, 1f),      // [M] Horodysky 2013, adults; how the two weigh against each other [E]
@@ -131,6 +145,49 @@ namespace Leviathan.FishSim
             ThrustN = 16f, WhiteSeconds = 22f, RecoverSeconds = 800f, TrophyKg = 2.3f, RunsAt = 0.3f, // [E]: it answers every steady pull with another dig
         };
 
-        public static FishSpecies Get(ushort id) => id == SummerFlounderId ? SummerFlounder : id == BlackSeaBassId ? BlackSeaBass : null;
+        public const ushort SmoothDogfishId = 10, ClearnoseSkateId = 11; // 9 is the Atlantic salmon. The game's SpeciesId has to use the same numbers
+
+        // Numbers and sources: "Smooth dogfish and clearnose skate" in docs/FISH_SENSES.md. Nothing was found for either about hearing, hook hold and muscle endurance: all [E].
+        public static readonly FishSpecies SmoothDogfish = new FishSpecies
+        {
+            Id = SmoothDogfishId, Name = "Smooth dogfish", Plan = BodyPlan.Dogfish,
+            LengthCoeff = 3.4f, DepthShare = 0.12f, WidthShare = 0.11f, BladderShare = 0f, ExcessWeight = 0.035f, // [M] FishBase: W = 0.00200 L^3.12, as a cube law at 80 cm; no bladder; [E]: its oily liver carries much of its weight
+            NoseAt = 0.42f, MouthAt = 0.36f, EyeAt = 0.33f, AimAt = 0.35f,           // the mouth lies under the snout, 5.5 to 8 % of its length behind the tip [M]
+            ConePeakNm = new float2(470, 470), ConeWeight = new float2(1f, 1f),      // [M] one pigment near 470 nm, so it sees no colours
+            HalfLight = 0.05f, Acuity = 0.07f, BestContrast = 0.03f,                 // [E]: very sensitive in dim light and slow [M], which costs sharpness
+            HearAccel = 4e-5f, HearFlatTo = 200f, HearTop = 800f, CalmDb = 8f,       // [E]; without a bladder it hears only the movement of the water
+            SkinFlow = 4e-5f, CanalAccel = 1e-3f,                                    // as flounder [E]
+            SmellFed = 4.4e-5f, SmellStarved = 1.4e-8f, ByNose = true,                              // [R] sablefish: a fish that hunts by nose
+            Crawl = 0.15f, Shamble = 0.6f, Glide = 0.6f, Strike = 0.8f, StrikeRange = 0.12f, Burst = 2.0f, // [E]; sharks on a scent swam 0.5 to 0.8 lengths a second [R]
+            Hover = 0.35f, Roam = 0.45f,                                             // [E]
+            FeedsInDark = true, DayShare = 0.4f,                                     // feeds mostly at night [M]; how much less by day [E]
+            TempOpt = 17f, TempWidth = 8f, MinOxygen = 2.0f,                         // [E], from 7.8 to 27.5 C where it is found
+            BestPrey = 0.17f, LargestPrey = 0.35f,                                   // [E]: crabs, lobster, small fish and shellfish [M], and no teeth to cut with
+            MealShare = 0.04f, DigestHours = 24f, Wariness = 0.12f, Curious = 0.6f, LineShy = 0.15f, // [E]
+            GapeShare = 0.12f, GrabRadius = 0.07f, JawN = 36f, CarryOff = 0.2f, Careless = 5f,      // [E]: a tough, leathery mouth
+            ThrustN = 15f, WhiteSeconds = 45f, RecoverSeconds = 1000f, TrophyKg = 4f, RunsAt = 0.8f, Spin = 9f, // [E]
+        };
+
+        public static readonly FishSpecies ClearnoseSkate = new FishSpecies
+        {
+            Id = ClearnoseSkateId, Name = "Clearnose skate", Plan = BodyPlan.Skate,
+            LengthCoeff = 5.0f, DepthShare = 0.65f, WidthShare = 0.07f, Flat = true, BladderShare = 0f, ExcessWeight = 0.05f, // [M] FishBase: W = 0.00158 L^3.27, at 70 cm; [M] disc 0.48 to 0.52 m on a fish of 0.84; [E]
+            NoseAt = 0.30f, MouthAt = 0.15f, EyeAt = 0.16f, AimAt = 0.15f,           // [M] 14 to 15 % of its length ahead of the eyes, mouth underneath
+            ConePeakNm = new float2(500, 500), ConeWeight = new float2(1f, 1f),      // [E]: not found
+            HalfLight = 0.08f, Acuity = 0.06f, BestContrast = 0.03f, FieldDown = -0.05f, // [E]: a night eye, on top of its head
+            HearAccel = 4e-5f, HearFlatTo = 200f, HearTop = 800f, CalmDb = 6f,       // [E]
+            SkinFlow = 4e-5f, CanalAccel = 1e-3f,                                    // as flounder [E]
+            SmellFed = 6e-5f, SmellStarved = 2e-8f, ByNose = true,                                  // [R] sablefish, a little duller [E]
+            Crawl = 0.07f, Shamble = 0.35f, Glide = 0.40f, Strike = 0.35f, StrikeRange = 0.05f, Burst = 1.2f, // [R] little skate: about one disc length a second; [E]
+            FeedsInDark = true,                                                      // day and night [E]
+            TempOpt = 16f, TempWidth = 6f, MinOxygen = 1.6f,                         // [M] 10 to 21 C; [M] 32 mmHg at 20 C
+            BestPrey = 0.17f, LargestPrey = 0.32f,                                   // [E]: shrimp, crabs, shellfish, squid, small fish [M]
+            MealShare = 0.04f, DigestHours = 30f, Wariness = 0.15f, Curious = 0.7f, LineShy = 0.1f, // [E]
+            GapeShare = 0.09f, GrabRadius = 0.09f, JawN = 34f, SettleSeconds = 3.5f, CarryOff = 0.15f, Careless = 3f, // [R] little skate covers its food with its disc and then sucks it in; [E]
+            ThrustN = 11f, WhiteSeconds = 14f, Plods = 0.2f, RecoverSeconds = 1200f, TrophyKg = 2.6f, // [E]
+        };
+
+        static readonly FishSpecies[] all = { SummerFlounder, BlackSeaBass, SmoothDogfish, ClearnoseSkate };
+        public static FishSpecies Get(ushort id) { foreach (var s in all) if (s.Id == id) return s; return null; }
     }
 }

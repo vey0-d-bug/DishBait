@@ -10,22 +10,17 @@ namespace Leviathan.FishSim
     public unsafe struct SpineShape
     {
         public const int N = 12, K = 2;           // a head, ten trunk groups, a tail fin; two water slices on each
-        public double L, Mass, Muscle, Weight, Upright, Fins, Sweep; // Upright: 1 for a fish that swims back up, 0 for a flatfish. Fins: how strongly the fins turn it. Sweep: how much harder the tail grips the water when it beats to and fro than when it is dragged steadily. Weight: share of its weight that the water doesn't carry
-        public fixed double Len[N], M[N], Com[N], I[N * 3], EdgeZ[N + 1], EdgeY[N + 1], TauMax[N], Stiff[N], Damp[N], WaveAmp[N], WavePhase[N], SX[N * K], SH[N * K], SW[N * K], SMz[N * K], SMy[N * K], SPer[N * K], SDs[N * K];
+        public int Steps;                         // substeps of a 240 Hz step
+        public double L, Mass, Muscle, Weight, Upright, Fins, Sweep, MouthBack, PullAt; // MouthBack: the mouth behind the nose, m. PullAt: where the line pulls. Upright: 1 for a fish that swims back up, 0 for a flatfish. Fins: how strongly the fins turn it. Sweep: how much harder the tail grips the water when it beats to and fro than when it is dragged steadily. Weight: share of its weight that the water doesn't carry
+        public fixed double Len[N], M[N], Com[N], I[N * 3], EdgeZ[N + 1], EdgeY[N + 1], TauMax[N], Stiff[N], Damp[N], WaveAmp[N], WavePhase[N], SX[N * K], SH[N * K], SW[N * K], SMz[N * K], SMy[N * K], SPer[N * K], SDs[N * K], Keeps[N]; // Keeps: share of the water carried along that stays with the body past this bone
 
         static readonly double[] Edges = { 0, .20, .27, .34, .41, .48, .55, .62, .69, .76, .83, .90, 1 };
-        // Outline of a summer flounder seen from above, fins included, from nose to tail tip. Thickness is scaled so that the mass comes out right. [E] from photographs
-        static readonly double[] Ds = { 0, .04, .10, .20, .32, .45, .58, .70, .80, .87, .93, 1 }, Dv = { .03, .13, .24, .36, .44, .46, .41, .30, .17, .105, .15, .23 };
-        static readonly double[] Ws = { 0, .05, .12, .22, .35, .50, .65, .78, .88, .92, 1 }, Wv = { .015, .040, .062, .074, .078, .070, .052, .034, .020, .008, .003 };
-        // The same for a black sea bass seen from the side, and its thickness seen from above. [E] from photographs
-        static readonly double[] Bs = { 0, .05, .12, .20, .30, .40, .52, .64, .74, .82, .88, 1 }, Bv = { .03, .10, .18, .25, .29, .285, .26, .21, .15, .105, .11, .20 };
-        static readonly double[] Cs = { 0, .05, .12, .20, .30, .42, .55, .68, .80, .88, 1 }, Cv = { .03, .075, .115, .140, .145, .135, .105, .070, .038, .018, .004 };
         static double At(double[] x, double[] y, double s) { if (s <= x[0]) return y[0]; for (int i = 1; i < x.Length; i++) if (s <= x[i]) return y[i - 1] + (y[i] - y[i - 1]) * (s - x[i - 1]) / (x[i] - x[i - 1]); return y[y.Length - 1]; }
 
         public static void Build(FishSpecies s, float length, float kg, out SpineShape b)
         {
-            b = default; b.L = length; b.Weight = s.ExcessWeight; b.Upright = s.Flat ? 0 : 1; b.Fins = s.Flat ? .035 : .06; b.Sweep = s.Flat ? 1 : 4; /* a plate swung to and fro grips the water several times harder than one dragged steadily [E]. The flounder keeps 1, so that its tested fights stay as they are */
-            double[] ds0 = s.Flat ? Ds : Bs, dv0 = s.Flat ? Dv : Bv, ws0 = s.Flat ? Ws : Cs, wv0 = s.Flat ? Wv : Cv; /* a sea bass has large spread fins [E] */ const double Rho = Spine.Rho; double raw = 0; const int Q = 24;
+            var plan = s.Plan; b = default; b.Steps = plan.Steps; b.L = length; b.Weight = s.ExcessWeight; b.Upright = s.Flat ? 0 : 1; b.Fins = plan.Fins; b.Sweep = plan.Sweep; b.MouthBack = plan.MouthBack * length; b.PullAt = Math.Max(.02 * length, b.MouthBack);
+            double[] ds0 = plan.DeepAt, dv0 = plan.Deep, ws0 = plan.ThickAt, wv0 = plan.Thick; const double Rho = Spine.Rho; double raw = 0; const int Q = 24;
             for (int i = 0; i < N; i++) for (int k = 0; k < Q; k++) { double u = Edges[i] + (k + .5) / Q * (Edges[i + 1] - Edges[i]); raw += Rho * Math.PI / 4 * At(ds0, dv0, u) * length * At(ws0, wv0, u) * length * (Edges[i + 1] - Edges[i]) * length / Q; }
             double thick = kg / raw; // the skeleton weighs exactly what the fish weighs
             for (int i = 0; i <= N; i++) { double h = At(ds0, dv0, Edges[i]) * length, w = At(ws0, wv0, Edges[i]) * length * thick; b.EdgeZ[i] = i > 0 ? Rho * Math.PI / 4 * h * h : 0; b.EdgeY[i] = i > 0 ? Rho * Math.PI / 4 * w * w : 0; }
@@ -37,14 +32,15 @@ namespace Leviathan.FishSim
                 b.M[i] = m; b.Com[i] = mx / m; b.I[i * 3] = ix; b.I[i * 3 + 1] = iy; b.I[i * 3 + 2] = iz; b.Mass += m;
                 for (int k = 0; k < K; k++) { double u = s0 + (k + .5) / K * (s1 - s0), h = At(ds0, dv0, u) * length, w = At(ws0, wv0, u) * length * thick, ds = l / K; int j = i * K + k; b.SX[j] = -(k + .5) / K * l; b.SDs[j] = ds; b.SH[j] = h; b.SW[j] = w; b.SMz[j] = Rho * Math.PI / 4 * h * h * ds; b.SMy[j] = Rho * Math.PI / 4 * w * w * ds; b.SPer[j] = Math.PI * Math.Sqrt((h * h + w * w) / 2); }
                 // Muscle: under half of the cross-section on one side, 190 kPa, pulling at 0.4 of the thickness from the spine.
-                { double h = At(ds0, dv0, s0) * length, w = At(ws0, wv0, s0) * length * thick; b.TauMax[i] = i > 0 ? .45 * Math.PI / 4 * h * w * 190e3 * .4 * w : 0; peak = Math.Max(peak, b.TauMax[i]); }
+                { double h = At(ds0, dv0, s0) * length, w = At(ws0, wv0, s0) * length * thick; b.TauMax[i] = i > 0 ? .45 * Math.PI / 4 * h * w * 190e3 * .4 * w * plan.Muscle : 0; peak = Math.Max(peak, b.TauMax[i]); }
             }
             for (int i = 5; i < N - 1; i++) b.TauMax[i] = Math.Max(b.TauMax[i], peak * (1 - .13 * (i - 4))); // tendons carry the trunk's pull to the narrow tail
             b.TauMax[N - 1] = 0; b.Muscle = peak;
             for (int i = 1; i < N; i++) { b.Stiff[i] = i == N - 1 ? .35 * peak : .25 * b.TauMax[i]; b.Damp[i] = b.Stiff[i] * .012; }
             // One body wave runs from head to tail and grows on the way. Bending is its second derivative, which gives each joint a size and a phase.
-            double kw = 2 * Math.PI / .95; const double c0 = .02, c1 = -.0825, c2 = .1625;
-            for (int i = 1; i < N; i++) { double u = Edges[i], a = c0 + c1 * u + c2 * u * u, da = c1 + 2 * c2 * u, re = 2 * c2 - kw * kw * a, im = 2 * kw * da; b.WaveAmp[i] = Math.Sqrt(re * re + im * im) * (Edges[i + 1] - Edges[i - 1]) / 2; b.WavePhase[i] = Math.Atan2(-im, re) - kw * u; }
+            double kw = 2 * Math.PI / plan.Wave, c0 = plan.C0, c1 = plan.C1, c2 = plan.C2;
+            for (int i = 1; i < N; i++) { double u = Edges[i], a = c0 + c1 * u + c2 * u * u, da = c1 + 2 * c2 * u, re = 2 * c2 - kw * kw * a, im = 2 * kw * da; b.WaveAmp[i] = Math.Sqrt(re * re + im * im) * (Edges[i + 1] - Edges[i - 1]) / 2; b.WavePhase[i] = Math.Atan2(-im, re) - kw * u; if (u > plan.WaveEnd) b.WaveAmp[i] = 0; }
+            for (int i = 0; i < N; i++) b.Keeps[i] = plan.Wings && i < N - 1 ? Math.Min(1, b.EdgeZ[i + 2] / b.EdgeZ[i + 1]) : 1;
         }
     }
 
@@ -72,7 +68,7 @@ namespace Leviathan.FishSim
     public struct SpineInput
     {
         public float3 LineN, Flow, Toward; public float Speed;   // wanted speed, body lengths per second
-        public float Strength, Shake;                            // muscle left; extra swing for a head shake
+        public float Strength, Shake, Roll;                      // muscle left; extra swing for a head shake; rad/s it wants to roll about its long axis
         public float SurfaceY, BottomY;
         public float4 Wall0, Wall1, Wall2; public float Room;    // solid surfaces at head, middle and tail: normal and offset, so that dot(normal, point) + offset is the distance to it
     }
@@ -89,7 +85,7 @@ namespace Leviathan.FishSim
     public static unsafe class Spine
     {
         public const double Rho = 1025, G = 9.81;
-        const int N = SpineShape.N, K = SpineShape.K, SubSteps = 4;
+        const int N = SpineShape.N, K = SpineShape.K;
 
         public static SpineOutput Step(ref SpineState s, in SpineShape b, in SpineInput i, float dt)
         {
@@ -105,12 +101,13 @@ namespace Leviathan.FishSim
         [BurstCompile]
         static void Run(SpineState* s, SpineShape* b, SpineInput* input, SpineOutput* o, float dt)
         {
-            *o = default; double h = dt / (double)SubSteps; double* R = stackalloc double[N * 9], P = stackalloc double[N * 3], v = stackalloc double[N * 6], f = stackalloc double[N * 3];
-            for (int k = 0; k < SubSteps; k++) { double2 fins = Steer(s, b, input, R, P, h); Sub(s, b, input, o, R, P, v, f, fins, h); }
+            *o = default; int steps = b->Steps; double h = dt / (double)steps; double* R = stackalloc double[N * 9], P = stackalloc double[N * 3], v = stackalloc double[N * 6], f = stackalloc double[N * 3];
+            for (int k = 0; k < steps; k++) { double2 fins = Steer(s, b, input, R, P, h); Sub(s, b, input, o, R, P, v, f, fins, h); }
             Kinematics(s, b, R, P); Velocities(s, b, v);
             double3 c = default, cv = default, F = default; for (int i = 0; i < N; i++) { double w = b->M[i] / b->Mass, x = b->Com[i]; double* r = R + i * 9, p = P + i * 3, u = v + i * 6; c += new double3(p[0] + r[0] * x, p[1] + r[3] * x, p[2] + r[6] * x) * w; double a1 = u[4] + u[2] * x, a2 = u[5] - u[1] * x; cv += new double3(r[0] * u[3] + r[1] * a1 + r[2] * a2, r[3] * u[3] + r[4] * a1 + r[5] * a2, r[6] * u[3] + r[7] * a1 + r[8] * a2) * w; F += new double3(f[i * 3], f[i * 3 + 1], f[i * 3 + 2]); }
             o->Centre = (float3)c; o->Velocity = (float3)cv; o->WaterForce = (float3)F; o->Forward = new float3((float)R[0], (float)R[3], (float)R[6]); o->Up = b->Upright > 0 ? new float3((float)R[1], (float)R[4], (float)R[7]) : new float3((float)R[2], (float)R[5], (float)R[8]);
             o->Mouth = (float3)s->Pos; o->MouthVelocity = new float3((float)(R[0] * v[3] + R[1] * v[4] + R[2] * v[5]), (float)(R[3] * v[3] + R[4] * v[4] + R[5] * v[5]), (float)(R[6] * v[3] + R[7] * v[4] + R[8] * v[5])); o->HeadSideSpeed = (float)v[5];
+            if (b->MouthBack > 0) { double x = -b->MouthBack, a1 = v[4] + v[2] * x, a2 = v[5] - v[1] * x; o->Mouth = (float3)(s->Pos + new double3(R[0], R[3], R[6]) * x); o->MouthVelocity = new float3((float)(R[0] * v[3] + R[1] * a1 + R[2] * a2), (float)(R[3] * v[3] + R[4] * a1 + R[5] * a2), (float)(R[6] * v[3] + R[7] * a1 + R[8] * a2)); }
         }
 
         static double Clamp(double x, double a, double b) => x < a ? a : x > b ? b : x;
@@ -126,7 +123,7 @@ namespace Leviathan.FishSim
             double3 up = new double3(0, 1, 0), want = up; if (angle > .2) { double3 side = math.cross(a, Unit(e)); if (math.dot(side, up) < 0) side = -side; double k = Clamp((angle - .2) / .6, 0, .85); want = Unit(up * (1 - k) + side * k); }
             double roll = math.dot(math.cross(z, want), a), T = b->Mass * b->L * G * b->Fins; // the fin fringe: weak, for posture and small corrections [E]
             if (b->Upright > 0) { want = up; if (angle > .2) { double3 axis = Unit(e); if (math.dot(axis, y) < 0) axis = -axis; double k = Clamp((angle - .2) / .8, 0, .6); want = Unit(up * (1 - k) + axis * k); } roll = math.dot(math.cross(y, want), a); } // back up; it leans over only to turn up or down harder than its fins can
-            var fins = new double2(T * Clamp(3 * roll - .6 * s->V[0], -1, 1), T * Clamp(3 * ez - .8 * s->V[2], -1, 1));
+            var fins = new double2(T * Clamp(3 * roll - .6 * s->V[0], -1, 1), T * Clamp(3 * ez - .8 * s->V[2], -1, 1)); if (i->Roll != 0) fins.x = 3 * T * i->Strength * Clamp(.4 * (i->Roll - s->V[0]), -1, 1); // it twists with its whole body [E]
             double3 vel = new double3(R[0] * s->V[3] + R[1] * s->V[4] + R[2] * s->V[5], R[3] * s->V[3] + R[4] * s->V[4] + R[5] * s->V[5], R[6] * s->V[3] + R[7] * s->V[4] + R[8] * s->V[5]) - (double3)i->Flow; double maxBeat = 6.5 * Math.Sqrt(.5 / b->L);
             s->Speed += (math.dot(vel, a) / b->L - s->Speed) * (1 - Math.Exp(-dt * 6)); s->Drive = Clamp(s->Drive + Clamp(i->Speed - s->Speed, -1, 1) * dt * 2.5, 0, maxBeat);
             double beat = i->Speed < .05 && angle < .3 ? 0 : Clamp(s->Drive + Math.Min(1, angle) * 1.2 + (i->Speed - s->Speed) * .8, 0, maxBeat); beat = Math.Max(beat * (.35 + .65 * i->Strength), i->Shake * 4.0 * Math.Sqrt(.5 / b->L));
@@ -196,7 +193,7 @@ namespace Leviathan.FishSim
                 allWet += wet[i] * m / b->Mass; fx += m * gx; fy += m * gy; fz += m * gz; ty -= cx * m * gz; tz += cx * m * gy;
                 if (i == 0)
                 {   // The line pulls at the corner of the mouth.
-                    double3 F = input->LineN; double lx = r[0] * F.x + r[3] * F.y + r[6] * F.z, ly = r[1] * F.x + r[4] * F.y + r[7] * F.z, lz = r[2] * F.x + r[5] * F.y + r[8] * F.z, mx = -.02 * b->L; fx += lx; fy += ly; fz += lz; ty -= mx * lz; tz += mx * ly; tx += fins.x * wet[0]; tz += fins.y * wet[0];
+                    double3 F = input->LineN; double lx = r[0] * F.x + r[3] * F.y + r[6] * F.z, ly = r[1] * F.x + r[4] * F.y + r[7] * F.z, lz = r[2] * F.x + r[5] * F.y + r[8] * F.z, mx = -b->PullAt; fx += lx; fy += ly; fz += lz; ty -= mx * lz; tz += mx * ly; tx += fins.x * wet[0]; tz += fins.y * wet[0];
                 }
                 p[0] -= tx; p[1] -= ty; p[2] -= tz; p[3] -= fx; p[4] -= fy; p[5] -= fz; force[i * 3] = r[0] * wx + r[1] * wy + r[2] * wz; force[i * 3 + 1] = r[3] * wx + r[4] * wy + r[5] * wz; force[i * 3 + 2] = r[6] * wx + r[7] * wy + r[8] * wz;
             }
@@ -206,7 +203,7 @@ namespace Leviathan.FishSim
             {
                 double* u = v + i * 6, r = R + i * 9, p = pA + i * 6; double l = b->Len[i], along = u[3] - (r[0] * flow.x + r[3] * flow.y + r[6] * flow.z), wy = u[4] - u[2] * l - (r[1] * flow.x + r[4] * flow.y + r[7] * flow.z), wz = u[5] + u[1] * l - (r[2] * flow.x + r[5] * flow.y + r[8] * flow.z), up = Math.Max(0, along), k2 = (wy * wy + wz * wz) / (4 * (up * up + .25)), on = up / (up + .08), k3 = (up * up + wy * wy + wz * wz) / 16, held = wet[i] / (1 + k2 * k2 + k3 * k3), mz = b->EdgeZ[i + 1] * held, my = b->EdgeY[i + 1] * held; // the theory needs water that follows the body; broadside, past about 60 degrees, or when a yank throws it faster than 4 m/s, it breaks away and only drag is left [E]
                 double o0 = .5 * (mz * wz * wz + my * wy * wy) * on, o1 = -my * up * wy, o2 = -mz * up * wz, ax = 0, ay = 0, az = 0; if (i > 0) { double c = Math.Cos(s->Q[i]), n = Math.Sin(s->Q[i]); ax = c * q0 - n * q2; ay = q1; az = n * q0 + c * q2; }
-                double Fx = o0 - ax, Fy = o1 - ay, Fz = o2 - az, xm = -l / 2; p[3] -= Fx; p[4] -= Fy; p[5] -= Fz; p[1] += xm * Fz; p[2] -= xm * Fy; force[i * 3] += r[0] * Fx + r[1] * Fy + r[2] * Fz; force[i * 3 + 1] += r[3] * Fx + r[4] * Fy + r[5] * Fz; force[i * 3 + 2] += r[6] * Fx + r[7] * Fy + r[8] * Fz; q0 = o0; q1 = o1; q2 = o2;
+                double Fx = o0 - ax, Fy = o1 - ay, Fz = o2 - az, xm = -l / 2; p[3] -= Fx; p[4] -= Fy; p[5] -= Fz; p[1] += xm * Fz; p[2] -= xm * Fy; force[i * 3] += r[0] * Fx + r[1] * Fy + r[2] * Fz; force[i * 3 + 1] += r[3] * Fx + r[4] * Fy + r[5] * Fz; force[i * 3 + 2] += r[6] * Fx + r[7] * Fy + r[8] * Fz; double keep = b->Keeps[i]; q0 = o0 * keep; q1 = o1 * keep; q2 = o2 * keep;
             }
             // 2. Tail to head: gather inertia and forces.
             double power = 0; double* Ia = stackalloc double[36], T = stackalloc double[36], X6 = stackalloc double[36], pa = stackalloc double[6];
@@ -235,7 +232,7 @@ namespace Leviathan.FishSim
             for (int k = 0; k < 3; k++) s->V[k] += acc[k] * dt; { double spin = s->V[0] * s->V[0] + s->V[1] * s->V[1] + s->V[2] * s->V[2], lose = 1 / (1 + dt * spin / 1000); for (int k = 0; k < 3; k++) s->V[k] *= lose; } // flesh and slime eat a wild spin; at 10 rad/s it is a tenth per second [E]
             double hx = s->V[0] * dt / 2, hy = s->V[1] * dt / 2, hz = s->V[2] * dt / 2, Qx = s->Qx, Qy = s->Qy, Qz = s->Qz, Qw = s->Qw, nx = Qx + Qw * hx + Qy * hz - Qz * hy, ny = Qy + Qw * hy + Qz * hx - Qx * hz, nz = Qz + Qw * hz + Qx * hy - Qy * hx, nw = Qw - Qx * hx - Qy * hy - Qz * hz, len = Math.Sqrt(nx * nx + ny * ny + nz * nz + nw * nw); s->Qx = nx / len; s->Qy = ny / len; s->Qz = nz / len; s->Qw = nw / len;
             Turn(s, R); s->V[3] = R[0] * go.x + R[3] * go.y + R[6] * go.z; s->V[4] = R[1] * go.x + R[4] * go.y + R[7] * go.z; s->V[5] = R[2] * go.x + R[5] * go.y + R[8] * go.z;
-            o->MusclePower += (float)(power / SubSteps); o->Wet = (float)allWet;
+            o->MusclePower += (float)(power / b->Steps); o->Wet = (float)allWet;
         }
 
         /// <summary>Carries a bone's inertia and forces to the one before it.</summary>

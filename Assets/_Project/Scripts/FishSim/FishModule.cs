@@ -50,7 +50,7 @@ namespace Leviathan.FishSim
             if (kind == null) throw new ArgumentNullException(nameof(kind)); if (id == 0) { while (byId.ContainsKey(nextId)) nextId++; id = nextId++; } else if (byId.ContainsKey(id)) throw new ArgumentException("fish " + id + " already exists");
             float a = Hash(seed, 1), b = Hash(seed, 2), c = Hash(seed, 3), d = Hash(seed, 4), e = Hash(seed, 5) * 2f * math.PI; var w = world.Water.Sample(position);
             var g = new Agent { Home = this, HeardTo = soundSeen, Kind = kind, F = new FishCore { Id = id, Species = kind.Id, Kg = kg, Length = kind.LengthFor(kg), Boldness = a, Metabolism = 0.75f + 0.5f * b, Vigour = 0.8f + 0.4f * c, Hand = d < 0.5f ? -1f : 1f, Full = 0.1f + 0.8f * Hash(seed, 6), White = 1, Red = 1, Pos = position, Home = position, Goal = position, Forward = new float3(math.sin(e), 0, math.cos(e)), Up = new float3(0, 1, 0), Activity = FishActivity.Rest, ScentAge = 1000, GoalTimer = 20f * Hash(seed, 7), Wander = seed } };
-            if (kind.Flat) g.F.Pos.y = -w.Depth + kind.WidthShare * g.F.Length * 0.5f; if (kind.Cover > 0f) { g.F.Pos.y = math.max(position.y, 0.3f - w.Depth); g.F.Home.y = 0.3f - w.Depth; g.F.Goal = g.F.Pos; } fish.Add(g); byId[id] = g; g.Pose = g.PosePrev = PoseOf(g); return id;
+            if (kind.Flat) g.F.Pos.y = -w.Depth + kind.WidthShare * g.F.Length * 0.5f; if (kind.Cover > 0f) { g.F.Pos.y = math.max(position.y, 0.3f - w.Depth); g.F.Home.y = 0.3f - w.Depth; g.F.Goal = g.F.Pos; } if (kind.Roam > 0f) { g.F.Pos.y = math.max(position.y, kind.Hover - w.Depth); g.F.GoalTimer = 0; } fish.Add(g); byId[id] = g; g.Pose = g.PosePrev = PoseOf(g); return id;
         }
 
         /// <summary>Spreads fish over the water around a point, off the wrecks and in places that suit them. Sizes follow the usual long tail.</summary>
@@ -125,7 +125,7 @@ namespace Leviathan.FishSim
         /// <summary>Everything that reaches this fish, and nothing more. The numbers behind a sense are used here to work out its strength, and go on only when it is strong enough to notice.</summary>
         void Feel(Agent a, in WaterGpuConstants light, Span<BaitSensed> baits, out Sensed w, out int n)
         {
-            ref var f = ref a.F; var s = a.Kind; w = default; n = 0; var here = a.Here = world.Water.Sample(f.Pos); float bed = -here.Depth; float3 eye = f.Pos + f.Forward * (0.40f * f.Length) + f.Up * (s.Flat ? 0.05f * f.Length : 0), nose = f.Pos + f.Forward * (0.47f * f.Length), tail = f.Pos - f.Forward * (0.5f * f.Length);
+            ref var f = ref a.F; var s = a.Kind; w = default; n = 0; var here = a.Here = world.Water.Sample(f.Pos); float bed = -here.Depth; float3 eye = f.Pos + f.Forward * (s.EyeAt * f.Length) + f.Up * (s.Flat ? 0.05f * f.Length : 0), nose = f.Pos + f.Forward * (s.NoseAt * f.Length), tail = f.Pos - f.Forward * (0.5f * f.Length);
             w.TempC = here.TempC; w.Oxygen = here.DissolvedOxygenMgL; w.Flow = here.Flow; w.Bottom = here.Substrate; w.HeightOffBottom = f.Pos.y - bed;
             var kd = WaterFormulas.Kd(light.AbsorptionPerMetre, light.ScatteringPerMetre); w.Light = light.SurfaceLux * WaterFormulas.Transmittance(kd, math.max(0f, -f.Pos.y)).y;
             if (!a.Near) { a.HeardTo = soundSeen; return; } float3 ground = Senses.BottomColour(FreeBody.Solid(here.Substrate) ? SubstrateId.Sand : here.Substrate);
@@ -148,7 +148,7 @@ namespace Leviathan.FishSim
                 baits[n++] = b;
             }
 
-            var odor = world.Odor.Sample(nose); w.Smell = odor.Concentration / Senses.SmellThreshold(s, f.Hunger); w.Compound = odor.Compound; w.FilamentHz = odor.FilamentHz; w.FlowDir = math.normalizesafe(math.lengthsq(odor.FlowDirection) > 0.01f ? odor.FlowDirection : here.Flow);
+            var odor = world.Odor.Sample(nose); w.Smell = odor.Concentration / Senses.SmellThreshold(s, f.Hunger); w.Compound = odor.Compound; w.FilamentHz = odor.FilamentHz; w.FlowDir = !Senses.KnowsCurrent(s, here.Flow, w.Light, w.HeightOffBottom) ? default : math.normalizesafe(math.lengthsq(odor.FlowDirection) > 0.01f ? odor.FlowDirection : here.Flow);
 
             float wind = math.length(world.Weather.Wind);
             for (int i = (int)math.max(0, soundCount - (int)Math.Min(soundSeen - a.HeardTo, (long)Heard)); i < soundCount; i++)
@@ -180,15 +180,15 @@ namespace Leviathan.FishSim
             foreach (var a in fish)
             {
                 if (!Mine(a) || a.HasBones) continue; ref var f = ref a.F;
-                if (!a.Near && f.Activity != FishActivity.Flee && (tick + (int)f.Id) % 4 != 0) { if (a.Want.Speed > 0) { f.Pos = FreeBody.Outside(world.Solids, f.Pos + f.Vel * dt, f.Forward, f.Length, FreeBody.Girth(a.Kind, f.Length), ref f.Vel); { float low = -world.Water.Sample(f.Pos).Depth + 0.05f; f.Pos.y = a.Kind.Cover > 0f ? math.max(f.Pos.y, low + 0.1f) : low; } } continue; } // out of everyone's reach
-                var here = a.Here = world.Water.Sample(f.Pos); float3 before = f.Pos + f.Forward * (0.47f * f.Length); FreeBody.Step(a.Kind, ref f, a.Want, world.Water, world.Solids, here, dt);
-                if (!a.Want.Snap) continue; float3 after = f.Pos + f.Forward * (0.47f * f.Length); float reach = a.Kind.GrabRadius * f.Length;
+                if (!a.Near && f.Activity != FishActivity.Flee && (tick + (int)f.Id) % 4 != 0) { if (a.Want.Speed > 0) { f.Pos = FreeBody.Outside(world.Solids, f.Pos + f.Vel * dt, f.Forward, f.Length, FreeBody.Girth(a.Kind, f.Length), ref f.Vel, a.Kind.NoseAt); { float low = -world.Water.Sample(f.Pos).Depth + 0.05f; f.Pos.y = a.Kind.Cover > 0f ? math.max(f.Pos.y, low + 0.1f) : a.Kind.Roam > 0f ? math.max(f.Pos.y, low + 0.5f * a.Kind.Hover) : low; } } continue; } // out of everyone's reach
+                var here = a.Here = world.Water.Sample(f.Pos); float3 before = f.Pos + f.Forward * (a.Kind.MouthAt * f.Length); FreeBody.Step(a.Kind, ref f, a.Want, world.Water, world.Solids, here, dt);
+                if (!a.Want.Snap) continue; float3 after = f.Pos + f.Forward * (a.Kind.MouthAt * f.Length); float reach = a.Kind.GrabRadius * f.Length;
                 for (int i = 0; i < lureCount; i++)
                 {   // Did the open mouth really meet the bait? Both moved during this tick.
                     if (!rigKnown[i] || lures[i].CastOpen == 0) continue; float3 p = before - (lures[i].Position - lures[i].Velocity * dt), q = after - lures[i].Position, d = q - p; float t = math.saturate(-math.dot(p, d) / math.max(1e-9f, math.lengthsq(d))); if (math.length(p + d * t) > reach || Taken(lures[i].AnglerId)) continue;
                     f.AnglerId = lures[i].AnglerId; f.CastId = lures[i].CastId; Mouth.Begin(a.Kind, ref f, rigs[i], lures[i].FlashIntensity, lures[i].WobbleHz, time);
                     Tell(a, new Verdict { Reason = TraceReason.Took, Sense = f.BaitSense, Signal = f.Belief, Threshold = Mind.Take, Token = f.BaitToken }, time); f.Activity = FishActivity.Strike;
-                    SpineShape.Build(a.Kind, f.Length, f.Kg, out a.Shape); a.Bones = SpineState.At(after, f.Forward, f.Up, f.Vel, !a.Kind.Flat); a.HasBones = true; a.Micro = 0; a.Netted = a.HasNet = a.SawBoat = a.NetTouch = a.TouchTold = false; a.Den = default; a.Hold = default; a.Last = new SpineOutput { Mouth = after, MouthVelocity = f.Vel, Centre = f.Pos, Velocity = f.Vel, Forward = f.Forward, Up = f.Up, Wet = 1 }; mouthed.Enqueue((f.Id, f.AnglerId)); break;
+                    SpineShape.Build(a.Kind, f.Length, f.Kg, out a.Shape); a.Bones = SpineState.At(f.Pos + f.Forward * (a.Kind.NoseAt * f.Length), f.Forward, f.Up, f.Vel, !a.Kind.Flat); a.HasBones = true; a.Micro = 0; a.Netted = a.HasNet = a.SawBoat = a.NetTouch = a.TouchTold = false; a.Den = default; a.Hold = default; a.Last = new SpineOutput { Mouth = after, MouthVelocity = f.Vel, Centre = f.Pos, Velocity = f.Vel, Forward = f.Forward, Up = f.Up, Wet = 1 }; mouthed.Enqueue((f.Id, f.AnglerId)); break;
                 }
             }
         }
@@ -209,7 +209,7 @@ namespace Leviathan.FishSim
 
         FishToTackle Micro(Agent a, in TackleToFish pull, float dt)
         {
-            ref var f = ref a.F; var s = a.Kind; if (!a.HasBones) return new FishToTackle { Time = pull.Time, FishId = f.Id, AnglerId = f.AnglerId, MouthPosition = f.Pos + f.Forward * (0.47f * f.Length), MouthVelocity = f.Vel, MassKg = f.Kg, Contact = f.Contact };
+            ref var f = ref a.F; var s = a.Kind; if (!a.HasBones) return new FishToTackle { Time = pull.Time, FishId = f.Id, AnglerId = f.AnglerId, MouthPosition = f.Pos + f.Forward * (s.MouthAt * f.Length), MouthVelocity = f.Vel, MassKg = f.Kg, Contact = f.Contact };
             if (a.Micro++ % SimRates.MicroPerMeso == 0) a.Here = world.Water.Sample(f.Pos); float side = a.Last.HeadSideSpeed;
             TraceReason why = default; float signal = 0, threshold = 0; bool bagged = a.HasNet && a.Hold.Bagged, scared = Scare(a, pull.Time, out bool jabbed);
             var felt = pull; felt.LineTensionN += a.Knocked; a.Knocked = 0; bool changed = !bagged && Mouth.Step(s, ref f, felt, side, dt, out why, out signal, out threshold, a.Last.Wet); // in the bag it no longer matters whether the hook holds
@@ -220,9 +220,9 @@ namespace Leviathan.FishSim
             }
             bool on = OnHook(f.Contact); if (on && !bagged && s.Cover > 0f) a.Den.Look(s, f, world.Solids, -a.Here.Depth); var wish = Fight.Step(s, ref f, pull, a.Last.MusclePower, a.Here.DissolvedOxygenMgL, math.max(0f, -f.Pos.y), dt, scared, bagged, jabbed, a.Den.Open, a.Den.Way, a.Den.Calm);
             float brace = on && !bagged && f.Contact == HookContact.Hooked && s.Cover > 0f ? a.Den.Brace(f, pull.LineTensionN, dt) : 0f;
-            var input = new SpineInput { LineN = on ? math.normalizesafe(pull.LineDirection) * math.max(0f, math.clamp(pull.LineTensionN, 0f, 1.5f * Mouth.Strength(s, f)) - brace) : default, Flow = a.Here.Flow, Toward = wish.Toward, Speed = wish.Speed, Strength = wish.Strength * f.Vigour, Shake = wish.Shake, SurfaceY = world.Surface.Sample(f.Pos.x, f.Pos.z, pull.Time).Height, BottomY = -a.Here.Depth };
+            var input = new SpineInput { LineN = on ? math.normalizesafe(pull.LineDirection) * math.max(0f, math.clamp(pull.LineTensionN, 0f, 1.5f * Mouth.Strength(s, f)) - brace) : default, Flow = a.Here.Flow, Toward = wish.Toward, Speed = wish.Speed, Strength = wish.Strength * f.Vigour, Shake = wish.Shake, Roll = wish.Roll, SurfaceY = world.Surface.Sample(f.Pos.x, f.Pos.z, pull.Time).Height, BottomY = -a.Here.Depth };
             Walls(a, ref input); if (a.HasNet) Net(a, ref input, pull, dt);
-            var was = a.Last; a.Last = Spine.Step(ref a.Bones, a.Shape, input, dt); if (!math.isfinite(math.csum(a.Last.Centre) + math.csum(a.Last.Velocity)) || math.length(a.Last.Velocity) > 25f) { a.Bones = SpineState.At(was.Mouth, was.Forward, was.Up, default, !s.Flat); a.Last = was; a.Last.Velocity = default; Resets++; }
+            var was = a.Last; a.Last = Spine.Step(ref a.Bones, a.Shape, input, dt); if (!math.isfinite(math.csum(a.Last.Centre) + math.csum(a.Last.Velocity)) || math.length(a.Last.Velocity) > 25f) { a.Bones = SpineState.At(was.Mouth + was.Forward * (float)a.Shape.MouthBack, was.Forward, was.Up, default, !s.Flat); a.Last = was; a.Last.Velocity = default; Resets++; }
             Keep(a, input.Wall0, true); Keep(a, input.Wall1, false);
             f.Pos = a.Last.Centre; f.Vel = a.Last.Velocity; f.Forward = a.Last.Forward; f.Up = a.Last.Up; f.TailHz = (float)a.Bones.Beat; f.TailPhase = (float)(a.Bones.Phase % (2 * Math.PI)); f.Jaw = f.Contact == HookContact.Hooked ? 0.35f : 0.1f; f.Clock = pull.Time;
             var r = new FishToTackle { Time = pull.Time, FishId = f.Id, AnglerId = f.AnglerId, ThrustN = a.Last.WaterForce, HeadshakeImpulse = math.abs(a.Last.HeadSideSpeed - side) * (float)(a.Shape.Mass * 0.2), HookHoldIntegrity = f.Contact == HookContact.Hooked ? Mouth.Hold(f) : 0f, MouthPosition = a.Last.Mouth, MouthVelocity = a.Last.MouthVelocity, MassKg = f.Kg, Contact = f.Contact, Airborne = (byte)(a.Last.Wet < 0.05f ? 1 : 0) };
@@ -260,7 +260,7 @@ namespace Leviathan.FishSim
             if (a.NetTouch) { a.NetTouch = false; if (!a.TouchTold) { a.TouchTold = true; jabbed = true; return true; } } else if (a.TouchTold && f.Running != 1) a.TouchTold = false; // once per touch, and again only after that run is over
             if (a.SawBoat && f.Running != 1 && f.Pos.y < -SeeBoatAgain) a.SawBoat = false; // it got away from the boat, and is led back to it
             if (a.SawBoat || f.White > a.Kind.LastReserve(f.Kg) || a.Micro % (SimRates.MicroHz / SimRates.FishBrainMaxHz) != 0 || f.Pos.y < -SeeBoatFrom) return false;
-            float3 eye = f.Pos + f.Forward * (0.40f * f.Length); float best = 0; bool boat = false;
+            float3 eye = f.Pos + f.Forward * (a.Kind.EyeAt * f.Length); float best = 0; bool boat = false;
             for (int i = 0; i < boatCount; i++) { float3 hull = boats[i].Position + new float3(0, -0.35f, 0); float r = math.distance(hull, eye); if (r > SeeBoatFrom * 1.5f) continue; float v = Senses.Silhouette(a.Kind, world.Optics.Query(hull, eye), r, HullArea, false); if (v > best) { best = v; boat = true; } }
             for (int i = 0; i < anglerCount; i++) { float3 head = anglers[i].HeadPosition; float r = math.distance(head, eye); if (r > SeeBoatFrom * 1.5f) continue; float v = Senses.Silhouette(a.Kind, world.Optics.Query(head, eye), r, PersonArea, true); if (v > best) { best = v; boat = false; } }
             if (best <= 1f) return false; a.SawBoat = true; Tell(a, new Verdict { Reason = boat ? TraceReason.SpookedByBoat : TraceReason.SpookedByShadow, Sense = SenseChannel.Sight, Signal = best, Threshold = 1f, Token = f.BaitToken }, time); return true;
@@ -318,9 +318,9 @@ namespace Leviathan.FishSim
                 ref var f = ref a.F; if (!Mine(a)) continue; var w = world.Water.Sample(f.Pos); float warm = math.pow(2.5f, (w.TempC - a.Kind.TempOpt) / 10f); // metabolism 2.5 times faster per 10 degrees [M]
                 float use = warm * f.Metabolism / (a.Kind.DigestHours * 3600f) * DaySpeed * dt, find = f.Activity == FishActivity.Forage || f.Activity == FishActivity.Cruise ? use * 1.6f * Food(w) : 0f; f.Full = math.saturate(f.Full - use + find); f.Red = math.saturate(f.Red + dt / 240f);
                 if (a.Kind.Cover > 0f) { Around(a.Kind, ref f); continue; }
-                float3 g = f.Goal - f.Pos; g.y = 0; if (math.lengthsq(g) > 1.5f || f.GoalTimer > 0) continue;
-                float best = float.MinValue; float3 pick = f.Goal; for (int k = 0; k < 6; k++) { uint h = Mix(f.Wander + (uint)k * 31337u); float r = 4f + 20f * Hash(h, 1), an = Hash(h, 2) * 2f * math.PI; var p = f.Pos + new float3(math.cos(an) * r, 0, math.sin(an) * r); float v = Suits(a.Kind, p) - math.distance(p.xz, f.Home.xz) * 0.012f; if (v > best) { best = v; pick = p; } }
-                f.Wander = Mix(f.Wander + 1); f.Goal = pick; f.GoalTimer = 12f + 35f * math.saturate(best);
+                float3 g = f.Goal - f.Pos; g.y = 0; bool roams = a.Kind.Roam > 0f; if (roams ? math.lengthsq(g) > 9f && f.GoalTimer > -90f : math.lengthsq(g) > 1.5f || f.GoalTimer > 0) continue;
+                float best = float.MinValue; float3 pick = f.Goal; for (int k = 0; k < 6; k++) { uint h = Mix(f.Wander + (uint)k * 31337u); float r = (roams ? 12f : 4f) + 20f * Hash(h, 1), an = Hash(h, 2) * 2f * math.PI; var p = f.Pos + new float3(math.cos(an) * r, 0, math.sin(an) * r); float v = Suits(a.Kind, p) - math.distance(p.xz, f.Home.xz) * 0.012f; if (v > best) { best = v; pick = p; } }
+                f.Wander = Mix(f.Wander + 1); f.Goal = pick; f.GoalTimer = roams ? 0f : 12f + 35f * math.saturate(best);
             }
         }
         /// <summary>The next spot for a fish that lives by a wreck: a few metres round its home, or farther while it hasn't found steel yet. A better place becomes its new home.</summary>

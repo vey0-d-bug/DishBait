@@ -114,6 +114,67 @@ The 53 older fish tests print the same results as before for flounder.
 - They don't school or follow each other. They gather because they like the same places.
 - The flounder's tail grips the water less than it should when it pulls on the spot, so a flounder on a short line pulls weakly. Left alone here so that its results don't change.
 
+## Smooth dogfish and clearnose skate
+
+Two fish of the open sand. Numbers and marks are in `FishSpecies.cs`, body outlines in `BodyPlan.cs`; [E] marks an estimate. Sources: next-three-fish.md in the project files (jersey-sea-life).
+
+**Smooth dogfish** (id 10). It never lies still: it goes about 35 cm above the sand at 0.45 m/s. It feeds at 40 % of its full appetite in daylight and fully at night [E]; that it feeds mostly at night is measured. It finds food by scent: up the current, slower where the scent is strong, and sweeping back when it has swum past. To follow a scent it has to know where the water comes from. Its side line tells it that, or its eyes when it sees the bottom go by. On the hook it rolls about its long axis.
+
+**Clearnose skate** (id 11). It lies on the sand, feeds day and night and hardly ever rises for a bait. It swims over the food, lies down on it for 3.5 s, and only then sucks it in with jerks. So the angler feels weight first and tugs later. A strike during the weight pulls the bait out from under it.
+
+Neither has a sense for electric fields yet. Contracts version 7 has no source for them, and the trace never claims one.
+
+### What the game has to do
+
+1. Add ids 10 and 11 to `SpeciesId` in Core/Species.cs, with prices, names and models. 9 is the Atlantic salmon.
+2. Call `Populate` for them. Suggested in the build sheet: 12 to 16 skates and 8 to 12 dogfish. Counts belong to the architecture thread.
+3. The skate's position is the middle of its disc, 30 % of its length behind the tip of the nose, and the dogfish's is 42 % behind it. The models need their pivot there.
+4. Nothing else. The packed bytes haven't changed, but every PC needs this build.
+
+### Results, .NET outside Unity
+
+| Dogfish and a squid scent in a channel, 3.5 cm/s | Found it within 2 minutes | Middle time |
+|---|---|---|
+| Light | 24 of 24 | 11 s |
+| Dark | 24 of 24 | 22 s |
+| Dark, without side line | 3 of 24 | |
+| Light, without side line | 24 of 24 | 11 s |
+
+Measured in real dogfish: all ten found it in about a minute in light and dark, 31 % in the dark without side line. Ours do a little worse there (12 %).
+
+| One fish and a 12 cm squid strip, 60 s unless noted | Dogfish, of 40 | Skate, of 40 |
+|---|---|---|
+| Drifting by on the sand, day | 18 | 36 |
+| Lying still for 5 minutes, day | 17 | 32 |
+| Lying still for 5 minutes, night | 28 | 32 |
+| Drifting 1.5 m up | 14 | 0 |
+| Dragged at 1.2 m/s | 0 | 0 |
+| A bait of 40 cm | 0 | 0 |
+| A hard lure without scent | 13 | 32 |
+| 5 C water, or little oxygen | 0 | 0 |
+
+| Whole fights on the reef's own water, 8 each | Hook to net, middle (range) | Landed |
+|---|---|---|
+| Dogfish 0.9 kg | 23 s (23 to 26) | 8 |
+| Dogfish 1.7 kg | 33 s (25 to 41) | 8 |
+| Dogfish 2.6 kg | 49 s (44 to 66) | 8 |
+| Dogfish 4 kg, slightly earlier settings | 87 s (75 to 106) | 8 |
+| Skate 0.9 kg | 67 s (55 to 112) | 8 |
+| Skate 1.7 kg | 103 s (88 to 163) | 8 |
+| Skate 2.6 kg | 157 s (116 to 193) | 7, one still on after 260 s |
+
+That angler reels at 420 rpm and eases off when the drag slips. Against a skate slow reeling is much better: at 70 rpm, with an easier drift, a 2.6 kg skate came up in 58 s. A skate struck 0.3 s after the bite was never hooked (0 of 8), after 5 s always.
+
+Sea bass and flounder: 16 whole fights came out number for number as before.
+
+### Known limits
+
+- The skate's skeleton is that of a flatfish with wings: the wave runs along the disc, not along each wing. Its wings count as 46 % of its length wide instead of 65 %, because they bend and spill water [E]. It needs 12 small steps instead of 4, so a hooked skate's skeleton costs about three times as much as a flounder's. Not measured.
+- A hooked dogfish rolls, but the line doesn't twist or wrap round it. The tackle has no such thing yet, nor wear on its rough skin.
+- A dogfish that swims fast sees moving things blurred. That isn't in yet.
+- A hard lure on the sand interests skates too much, perhaps. Tune `Curious` with the replay.
+- A fish that can't tell where the current comes from no longer follows a scent. That holds for flounder and sea bass too, and happens only in the dark in water slower than 4 mm/s.
+
 ## Where the numbers come from
 
 [M] measured in summer flounder, [R] measured in a related or stand-in fish, [E] our estimate. Every number in `FishSpecies.cs` carries its mark.
