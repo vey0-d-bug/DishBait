@@ -38,7 +38,7 @@ namespace Leviathan.Tests.FishSim
 
         public FishLab() { Fish = new FishModule(this); }
         static readonly float3 A = new float3(0.32f, 0.08f, 0.10f), B = new float3(0.22f, 0.25f, 0.28f);
-        /// <summary>Cloudiness of New Jersey reef water, NTU, or 0 for the plain test water. The formulas are those of WaterClarity in workstream 01, for summer: 1.5 on a clear day, 3.3 on a rainy one.</summary>
+        /// <summary>Cloudiness of New Jersey reef water, NTU, or 0 for the plain test water. The formulas are those of WaterClarity in workstream 01, for summer: 0.8 on a clear day, 2.4 on a rainy one.</summary>
         public float JerseyNtu;
         float3 JerseyA { get { float Band(float nm, float pure, float algae) => pure + algae * math.pow(2.5f, 0.65f) + 0.12f * math.exp(-0.0165f * (nm - 440)) + 0.035f * JerseyNtu * math.exp(-0.011f * (nm - 440)); return new float3(Band(620, 0.2755f, 0.009f), Band(530, 0.0434f, 0.011f), Band(450, 0.0092f, 0.036f)); } }
         float3 JerseyB { get { float Band(float nm) => 0.55f * JerseyNtu * math.pow(550f / nm, 0.6f) + 0.0019f * math.pow(550f / nm, 4.32f); return new float3(Band(620), Band(530), Band(450)); } }

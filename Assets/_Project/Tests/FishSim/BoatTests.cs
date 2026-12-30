@@ -11,7 +11,7 @@ namespace Leviathan.Tests.FishSim
     /// <summary>A boat overhead, in the reef's own water. Nothing hides the boat from the fish: what counts is whether it makes it out, and whether what it sees is sudden.</summary>
     public class BoatTests
     {
-        static readonly FishSpecies F = FishSpecies.SummerFlounder; public const float ClearDay = 1.5f, MurkyDay = 3.3f, Glass = 0; // Glass: the test sea's own water, in which a landing test first saw flounder flee at 9 m
+        static readonly FishSpecies F = FishSpecies.SummerFlounder; public const float ClearDay = 0.8f, MurkyDay = 2.4f, Glass = 0; // Glass: the test sea's own water, in which a landing test first saw flounder flee at 9 m
 
         /// <summary>40 different flounder, one at a time. A boat drifts over each with a squid strip straight below it, an angler standing on deck.</summary>
         static (int took, int spooked, float seen) Drift(float depth, float ntu, bool boat, float speed = 0.3f, int fish = 40)
