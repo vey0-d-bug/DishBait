@@ -17,6 +17,13 @@ namespace Leviathan.FishSim
         static readonly double[] Edges = { 0, .20, .27, .34, .41, .48, .55, .62, .69, .76, .83, .90, 1 };
         static double At(double[] x, double[] y, double s) { if (s <= x[0]) return y[0]; for (int i = 1; i < x.Length; i++) if (s <= x[i]) return y[i - 1] + (y[i] - y[i - 1]) * (s - x[i - 1]) / (x[i] - x[i - 1]); return y[y.Length - 1]; }
 
+        /// <summary>Size and phase of the bend at each joint for one body wave that grows from head to tail.</summary>
+        internal static void WaveOf(BodyPlan plan, double wave, double[] amp, double[] phase)
+        {
+            double kw = 2 * Math.PI / wave, c0 = plan.C0, c1 = plan.C1, c2 = plan.C2;
+            for (int i = 1; i < N; i++) { double u = Edges[i], a = c0 + c1 * u + c2 * u * u, da = c1 + 2 * c2 * u, re = 2 * c2 - kw * kw * a, im = 2 * kw * da; amp[i] = u > plan.WaveEnd ? 0 : Math.Sqrt(re * re + im * im) * (Edges[i + 1] - Edges[i - 1]) / 2; phase[i] = Math.Atan2(-im, re) - kw * u; }
+        }
+
         public static void Build(FishSpecies s, float length, float kg, out SpineShape b)
         {
             var plan = s.Plan; b = default; b.Steps = plan.Steps; b.L = length; b.Weight = s.ExcessWeight; b.Upright = s.Flat ? 0 : 1; b.Fins = plan.Fins; b.Sweep = plan.Sweep; b.MaxBeat = plan.MaxBeat; b.MouthBack = plan.MouthBack * length; b.PullAt = Math.Max(.02 * length, b.MouthBack);
@@ -38,8 +45,7 @@ namespace Leviathan.FishSim
             b.TauMax[N - 1] = 0; b.Muscle = peak;
             for (int i = 1; i < N; i++) { b.Stiff[i] = i == N - 1 ? .35 * peak : .25 * b.TauMax[i]; b.Damp[i] = b.Stiff[i] * .012; }
             // One body wave runs from head to tail and grows on the way. Bending is its second derivative, which gives each joint a size and a phase.
-            double kw = 2 * Math.PI / plan.Wave, c0 = plan.C0, c1 = plan.C1, c2 = plan.C2;
-            for (int i = 1; i < N; i++) { double u = Edges[i], a = c0 + c1 * u + c2 * u * u, da = c1 + 2 * c2 * u, re = 2 * c2 - kw * kw * a, im = 2 * kw * da; b.WaveAmp[i] = Math.Sqrt(re * re + im * im) * (Edges[i + 1] - Edges[i - 1]) / 2; b.WavePhase[i] = Math.Atan2(-im, re) - kw * u; if (u > plan.WaveEnd) b.WaveAmp[i] = 0; }
+            double[] waveAmp = new double[N], wavePhase = new double[N]; WaveOf(plan, plan.Wave, waveAmp, wavePhase); for (int i = 1; i < N; i++) { b.WaveAmp[i] = waveAmp[i]; b.WavePhase[i] = wavePhase[i]; }
             for (int i = 0; i < N; i++) b.Keeps[i] = plan.Wings && i < N - 1 ? Math.Min(1, b.EdgeZ[i + 2] / b.EdgeZ[i + 1]) : 1;
         }
     }

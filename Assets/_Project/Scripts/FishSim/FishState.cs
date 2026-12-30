@@ -20,6 +20,7 @@ namespace Leviathan.FishSim
         public float Kg, Length, Boldness, Metabolism, Vigour, Hand;  // Hand: -1 or 1, the side it tries first when it loses a trail
         // body
         public float3 Pos, Vel, Forward, Up; public float TailHz, TailPhase, Bury, Jaw;
+        public float Swing, Bend, Top, GaitFor, FleeFor; public byte Gait, Bouts; // only while it is free. Swing: size of the tail beat, 1 = full. Bend: of the whole body, radians, as in a fast start. Gait: 0 neither, 1 beating, 2 gliding, for GaitFor seconds, up to Top metres off the bottom. FleeFor: seconds since it shot off
         // drives, 0..1
         public float Full, Fear, White, Red;       // stomach, fright, fast muscle, slow muscle
         // what it is after. Its own belief, updated only by its senses.

@@ -59,7 +59,45 @@ namespace Leviathan.Client
     {
         /// <summary>How far the mouth is open, 0 to 1, when the simulation says so. Below 0 the picture decides.</summary>
         public float Mouth = -1; float[] simJoints; int bones;
-        /// <summary>The bend of each joint from head to tail in radians, for a fish on the hook. None for a free fish.</summary>
+        /// <summary>How far the head turns against the tail, radians, about the same axis as the joints. Not a number when the picture has to make it up.</summary>
+        public float HeadTurn = float.NaN;
+        /// <summary>How much the long fins along both edges of a flounder ripple, 0 to 1. It crawls with them.</summary>
+        public float Fins;
+        readonly List<(SkinnedMeshRenderer r, int first)> edges = new(); static readonly Dictionary<Mesh, Mesh> rippled = new(); bool edged; float ripple, finsNow;
+
+        /// <summary>A wave runs along the edge fins from head to tail. The fins have no bones, so it is made of four shapes: two waves a quarter apart, each up and down.</summary>
+        void Ripple()
+        {
+            if (!edged)
+            {
+                edged = true; foreach (var r in GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                {
+                    var from = r.sharedMesh; if (from == null || !from.isReadable || r.bones.Length < 8 || !r.name.Contains("_LOD0")) continue;
+                    if (!rippled.TryGetValue(from, out var to) || to == null) rippled[from] = to = WithRipple(from, r); if (to == from) continue; edges.Add((r, from.blendShapeCount)); r.sharedMesh = to;
+                }
+            }
+            if (edges.Count == 0) return; finsNow = Mathf.Lerp(finsNow, Fins, 1 - Mathf.Exp(-Time.deltaTime * 4)); ripple = Mathf.Repeat(ripple + Time.deltaTime * 2 * Mathf.PI * 1.8f, 2 * Mathf.PI); float s = Mathf.Sin(ripple) * finsNow * 100, c = Mathf.Cos(ripple) * finsNow * 100;
+            foreach (var (r, first) in edges) { r.SetBlendShapeWeight(first, Mathf.Max(0, c)); r.SetBlendShapeWeight(first + 1, Mathf.Max(0, -c)); r.SetBlendShapeWeight(first + 2, Mathf.Max(0, s)); r.SetBlendShapeWeight(first + 3, Mathf.Max(0, -s)); }
+        }
+        const float RippleSize = .012f, RippleLength = .24f; // shares of the body length [E]
+
+        /// <summary>The same mesh with the four shapes added. Its own measure says where the edge is: the outer fifth of the half width at each place along the body.</summary>
+        Mesh WithRipple(Mesh from, SkinnedMeshRenderer r)
+        {
+            // Every point hangs on bones that stand as they were bound, except that this fish may already be bent. So the bind pose of the head is used for all of them.
+            int head = Array.FindIndex(r.bones, b => b != null && b.name == "Root"); if (head < 0) return from; Quaternion now = r.bones[head].localRotation; r.bones[head].localRotation = Quaternion.identity; Matrix4x4 m = transform.worldToLocalMatrix * r.bones[head].localToWorldMatrix * from.bindposes[head], back = m.inverse; r.bones[head].localRotation = now;
+            var v = from.vertices; var p = new Vector3[v.Length]; float lo = float.MaxValue, hi = float.MinValue; for (int i = 0; i < v.Length; i++) { p[i] = m.MultiplyPoint3x4(v[i]); lo = Mathf.Min(lo, p[i].z); hi = Mathf.Max(hi, p[i].z); }
+            float length = hi - lo; if (length < 1e-4f) return from; const int Bins = 48; var half = new float[Bins]; int Bin(float z) => Mathf.Clamp((int)((z - lo) / length * Bins), 0, Bins - 1); foreach (var q in p) half[Bin(q.z)] = Mathf.Max(half[Bin(q.z)], Mathf.Abs(q.x));
+            var shapes = new Vector3[4][]; for (int k = 0; k < 4; k++) shapes[k] = new Vector3[v.Length]; Vector3 up = back.MultiplyVector(Vector3.up * (RippleSize * length));
+            for (int i = 0; i < v.Length; i++)
+            {
+                float along = (hi - p[i].z) / length, edge = Mathf.Abs(p[i].x) / Mathf.Max(1e-5f, half[Bin(p[i].z)]), w = Mathf.SmoothStep(0, 1, (edge - .8f) / .2f) * Mathf.SmoothStep(0, 1, (along - .12f) / .12f) * Mathf.SmoothStep(0, 1, (.80f - along) / .12f); if (w <= 0) continue;
+                float a = along * 2 * Mathf.PI / RippleLength; Vector3 c = up * (w * Mathf.Cos(a)), s = up * (w * Mathf.Sin(a)); shapes[0][i] = c; shapes[1][i] = -c; shapes[2][i] = s; shapes[3][i] = -s;
+            }
+            var mesh = Instantiate(from); mesh.name = from.name + " fins"; for (int k = 0; k < 4; k++) mesh.AddBlendShapeFrame("Ripple" + k, 100, shapes[k], null, null); return mesh;
+        }
+
+        /// <summary>The bend of each joint from head to tail in radians, from the simulation.</summary>
         public void Joints(float[] q, int count) { bones = count; if (count == 0) return; simJoints ??= new float[count]; if (simJoints.Length < count) simJoints = new float[count]; Array.Copy(q, simJoints, count); }
 
         // ---- flatfish ----

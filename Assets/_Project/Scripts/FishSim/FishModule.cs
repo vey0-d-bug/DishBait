@@ -10,7 +10,7 @@ namespace Leviathan.FishSim
     public struct HookedView { public uint FishId; public ushort Species; public float Kg, LengthM, Wet, HalfWide, HalfHigh; public float3 Mouth, Middle, Tail, Velocity, Up; public HookContact Contact; public NetHold Hold; public int LastRuns; public bool Running, Touched, LineGone; }
 
     /// <summary>What a drawn fish needs beyond FishAgentState.</summary>
-    public struct FishDetail { public float3 Gaze; public bool HasGaze; public float Jaw, Bury, TailPhase, Stamina, Swing, Bend; }
+    public struct FishDetail { public float3 Gaze; public bool HasGaze; public float Jaw, Bury, TailPhase, Stamina, Swing, Bend, Head; /* Head: how far a free fish turns its head against the tail beat, radians, about the same axis as its joints */ }
 
     /// <summary>
     /// Workstream 03. Asks the world what reaches each fish, lets Mind decide on that alone, and moves the bodies.
@@ -239,11 +239,18 @@ namespace Leviathan.FishSim
             for (int i = 0; i < n; i++) for (int j = i + 1; j < n; j++)
             {
                 var a = close[i]; var b = close[j]; if (west[j] - west[i] > longest * 1.5f) break; float reach = 0.75f * (a.F.Length + b.F.Length); if (math.distancesq(a.F.Pos, b.F.Pos) > reach * reach) continue;
-                bool ga = Gives(a), gb = Gives(b); if (!ga && !gb) continue; float deep = Bodies.Overlap(a.Kind, a.F, b.Kind, b.F, out var way); if (deep <= 0f) continue;
+                bool ga = Gives(a), gb = Gives(b); if (!ga && !gb) continue; float deep = Bodies.Overlap(a.Kind, a.F, b.Kind, b.F, out var way); if (deep <= 0f) continue; if (a.F.Kg < b.F.Kg) Bumped(a, b, way); else Bumped(b, a, -way);
                 float step = math.min(0.7f * deep, 2.5f * dt); if (ga) Nudge(a, way, gb ? 0.5f * step : step); if (gb) Nudge(b, -way, ga ? 0.5f * step : step);
             }
             Array.Clear(close, 0, n);
         }
+        /// <summary>A fish that a much bigger one runs into darts away, unless it is after food itself. It feels the push, whoever it comes from. One of a school is used to being touched.</summary>
+        void Bumped(Agent a, Agent by, float3 way)
+        {
+            ref var f = ref a.F; if (!Mine(a) || a.HasBones || a.Kind.School > 0f || f.Activity == FishActivity.Flee || f.Chasing != 0 || by.F.Kg < 3f * f.Kg || math.length(by.F.Vel - by.Here.Flow) < 0.4f) return;
+            way.y = 0; Dart(a, math.normalizesafe(way, f.Forward), 1.2f); f.Fear = math.max(f.Fear, 0.2f);
+        }
+        static void Dart(Agent a, float3 to, float seconds) { ref var f = ref a.F; f.FleeDir = to; f.FleeTimer = seconds; f.FleeWhy = TraceReason.Hooked; f.Activity = FishActivity.Flee; f.BaitToken = 0; f.Chasing = 0; f.ChaseTime = 0; f.Belief = 0; a.Want = new Intent { Activity = FishActivity.Flee, Toward = to, Speed = a.Kind.Burst * 0.6f, HugBottom = a.Kind.School <= 0f }; }
         bool Gives(Agent a) => Mine(a) && !a.HasBones && (a.Want.Speed > 0.01f || !a.Kind.Flat);
         void Nudge(Agent a, float3 way, float by)
         {
@@ -260,7 +267,7 @@ namespace Leviathan.FishSim
         static void Loose(Agent a)
         {
             ref var f = ref a.F; var s = a.Kind;
-            a.HasBones = a.Netted = false; bool ran = f.Contact == HookContact.Thrown || f.Depth > 0; f.FleeDir = math.normalizesafe(new float3(f.Forward.x, 0, f.Forward.z), new float3(0, 0, 1)); f.FleeTimer = ran ? 5f : 0f; f.Activity = ran ? FishActivity.Flee : FishActivity.Rest; f.BaitToken = 0; f.Belief = 0; f.WatchTimer = ran ? 0 : 6f; f.GoalTimer = 5; f.Forward = math.normalizesafe(f.Forward, new float3(0, 0, 1));
+            a.HasBones = a.Netted = false; f.FleeFor = f.Swing = f.Bend = 0; f.Gait = 0; bool ran = f.Contact == HookContact.Thrown || f.Depth > 0; f.FleeDir = math.normalizesafe(new float3(f.Forward.x, 0, f.Forward.z), new float3(0, 0, 1)); f.FleeTimer = ran ? 5f : 0f; f.Activity = ran ? FishActivity.Flee : FishActivity.Rest; f.BaitToken = 0; f.Belief = 0; f.WatchTimer = ran ? 0 : 6f; f.GoalTimer = 5; f.Forward = math.normalizesafe(f.Forward, new float3(0, 0, 1));
             a.Want = new Intent { Activity = f.Activity, Toward = f.FleeDir, Speed = ran ? s.Burst * 0.6f : 0, HugBottom = true };
         }
         bool Taken(uint angler) { foreach (var a in fish) if (a.HasBones && a.F.AnglerId == angler && OnHook(a.F.Contact)) return true; return false; }
@@ -287,7 +294,8 @@ namespace Leviathan.FishSim
             var r = new FishToTackle { Time = pull.Time, FishId = f.Id, AnglerId = f.AnglerId, ThrustN = a.Last.WaterForce, HeadshakeImpulse = math.abs(a.Last.HeadSideSpeed - side) * (float)(a.Shape.Mass * 0.2), HookHoldIntegrity = f.Contact == HookContact.Hooked ? Mouth.Hold(f) : 0f, MouthPosition = a.Last.Mouth, MouthVelocity = a.Last.MouthVelocity, MassKg = f.Kg, Contact = f.Contact, Airborne = (byte)(a.Last.Wet < 0.05f ? 1 : 0) };
             if (!on)
             {
-                Loose(a);
+                bool torn = changed && f.Contact == HookContact.Spat && f.Depth <= 0f && pull.LineTensionN > 5f; Loose(a);
+                if (torn) { float3 off = -pull.LineDirection; off.y = 0; Dart(a, math.normalizesafe(off, f.Forward), 0.7f); } // a strike that missed: the bait is torn out of its mouth, and it darts a body length or two aside
             }
             return r;
         }
@@ -461,15 +469,19 @@ namespace Leviathan.FishSim
         public bool TryGetDetail(uint id, out FishDetail d)
         {
             d = default; if (!byId.TryGetValue(id, out var a)) return false; ref var f = ref a.F;
-            d = new FishDetail { Gaze = f.BaitAt, HasGaze = f.BaitToken != 0 && !a.HasBones, Jaw = f.Jaw, Bury = f.Bury, TailPhase = f.TailPhase, Stamina = f.White, Swing = a.HasBones ? (float)a.Bones.Swing : math.saturate(f.TailHz / 2f), Bend = a.HasBones ? (float)a.Bones.Bend : 0 }; return true;
+            d = new FishDetail { Gaze = f.BaitAt, HasGaze = f.BaitToken != 0 && !a.HasBones, Jaw = f.Jaw, Bury = f.Bury, TailPhase = f.TailPhase, Stamina = f.White, Swing = a.HasBones ? (float)a.Bones.Swing : f.Swing, Bend = a.HasBones ? (float)a.Bones.Bend : f.Bend, Head = a.HasBones ? 0f : a.Kind.Plan.Head(f.Swing, f.TailPhase, f.Bend) }; return true;
         }
-        /// <summary>Angle of each joint from head to tail, radians, for a fish on the hook. Returns 0 for a free fish, which the drawing bends from TailPhase.</summary>
-        public unsafe int CopyJoints(uint id, Span<float> into) { if (!byId.TryGetValue(id, out var a) || !a.HasBones || into.Length < SpineShape.N) return 0; for (int i = 0; i < SpineShape.N; i++) into[i] = (float)a.Bones.Q[i]; return SpineShape.N; }
+        /// <summary>Angle of each joint from head to tail, radians. On the hook they come from the forces on the body, else from its swimming.</summary>
+        public unsafe int CopyJoints(uint id, Span<float> into)
+        {
+            if (!byId.TryGetValue(id, out var a) || into.Length < SpineShape.N) return 0; if (!a.HasBones) { a.Kind.Plan.Pose(a.F.Swing, a.F.TailPhase, a.F.Bend, into); return SpineShape.N; }
+            for (int i = 0; i < SpineShape.N; i++) into[i] = (float)a.Bones.Q[i]; return SpineShape.N;
+        }
 
         // ---- moving a fish to another PC ---------------------------------------------------------------------------------
 
         [StructLayout(LayoutKind.Sequential)] struct Packet { public uint Mark; public int HasBones; public FishCore Core; public SpineState Bones; public SpineOutput Last; }
-        const uint Mark = 0x34485346; // "FSH4"; change it whenever FishCore or SpineState changes
+        const uint Mark = 0x37485346; // "FSH7"; change it whenever FishCore or SpineState changes
         public static unsafe int PacketBytes => sizeof(Packet);
 
         public unsafe int Pack(uint fishId, uint toPlayer, Span<byte> into)
