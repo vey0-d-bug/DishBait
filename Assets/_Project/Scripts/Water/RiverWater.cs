@@ -19,10 +19,10 @@ namespace Leviathan.Water
     /// <summary>
     /// All water at Big Falls, behind the same questions as ReefWater, so rod, line, fish and picture need to know nothing new. The current and the surface come from one RiverField at one flow.
     /// The scheduler calls Step. Questions may come from any thread between steps.
-    /// y = 0 is the pool at 70 m3/s. The river's real surface is SurfaceSample.Height; above the falls it is about 3 m higher. WaterColumnSample.Depth stays what its readers take it for, minus the height
-    /// of the bed, so it is below zero above the falls and high in the ladder.
+    /// y = 0 is the pool at 70 m3/s. The river's real surface is WaterColumnSample.SurfaceY; above the falls it is about 3 m higher. Depth is minus the height of the ground, so it is below zero above the
+    /// falls and high in the ladder. The water is SurfaceY + Depth deep.
     /// </summary>
-    public sealed class RiverWater : IWaterField, IOpticalField, ISurfaceField, IOdorField, IAcousticProxySource, ISolidField, ISimModule
+    public sealed class RiverWater : IWaterField, IOpticalField, ISurfaceField, IFallingWater, IFallStripSource, IOdorField, IAcousticProxySource, ISolidField, ISimModule
     {
         public readonly Bathymetry Bed; public readonly BottomMap Bottom; public readonly RiverField River; public readonly ScentPlume Scent; readonly IWaterContext context; readonly ISkySource sky; readonly OdorPuffEmit[] mail = new OdorPuffEmit[64];
         RiverState state; WaterGpuConstants constants; float3 a, b; uint world; bool started; long cursor; double lastClock = double.NaN; readonly ScentPlume.KeepOut keepOut; readonly ScentPlume.FlowAt flowAt;
@@ -87,8 +87,8 @@ namespace Leviathan.Water
 
         public WaterColumnSample Sample(float3 pos)
         {
-            float ground = Bed.HeightAt(pos.x, pos.z); float3 f = River.At(pos, ground, state.Flow, out float t, out float level); var kind = Bottom.At(pos.x, pos.z); if (level <= ground + .005f) return new WaterColumnSample { Depth = Math.Max(0, -ground), Substrate = kind };
-            return new WaterColumnSample { Depth = -ground, Flow = f, Turbulence = t, TempC = state.TempC, DissolvedOxygenMgL = SeaFormulas.OxygenSaturation(state.TempC, 0) / 1.025f, SalinityPpt = 0, TurbidityNtu = state.Ntu, Substrate = kind };
+            float ground = Bed.HeightAt(pos.x, pos.z); float3 f = River.At(pos, ground, state.Flow, out float t, out float level); var kind = Bottom.At(pos.x, pos.z); if (level <= ground + .005f) return new WaterColumnSample { Depth = -ground, SurfaceY = ground, Substrate = kind };
+            return new WaterColumnSample { Depth = -ground, SurfaceY = level, Flow = f, Turbulence = t, TempC = state.TempC, DissolvedOxygenMgL = SeaFormulas.OxygenSaturation(state.TempC, 0) / 1.025f, SalinityPpt = 0, TurbidityNtu = state.Ntu, Substrate = kind };
         }
         public void Sample(ReadOnlySpan<float3> pos, Span<WaterColumnSample> into) { for (int i = 0; i < pos.Length; i++) into[i] = Sample(pos[i]); }
 
@@ -99,8 +99,12 @@ namespace Leviathan.Water
             float n = 1 / MathF.Sqrt(ex * ex + ez * ez + 4 * e * e); return new SurfaceSample { Height = h, Normal = new float3(-ex * n, 2 * e * n, -ez * n) };
         }
         float Height(float x, float z) { float g = Bed.HeightAt(x, z); return River.Level(x, z, g, state.Flow, out float h) ? h : g - .1f; }
-        /// <summary>Falling water: is this point inside the curtain, how fast is the water there, and how much of the space does it fill?</summary>
-        public bool Falling(float3 pos, out float3 speed, out float share) => River.Falling(pos, state.Flow, out speed, out share);
+        /// <summary>The water of the falls while it is in the air: its speed, and its share of the space. All zero outside the curtain.</summary>
+        FallingWaterSample IFallingWater.Sample(float3 pos) => Fall(pos);
+        void IFallingWater.Sample(ReadOnlySpan<float3> pos, Span<FallingWaterSample> into) { for (int i = 0; i < pos.Length; i++) into[i] = Fall(pos[i]); }
+        FallingWaterSample Fall(float3 pos) => River.Falling(pos, state.Flow, out float3 speed, out float share) ? new FallingWaterSample { Velocity = speed, Share = share } : default;
+        /// <summary>The same curtain as strips of half a metre, from west to east. Strips without water have Flow 0.</summary>
+        public int CopyStrips(Span<FallStrip> into) { int n = Math.Min(into.Length, River.Nx); for (int i = 0; i < n; i++) into[i] = River.StripAt(i, state.Flow); return n; }
 
         // Boulders, ledges and the ladder are all part of the ground, so nothing stands on it.
         SolidSample ISolidField.Sample(float3 pos) => new SolidSample { Distance = 10, Normal = new float3(0, 1, 0) };

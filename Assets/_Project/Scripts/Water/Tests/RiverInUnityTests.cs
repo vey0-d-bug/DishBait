@@ -30,7 +30,7 @@ namespace Leviathan.Water.Tests
         [Test] public void Graphics_card_gets_the_river()
         {
             if (SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null) Assert.Ignore("no graphics card in this run"); var w = Water(); using var g = new RiverGpu(w); var flow = (Texture3D)Shader.GetGlobalTexture("_LvnFlowFlood");
-            Assert.That(flow.width, Is.EqualTo(RiverWater.BoxX)); Assert.That(Shader.GetGlobalTexture("_LvnRiverSurface").width, Is.EqualTo(w.River.Nx)); Assert.That(Marshal.SizeOf<RiverField.Strip>(), Is.EqualTo(28));
+            Assert.That(flow.width, Is.EqualTo(RiverWater.BoxX)); Assert.That(Shader.GetGlobalTexture("_LvnRiverSurface").width, Is.EqualTo(w.River.Nx)); Assert.That(Marshal.SizeOf<FallStrip>(), Is.EqualTo(FallStrip.SizeInBytes));
         }
     }
 }
