@@ -68,6 +68,7 @@ namespace Leviathan.EditorTools
             }
             Debug.Log($"[LVN] mend: {seen} textures looked at, {broken} could not be read");
         }
+        public static void Portraits() => FishPortraits.Shoot();
         public static void AssetsMeshes() { MeshForge.Build(); Free("meshes"); }
         public static void AssetsItems() { ItemForge.Build(); Free("items"); }
         public static void AssetsRest() { ArmForge.Build(); Free("arms"); AudioForge.Build(); ExtraMeshes(); AssetDatabase.SaveAssets(); }

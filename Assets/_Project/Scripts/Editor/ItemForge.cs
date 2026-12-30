@@ -45,8 +45,8 @@ namespace Leviathan.EditorTools
         /// </summary>
         static Material WetSkin(Material m, string item, bool lid, Texture2D film, Texture2D thin)
         {
-            // How much of the film one sees, how smooth it is and how deep its wrinkles are, as the skins were tuned.
-            var (share, smooth, depth, shimmer) = item switch { "RainbowTrout" => (.30f, .90f, 1f, 1f), "SummerFlounder" => (.55f, .87f, .8f, 0f), "SmoothDogfish" => (.16f, .80f, 1f, 0f), "ClearnoseSkate" => (.32f, .85f, .8f, 0f), "Bluefish" => (.30f, .90f, 1f, 1f), _ => (.30f, .88f, 1f, 0f) };
+            // How much of the film one sees, how smooth it is and how deep its wrinkles are, as the skins were tuned. The last number is the shimmer of silver scales: at 1 a trout looks like an oil slick.
+            var (share, smooth, depth, shimmer) = item switch { "RainbowTrout" => (.30f, .90f, 1f, .16f), "SummerFlounder" => (.55f, .87f, .8f, 0f), "SmoothDogfish" => (.16f, .80f, 1f, 0f), "ClearnoseSkate" => (.32f, .85f, .8f, 0f), "Bluefish" => (.30f, .90f, 1f, .10f), _ => (.30f, .88f, 1f, 0f) };
             var shader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/_Project/Shaders/FishSkin.shadergraph"); if (shader == null) throw new Exception("FishSkin.shadergraph did not import"); Texture c = m.GetTexture("_BaseColorMap"), n = m.GetTexture("_NormalMap"), k = m.GetTexture("_MaskMap");
             m.shader = shader; foreach (var p in new[] { "_BaseColor", "_ThinFilm", "_ToothScale" }) if (!m.HasProperty(p)) throw new Exception("FishSkin.shadergraph has no " + p); // without _BaseColor a flounder could no longer take on the shade of the sand
             m.SetColor("_BaseColor", Color.white); m.SetTexture("_BaseColorMap", c); m.SetTexture("_NormalMap", n); m.SetTexture("_MaskMap", k); m.SetTexture("_CoatNormalMap", film); m.SetFloat("_NormalScale", 1); m.SetFloat("_CoatNormalScale", depth); m.SetFloat("_CoatMask", share); m.SetFloat("_CoatSmoothness", smooth); m.SetFloat("_CoatIor", 1.34f); m.SetFloat("_LidFade", lid ? 1 : 0);
