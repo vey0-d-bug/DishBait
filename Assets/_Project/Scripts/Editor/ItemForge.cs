@@ -32,10 +32,26 @@ namespace Leviathan.EditorTools
             if (T("BaseColor") == null) throw new Exception($"no texture for {name} in {item}"); m.SetTexture("_BaseColorMap", T("BaseColor")); m.SetTexture("_NormalMap", T("Normal")); m.SetTexture("_MaskMap", T("Mask")); m.SetFloat("_NormalScale", 1); m.SetFloat("_Metallic", 1); m.SetFloat("_MetallicRemapMax", 1); m.SetFloat("_SmoothnessRemapMin", 0); m.SetFloat("_SmoothnessRemapMax", 1); m.SetColor("_BaseColor", Color.white);
             if (clear) { HDMaterial.SetSurfaceType(m, true); m.SetColor("_BaseColor", new Color(1, 1, 1, lid ? 1 : name.EndsWith("Cornea") ? .03f : .38f)); m.SetFloat("_EnableBlendModePreserveSpecularLighting", 1); }
             if (fish && !clear) m.SetFloat("_CoatMask", name.EndsWith("Body") ? .75f : name.EndsWith("Eye") || name.EndsWith("Eye2") ? 1f : .5f); if (name.EndsWith("Fins") || name == "RigBait") m.SetFloat("_DoubleSidedEnable", 1);
+            if (name.StartsWith("NetCard")) { HDMaterial.SetAlphaClipping(m, true); HDMaterial.SetAlphaCutoff(m, .4f); m.SetFloat("_DoubleSidedEnable", 1); } // the mesh of the farthest detail level is a picture of twine
             m.enableInstancing = true; HDMaterial.ValidateMaterial(m); EditorUtility.SetDirty(m); return mats[name] = m;
         }
         /// <summary>A recolored copy. Made once and then updated in place: deleting and remaking it would leave every earlier user without a material.</summary>
         static Material Tint(string from, string name, Color c) { if (mats.TryGetValue(name, out var had)) return had; string p = $"{Dir}/M_{name}.mat"; var m = AssetDatabase.LoadAssetAtPath<Material>(p); if (m == null) { m = new Material(mats[from]); AssetDatabase.CreateAsset(m, p); } else m.CopyPropertiesFromMaterial(mats[from]); m.SetColor("_BaseColor", c); HDMaterial.ValidateMaterial(m); EditorUtility.SetDirty(m); return mats[name] = m; }
+
+        /// <summary>The landing net: one skeleton for hoop and bag, three detail levels, and every material dry and wet. Its bones have to sit where BagCloth puts the knots.</summary>
+        static void LandingNet(GameObject fbx, Action<GameObject, Func<Renderer, int>, float[]> levels, Func<Renderer, int> lod)
+        {
+            const string item = "LandingNet"; var root = new GameObject("New" + item); var body = (GameObject)PrefabUtility.InstantiatePrefab(fbx); PrefabUtility.UnpackPrefabInstance(body, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction); if (body.TryGetComponent<Animator>(out var an)) UnityEngine.Object.DestroyImmediate(an); foreach (var own in body.GetComponentsInChildren<LODGroup>()) UnityEngine.Object.DestroyImmediate(own); body.transform.SetParent(root.transform, false);
+            var skins = root.GetComponentsInChildren<SkinnedMeshRenderer>(); foreach (var sm in skins) { sm.sharedMaterials = sm.sharedMaterials.Select(m => Mat(item, m.name)).ToArray(); sm.quality = SkinQuality.Bone4; sm.updateWhenOffscreen = true; }
+            var all = root.GetComponentsInChildren<Transform>().GroupBy(t => t.name).ToDictionary(g => g.Key, g => g.First()); Transform Bone(string n) => all.TryGetValue(n, out var t) ? t : throw new Exception($"{item} has no bone {n}");
+            var model = root.AddComponent<Leviathan.Landing.LandingNetModel>(); model.Root = Bone("Root"); model.RootRest = model.Root.rotation; const int rows = Leviathan.Landing.BagCloth.Rows, columns = Leviathan.Landing.BagCloth.Columns; model.Bones = new Transform[(rows - 1) * columns]; model.Rest = new Quaternion[model.Bones.Length];
+            for (int r = 1; r < rows; r++) for (int c = 0; c < columns; c++)
+            {
+                int i = (r - 1) * columns + c; var b = Bone(Leviathan.Landing.LandingNetModel.BoneName(r, c)); Vector3 rest = Leviathan.Landing.BagCloth.Rest(r, c); if (Vector3.Distance(b.position, rest) > .005f) throw new Exception($"{item}: {b.name} is at {b.position}, not at {rest}. The axes or the size of the FBX are off."); model.Bones[i] = b; model.Rest[i] = b.rotation;
+            }
+            model.Materials = skins.SelectMany(s => s.sharedMaterials).Distinct().Select(d => new Leviathan.Landing.LandingNetModel.Pair { Dry = d, Wet = Mat(item, d.name["M_New".Length..] + "Wet") }).ToArray();
+            levels(root, lod, new[] { .22f, .05f, .003f }); PrefabUtility.SaveAsPrefabAsset(root, $"{Dir}/New{item}.prefab"); UnityEngine.Object.DestroyImmediate(root);
+        }
 
         public static GameObject[] Prefabs => Directory.Exists(Dir) ? AssetDatabase.FindAssets("t:Prefab", new[] { Dir }).Select(g => AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(g))).ToArray() : Array.Empty<GameObject>();
         public static Material Copper => AssetDatabase.LoadAssetAtPath<Material>(Dir + "/M_NewReelCopper.mat");
@@ -67,6 +83,7 @@ namespace Leviathan.EditorTools
                 foreach (var sm in root.GetComponentsInChildren<SkinnedMeshRenderer>()) { Paint(item, sm); sm.quality = SkinQuality.Bone4; var b = sm.localBounds; b.Expand(b.size.magnitude * .3f); sm.localBounds = b; } var names = root.GetComponentsInChildren<SkinnedMeshRenderer>()[0].bones.Select(b => b.name).ToHashSet(); foreach (var n in new[] { "Root", "Spine0", "Spine7", "Jaw", "GillL", "GillR", "EyeL", "EyeR" }) if (!names.Contains(n)) throw new Exception($"{item} has no bone {n}");
                 Levels(root, Lod, new[] { .22f, .05f, .003f }); PrefabUtility.SaveAsPrefabAsset(root, $"{Dir}/New{name}.prefab"); UnityEngine.Object.DestroyImmediate(root); made++;
             }
+            if (Directory.Exists($"{Raw}/LandingNet")) { LandingNet(Fbx("LandingNet"), Levels, Lod); made++; }
             Tint("ReelBody", "NewReelCopper", new Color(1.0f, .52f, .30f)); AssetDatabase.SaveAssets(); Debug.Log($"[LVN] items: {made} prefabs, {mats.Count} materials, {copied} files copied");
         }
     }

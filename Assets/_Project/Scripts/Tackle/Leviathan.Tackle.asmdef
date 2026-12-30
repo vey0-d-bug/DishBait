@@ -1,0 +1,8 @@
+{
+    "name": "Leviathan.Tackle",
+    "rootNamespace": "Leviathan.Tackle",
+    "references": ["Leviathan.Contracts", "Unity.Mathematics", "Unity.Burst"],
+    "allowUnsafeCode": true,
+    "autoReferenced": true,
+    "noEngineReferences": true
+}

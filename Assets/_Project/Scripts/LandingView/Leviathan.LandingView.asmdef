@@ -1,0 +1,1 @@
+{ "name": "Leviathan.LandingView", "rootNamespace": "Leviathan.Landing", "references": ["Leviathan.Contracts", "Leviathan.FishSim", "Leviathan.Landing", "Unity.Mathematics"], "allowUnsafeCode": false, "autoReferenced": true }

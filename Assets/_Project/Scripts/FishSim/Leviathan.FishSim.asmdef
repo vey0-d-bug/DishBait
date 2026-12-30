@@ -1,0 +1,1 @@
+{ "name": "Leviathan.FishSim", "rootNamespace": "Leviathan.FishSim", "references": ["Leviathan.Contracts", "Unity.Mathematics", "Unity.Burst"], "allowUnsafeCode": true, "autoReferenced": true, "noEngineReferences": false }
