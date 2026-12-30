@@ -413,7 +413,16 @@ In play the flounder seemed to hover, without a swimming motion or a startled bu
 | Fast start: first stage 63 ms, both 124 ms, 10 cm for a fish of 13.7 cm | [R] speckled sanddab | [Webb 1981](https://swfsc-publications.fisheries.noaa.gov/publications/CR/1981/8165.PDF) |
 | How the start lengthens with size, top speeds, gentle start and stop, three of eight, size and pace of the fin ripple, 5 N, three times the weight | [E] | |
 
-Results in the cloud: `SwimTests` (a glide carries it 3.2 m for each metre down at 0.47 m/s; startled it reaches 1.8 m/s in 0.25 s, a dogfish 2.4). Hook rate a bite with the fast reel 21 of 26 before, 23 of 25 now; with the slow one 24 of 58 and 24 of 52. Whole reef, seven rounds of 6 minutes with 500 fish: flounder bites 63 before, 52 now, all bites 125 and 113. With so few that can be chance, but it can also be a real loss of about a sixth.
+Results in the cloud: `SwimTests` (a glide carries it 3.2 m for each metre down at 0.47 m/s; startled it reaches 1.8 m/s in 0.25 s, a dogfish 2.4). Hook rate a bite with the fast reel 21 of 26 before, 23 of 25 now; with the slow one 24 of 58 and 24 of 52. Bites on the whole reef are in the table.
+
+| Whole reef, 6 minutes, 500 fish, 16 rods | rounds | flounder bites a round before | now |
+|---|---|---|---|
+| first version of this change | 6 pairs | 19.5 | 13.3 (fewer in every pair) |
+| with two faults fixed | 12 pairs | 17.6 | 16.6 (difference 1.0, uncertainty 0.9) |
+
+The faults: a shuffling flounder tilted by up to 20 degrees, where plaice keep to about 4 (Webb 2002), and one that swam high up could not see a bait on the sand ahead of it, though real ones turn down to strike from there (Olla 1972). The gentle starts and the darts had no part in it.
+
+In glass-clear water 5 m deep a boat overhead now costs a third of the bites (18 of 40, 27 without it, 23 before the fix). In New Jersey water it costs as little as before.
 
 The packed fish changed: its mark is now `FSH7`, so every PC needs the same build.
 

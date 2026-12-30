@@ -25,7 +25,7 @@ namespace Leviathan.FishSim
     }
 
     /// <summary>What the mind wants the body to do.</summary>
-    public struct Intent { public FishActivity Activity; public float3 Toward, Look; /* Look: where to point the nose while it moves another way; zero = the way it moves */ public float Speed; public bool HugBottom, Snap; }
+    public struct Intent { public FishActivity Activity; public float3 Toward, Look; /* Look: where to point the nose while it moves another way; zero = the way it moves */ public float Speed; public bool HugBottom, Snap; public float Needs; /* the belief it took to snap */ }
 
     public struct Verdict { public TraceReason Reason; public SenseChannel Sense; public float Signal, Threshold; public uint Token; }
 
@@ -206,11 +206,11 @@ namespace Leviathan.FishSim
             if (s.SettleSeconds > 0f)
             {   // It swims over the bait until its mouth is above it, and lies down on it.
                 float3 over = at - mouth; over.y = 0; float off = math.length(over); bool on = off < 0.7f * s.GrabRadius * f.Length;
-                if (off < f.Length && f.BaitAt.y - f.Pos.y < 0.3f) return new Intent { Activity = FishActivity.Follow, Toward = math.normalizesafe(over, f.Forward), Speed = on ? run < 0.1f ? 0f : run : math.min(s.Shamble, run + 0.05f + 0.8f * off) /* without dawdling: once it is over the bait its eyes don't see it any more */, HugBottom = true, Snap = on && f.BaitLost < 0.3f && f.Belief > Take * math.lerp(0.8f, 1.25f, wary) };
+                if (off < f.Length && f.BaitAt.y - f.Pos.y < 0.3f) return new Intent { Activity = FishActivity.Follow, Toward = math.normalizesafe(over, f.Forward), Speed = on ? run < 0.1f ? 0f : run : math.min(s.Shamble, run + 0.05f + 0.8f * off) /* without dawdling: once it is over the bait its eyes don't see it any more */, HugBottom = true, Snap = on && f.BaitLost < 0.3f && f.Belief > Take * math.lerp(0.8f, 1.25f, wary), Needs = Take * math.lerp(0.8f, 1.25f, wary) };
             }
             float reach = s.StrikeRange + run * 0.35f + (f.Activity == FishActivity.Strike ? 0.25f : 0f);
             bool snap = f.Belief > Take * math.lerp(0.8f, 1.25f, wary) && d < reach && ahead && f.BaitLost < 0.3f;
-            if (snap) return new Intent { Activity = FishActivity.Strike, Toward = math.normalizesafe(to, f.Forward), Speed = math.max(s.Strike, run + 0.45f), Snap = true };
+            if (snap) return new Intent { Activity = FishActivity.Strike, Toward = math.normalizesafe(to, f.Forward), Speed = math.max(s.Strike, run + 0.45f), Snap = true, Needs = Take * math.lerp(0.8f, 1.25f, wary) };
             if (!s.Flat && d < reach + 0.1f && !ahead)
             {   // The food lies under its chin. It backs off with its fins and tips its nose down to it, because it can't lie flat on the sand like a flounder.
                 float3 there = f.BaitAt - f.Pos; there.y = 0; there = math.normalizesafe(there, math.normalizesafe(new float3(f.Forward.x, 0, f.Forward.z), new float3(0, 0, 1))); float drop = math.clamp((f.Pos.y - f.BaitAt.y) / f.Length, -0.6f, 0.6f);

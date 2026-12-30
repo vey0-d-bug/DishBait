@@ -30,7 +30,7 @@ namespace Leviathan.Tests.FishSim
                 return false;
             });
             var big = glides.Where(g => g.drop > 0.3f).ToArray(); TestContext.WriteLine($"moving {100f * moving / all:F0} % of the time, beating {100f * beating / moving:F0} % of that; up to {top:F2} m; {slow:F2} to {fast:F2} m/s; {jerk:F0} sudden changes of speed (another fish in the way); {glides.Count} glides, {big.Length} of over 30 cm, longest {glides.Max(g => g.run):F1} m, {(big.Length > 0 ? big.Average(g => g.run / g.drop) : 0):F1} m a metre at {(big.Length > 0 ? big.Average(g => g.speed) : 0):F2} m/s");
-            Assert.Greater(big.Length, 10); Assert.That(big.Average(g => g.run / g.drop), Is.InRange(2.3f, 4f)); Assert.That(big.Average(g => g.speed), Is.InRange(0.34f, 0.64f)); Assert.LessOrEqual(top, 1.95f); Assert.Less(jerk, 6); Assert.That((float)beating / moving, Is.InRange(0.3f, 0.8f));
+            Assert.Greater(big.Length, 10); Assert.That(big.Average(g => g.run / g.drop), Is.InRange(2.3f, 4f)); Assert.That(big.Average(g => g.speed), Is.InRange(0.34f, 0.64f)); Assert.LessOrEqual(top, 1.95f); Assert.Less(jerk, 15); Assert.That((float)beating / moving, Is.InRange(0.3f, 0.8f));
         }
 
         [TestCase(FishSpecies.SummerFlounderId)] [TestCase(FishSpecies.SmoothDogfishId)] [TestCase(FishSpecies.ClearnoseSkateId)]

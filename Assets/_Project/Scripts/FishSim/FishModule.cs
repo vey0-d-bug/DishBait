@@ -155,7 +155,7 @@ namespace Leviathan.FishSim
             {
                 ref var l = ref lures[i]; float3 to = l.Position - eye; float d = math.length(to); if (d > LureRange || !rigKnown[i]) continue; ref var rig = ref rigs[i];
                 var b = new BaitSensed { Token = l.AnglerId * 2654435761u ^ l.CastId * 40503u | 1u, At = l.Position, Velocity = l.Velocity, OffBottom = l.Position.y - bed, Length = rig.LengthM, Bright = math.csum(rig.Reflectance) / 3f, Flash = l.FlashIntensity, WobbleHz = l.WobbleHz };
-                bool inField = s.Flat ? math.dot(to, f.Up) > s.FieldDown * d : math.dot(to, f.Forward) > -0.85f * d; float sight = 0;
+                bool inField = s.Flat ? math.dot(to, f.Up) > s.FieldDown * d || s.GlideFrom > 0f && a.Want.Speed > 0.01f && to.y > -0.71f * d && math.dot(to, f.Forward) > 0.5f * d /* swimming, it also finds food on the sand ahead of it, and tilts 30 to 45 degrees to take it [M] Olla 1972 */ : math.dot(to, f.Forward) > -0.85f * d; float sight = 0;
                 if (inField && d * beam < 9f) // past that, a ten-thousandth of the light is left and no eye finds anything, so the water isn't asked
                 {
                     bool moving = math.length(l.Velocity) > 0.02f || l.WobbleHz > 0.5f; var o = world.Optics.Query(l.Position, eye);
@@ -219,7 +219,7 @@ namespace Leviathan.FishSim
                 {   // Did the open mouth really meet the bait? Both moved during this tick.
                     if (!rigKnown[i] || lures[i].CastOpen == 0) continue; float3 p = before - (lures[i].Position - lures[i].Velocity * dt), q = after - lures[i].Position, d = q - p; float t = math.saturate(-math.dot(p, d) / math.max(1e-9f, math.lengthsq(d))); if (math.length(p + d * t) > reach || Taken(lures[i].AnglerId)) continue;
                     f.AnglerId = lures[i].AnglerId; f.CastId = lures[i].CastId; Mouth.Begin(a.Kind, ref f, rigs[i], lures[i].FlashIntensity, lures[i].WobbleHz, time);
-                    Tell(a, new Verdict { Reason = TraceReason.Took, Sense = f.BaitSense, Signal = f.Belief, Threshold = Mind.Take, Token = f.BaitToken }, time); f.Activity = FishActivity.Strike;
+                    Tell(a, new Verdict { Reason = TraceReason.Took, Sense = f.BaitSense, Signal = f.Belief, Threshold = a.Want.Needs, Token = f.BaitToken }, time); f.Activity = FishActivity.Strike;
                     SpineShape.Build(a.Kind, f.Length, f.Kg, out a.Shape); a.Bones = SpineState.At(f.Pos + f.Forward * (a.Kind.NoseAt * f.Length), f.Forward, f.Up, f.Vel, !a.Kind.Flat); a.HasBones = true; a.Micro = 0; a.Netted = a.HasNet = a.SawBoat = a.NetTouch = a.TouchTold = false; a.Den = default; a.Hold = default; a.Last = new SpineOutput { Mouth = after, MouthVelocity = f.Vel, Centre = f.Pos, Velocity = f.Vel, Forward = f.Forward, Up = f.Up, Wet = 1 }; mouthed.Enqueue((f.Id, f.AnglerId)); break;
                 }
             }

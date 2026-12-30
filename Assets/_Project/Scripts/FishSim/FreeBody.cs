@@ -61,7 +61,7 @@ namespace Leviathan.FishSim
 
             // The body turns toward where it swims, no faster than it can bend.
             float3 face = resting ? (math.length(flow) > 0.08f && f.Bury < 0.2f && want.Activity == FishActivity.Forage ? -flow : f.Forward) : want.Snap || math.length(swim) < 0.05f ? go : swim; if (math.lengthsq(want.Toward) > 0.1f && speed > 0 && (want.Activity == FishActivity.Follow || want.Activity == FishActivity.Strike)) face = want.Toward;
-            if (math.lengthsq(want.Look) > 0f) face = want.Look; float tilt = s.Flat ? 0.6f : 1.2f; face.y = math.clamp(face.y, -tilt * math.length(face.xz), tilt * math.length(face.xz)); face = math.normalizesafe(face, f.Forward);
+            if (math.lengthsq(want.Look) > 0f) face = want.Look; if (gait && !flees && f.Top <= 0.35f) face.y *= 0.2f; /* shuffling along it stays nearly level: 4 degrees [R] plaice, Webb 2002 */ float tilt = s.Flat ? 0.6f : 1.2f; face.y = math.clamp(face.y, -tilt * math.length(face.xz), tilt * math.length(face.xz)); face = math.normalizesafe(face, f.Forward);
             float turn = (flees && f.FleeFor < 2f * coil ? 15f : want.Snap || want.Activity == FishActivity.Flee ? 9f : resting ? 0.4f : 3.5f) * dt * math.sqrt(0.45f / math.max(0.1f, L));
             float3 nose = math.normalizesafe(new float3(f.Forward.x, 0, f.Forward.z), f.Forward), over = math.normalizesafe(new float3(face.x, 0, face.z), nose); float ahead = math.dot(nose, over);
             if (ahead < 0.5f)
