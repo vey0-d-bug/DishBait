@@ -127,7 +127,7 @@ namespace Leviathan.Water
         }
 
         /// <summary>Where a ray between a point in the air and one in the water crosses the surface (Snell), and the share of light that gets through (Fresnel).</summary>
-        static float3 Bend(float3 air, float3 water, out float through)
+        internal static float3 Bend(float3 air, float3 water, out float through)
         {
             float dx = water.x - air.x, dz = water.z - air.z, r = MathF.Sqrt(dx * dx + dz * dz), h = air.y, d = Math.Max(1e-4f, -water.y), lo = 0, hi = r;
             for (int i = 0; i < 24; i++) { float m = (lo + hi) * .5f, q = r - m; if (m / MathF.Sqrt(m * m + h * h) < WaterFormulas.IoR * q / MathF.Sqrt(q * q + d * d)) lo = m; else hi = m; }
