@@ -208,7 +208,7 @@ namespace Leviathan.Core
                 v = Vector3.down * sink + Current * (1f - (OnBottom ? hold : 0.35f * hold)); if (!touched) LineOut = Mathf.Max(LineOut, dist);
                 TensionN = Mathf.Lerp(TensionN, 0.4f + lure.MassG * 0.004f + 0.5f * push, 1f - Mathf.Exp(-dt * 3f));
             }
-            if (hop > 0) { hop -= dt; v += pull * 1.9f + Vector3.up * 0.5f; TensionN = Mathf.Max(TensionN, 5f + Gear.RigGrams * 0.02f); } if (tapT > 0.05f) TensionN = Mathf.Max(TensionN, 6f + 5f * Mathf.Sin(tapT * 60f));
+            if (hop > 0) { hop -= dt; v = pull * 1.9f + Vector3.up * 0.5f; TensionN = Mathf.Max(TensionN, 5f + Gear.RigGrams * 0.02f); } if (tapT > 0.05f) TensionN = Mathf.Max(TensionN, 6f + 5f * Mathf.Sin(tapT * 60f));
             LureVel = Vector3.Lerp(LureVel, v, 1f - Mathf.Exp(-dt * (hop > 0 ? 14f : 5f))); LureSpeed = LureVel.magnitude;
             p += LureVel * dt; if (p.y > level - 0.02f) p.y = level - 0.02f;
             float bed = eco.Bed.HeightAt(p.x, p.z); OnBottom = p.y < bed + 0.35f;

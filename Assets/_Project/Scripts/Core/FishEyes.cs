@@ -36,7 +36,7 @@ namespace Leviathan.Core
         public static readonly EyeProfile SummerFlounder = new()
         {
             // Left-eyed: EyeL is the lower eye beside the mouth, EyeR is the one that migrated over the top of the head.
-            AxisL = N(-.52f, 1, .20f), AxisR = N(.55f, 1, .20f), PosL = new Vector3(.011f, .026f, .408f), PosR = new Vector3(.046f, .027f, .388f),
+            AxisL = N(-.18f, 1, .18f), AxisR = N(.22f, 1, .18f), PosL = new Vector3(.011f, .035f, .408f), PosR = new Vector3(.046f, .036f, .388f),
             Range = 30, Yoked = false, TrackShare = 0.4f, FlickMean = 12, FlickSpread = 6, VerticalShare = 1f, BinocularHalf = 180,
             // Rest, Cruise, Feed and Look follow Olla 1972 [M]: up to 6-8 a minute lying down, 10-30 with the head raised, seldom when buried.
             FlicksPerMinute = new float[]                                     { 5,   7,     18,  26,  4,    0,     24,    10,  6,   .5f },

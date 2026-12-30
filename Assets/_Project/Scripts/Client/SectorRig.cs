@@ -55,9 +55,10 @@ namespace Leviathan.Client
         /// <summary>Lights the water for a second picture that is drawn after the main one, and then puts everything back.</summary>
         public void BeginExtraDive(Vector3 eye, Vector3 ahead)
         {
-            veilWas = veil != null && veil.enabled; if (veil == null) return; veilPower = veil.intensity; veilAt = veil.transform.position; float deep = Water != null ? Mathf.Clamp01((Water.transform.position.y - eye.y) / 14f) : 0; veil.enabled = deep > .02f; if (!veil.enabled) return; const float far = 40; veil.intensity = Sun.intensity * .95f * deep * far * far; ahead.y = 0; veil.transform.position = eye + (-ahead.normalized * .8f + Vector3.up * .75f).normalized * far;
+            sunWas = Sun.intensity; Sun.intensity *= .3f; /* the big dive breaks the sun up with a pattern of waves, which leaves about this much */
+            veilWas = veil != null && veil.enabled; if (veil == null) return; veilPower = veil.intensity; veilAt = veil.transform.position; float deep = Water != null ? Mathf.Clamp01((Water.transform.position.y - eye.y) / 14f) : 0; veil.enabled = deep > .02f; if (!veil.enabled) return; const float far = 40; veil.intensity = sunWas * .95f * deep * deep * .6f * far * far; ahead.y = 0; veil.transform.position = eye + (-ahead.normalized * .8f + Vector3.up * .75f).normalized * far;
         }
-        public void EndExtraDive() { if (veil == null) return; veil.enabled = veilWas; veil.intensity = veilPower; veil.transform.position = veilAt; }
+        float sunWas; public void EndExtraDive() { Sun.intensity = sunWas; if (veil == null) return; veil.enabled = veilWas; veil.intensity = veilPower; veil.transform.position = veilAt; }
         void Skylight(bool sub, Vector3 cam)
         {
             if (veil == null) { veil = new GameObject("Scattered daylight").AddComponent<Light>(); veil.transform.SetParent(transform, false); veil.type = LightType.Point; veil.range = 160; var h = veil.gameObject.AddComponent<HDAdditionalLightData>(); h.volumetricDimmer = 0; h.applyRangeAttenuation = false; veil.lightUnit = UnityEngine.Rendering.LightUnit.Candela; veil.shadows = LightShadows.None; veil.color = new Color(.80f, 1f, .94f); }
