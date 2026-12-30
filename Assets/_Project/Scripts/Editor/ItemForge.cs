@@ -38,6 +38,26 @@ namespace Leviathan.EditorTools
         /// <summary>A recolored copy. Made once and then updated in place: deleting and remaking it would leave every earlier user without a material.</summary>
         static Material Tint(string from, string name, Color c) { if (mats.TryGetValue(name, out var had)) return had; string p = $"{Dir}/M_{name}.mat"; var m = AssetDatabase.LoadAssetAtPath<Material>(p); if (m == null) { m = new Material(mats[from]); AssetDatabase.CreateAsset(m, p); } else m.CopyPropertiesFromMaterial(mats[from]); m.SetColor("_BaseColor", c); HDMaterial.ValidateMaterial(m); EditorUtility.SetDirty(m); return mats[name] = m; }
 
+        /// <summary>
+        /// Writes on the flounder's body and fin materials how light their upper side is painted (tag LvnPaint, average linear colour over the skin itself, not over the unused parts of the picture).
+        /// The game divides by it when a flounder takes on the shade of the ground. The upper side is the dark one of the body.
+        /// </summary>
+        static void UpperPaint(string item, GameObject root)
+        {
+            var sm = root.GetComponentsInChildren<SkinnedMeshRenderer>().FirstOrDefault(r => r.name.EndsWith("_LOD0") && r.sharedMaterials.Any(m => m.name.EndsWith("Body"))); if (sm == null) { Debug.LogWarning("[LVN] no closest level of " + item + " found, its fins keep the body's measure"); return; } var mesh = sm.sharedMesh; var v = mesh.vertices; var uv = mesh.uv; int axis = -1; bool up = true;
+            foreach (int part in Enumerable.Range(0, sm.sharedMaterials.Length).Where(i => sm.sharedMaterials[i].name.EndsWith("Body") || sm.sharedMaterials[i].name.EndsWith("Fins")).OrderBy(i => sm.sharedMaterials[i].name.EndsWith("Body") ? 0 : 1))
+            {
+                var m = sm.sharedMaterials[part]; var tris = mesh.GetTriangles(part); var pic = new Texture2D(2, 2); if (!pic.LoadImage(File.ReadAllBytes(AssetDatabase.GetAssetPath(m.GetTexture("_BaseColorMap"))))) throw new Exception("can't read the picture of " + m.name);
+                if (axis < 0) { Vector3 wide = Vector3.zero; for (int i = 0; i < tris.Length; i += 3) { var a = Vector3.Cross(v[tris[i + 1]] - v[tris[i]], v[tris[i + 2]] - v[tris[i]]); wide += new Vector3(Mathf.Abs(a.x), Mathf.Abs(a.y), Mathf.Abs(a.z)); } axis = wide.x > wide.y && wide.x > wide.z ? 0 : wide.y > wide.z ? 1 : 2; }
+                Vector4 plus = Vector4.zero, minus = Vector4.zero; for (int i = 0; i < tris.Length; i += 3)
+                {
+                    float a = Vector3.Cross(v[tris[i + 1]] - v[tris[i]], v[tris[i + 2]] - v[tris[i]])[axis]; var at = (uv[tris[i]] + uv[tris[i + 1]] + uv[tris[i + 2]]) / 3; var c = pic.GetPixelBilinear(at.x, at.y).linear; var add = new Vector4(c.r, c.g, c.b, 1) * Mathf.Abs(a); if (a > 0) plus += add; else minus += add;
+                }
+                UnityEngine.Object.DestroyImmediate(pic); plus /= Mathf.Max(plus.w, 1e-20f); minus /= Mathf.Max(minus.w, 1e-20f); if (m.name.EndsWith("Body")) up = plus.y < minus.y; var mean = up ? plus : minus;
+                m.SetOverrideTag("LvnPaint", string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0:0.0000} {1:0.0000} {2:0.0000}", mean.x, mean.y, mean.z)); EditorUtility.SetDirty(m); Debug.Log($"[LVN] {m.name}: upper side painted {mean.x:0.000} {mean.y:0.000} {mean.z:0.000}, other side {(up ? minus : plus).y:0.000} green");
+            }
+        }
+
         /// <summary>The landing net: one skeleton for hoop and bag, three detail levels, and every material dry and wet. Its bones have to sit where BagCloth puts the knots.</summary>
         static void LandingNet(GameObject fbx, Action<GameObject, Func<Renderer, int>, float[]> levels, Func<Renderer, int> lod)
         {
@@ -80,7 +100,7 @@ namespace Leviathan.EditorTools
             {
                 var root = new GameObject("New" + name); GameObject Bare(GameObject from) { var g = (GameObject)PrefabUtility.InstantiatePrefab(from); PrefabUtility.UnpackPrefabInstance(g, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction); if (g.TryGetComponent<Animator>(out var an)) UnityEngine.Object.DestroyImmediate(an); foreach (var own in g.GetComponentsInChildren<LODGroup>()) UnityEngine.Object.DestroyImmediate(own); /* Unity adds one by itself for names ending in _LOD0 */ return g; }
                 var body = Bare(EyeForge.Has(item) ? Eyes2(item) : Fbx(item)); body.transform.SetParent(root.transform, false); if (EyeForge.Has(item)) { var old = Bare(Fbx(item)); EyeForge.SamePlace(body, old); UnityEngine.Object.DestroyImmediate(old); }
-                float span = root.GetComponentsInChildren<SkinnedMeshRenderer>().Where(x => x.name.EndsWith("_LOD0")).Max(x => Mathf.Max(x.sharedMesh.bounds.size.x, Mathf.Max(x.sharedMesh.bounds.size.y, x.sharedMesh.bounds.size.z))); foreach (var sm in root.GetComponentsInChildren<SkinnedMeshRenderer>()) { Paint(item, sm); if (sm.name.Contains("lid") && EyeForge.Has(item)) EyeForge.Lid(sm, item, Dir, span); sm.quality = SkinQuality.Bone4; var b = sm.localBounds; b.Expand(b.size.magnitude * .3f); sm.localBounds = b; } var names = root.GetComponentsInChildren<SkinnedMeshRenderer>().OrderByDescending(r => r.bones.Length).First().bones.Select(b => b.name).ToHashSet(); foreach (var n in new[] { "Root", "Spine0", "Spine7", "Jaw", "GillL", "GillR", "EyeL", "EyeR" }) if (!names.Contains(n)) throw new Exception($"{item} has no bone {n}");
+                float span = root.GetComponentsInChildren<SkinnedMeshRenderer>().Where(x => x.name.EndsWith("_LOD0")).Max(x => Mathf.Max(x.sharedMesh.bounds.size.x, Mathf.Max(x.sharedMesh.bounds.size.y, x.sharedMesh.bounds.size.z))); foreach (var sm in root.GetComponentsInChildren<SkinnedMeshRenderer>()) { Paint(item, sm); if (sm.name.Contains("lid") && EyeForge.Has(item)) EyeForge.Lid(sm, item, Dir, span); sm.quality = SkinQuality.Bone4; var b = sm.localBounds; b.Expand(b.size.magnitude * .3f); sm.localBounds = b; } var names = root.GetComponentsInChildren<SkinnedMeshRenderer>().OrderByDescending(r => r.bones.Length).First().bones.Select(b => b.name).ToHashSet(); foreach (var n in new[] { "Root", "Spine0", "Spine7", "Jaw", "GillL", "GillR", "EyeL", "EyeR" }) if (!names.Contains(n)) throw new Exception($"{item} has no bone {n}"); if (item == "SummerFlounder") UpperPaint(item, root);
                 Levels(root, Lod, new[] { .14f, .05f, .003f }); PrefabUtility.SaveAsPrefabAsset(root, $"{Dir}/New{name}.prefab"); UnityEngine.Object.DestroyImmediate(root); made++;
             }
             if (Directory.Exists($"{Raw}/LandingNet")) { LandingNet(Fbx("LandingNet"), Levels, Lod); made++; }
