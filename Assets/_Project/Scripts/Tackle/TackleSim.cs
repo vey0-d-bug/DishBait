@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Leviathan.Contracts;
 using Unity.Mathematics;
@@ -48,7 +49,9 @@ namespace Leviathan.Tackle
         public float3 RodTip => (float3)c->R[c->RodCount]; public float3 Sinker => (float3)c->X[0]; public float3 Bait => (float3)c->X[CoreData.Hook];
         public int LineNodes => c->Top + 1; public int Iterations => c->Iterations;
         public event Action<TackleSim, TackleEvent> Raised;
-        void Raise(TackleEvent e) => Raised?.Invoke(this, e);
+        // While a step is being solved, perhaps on another thread, nothing may leave this object. What happened waits here until Finish hands it out.
+        readonly List<TackleEvent> happened = new List<TackleEvent>(8); readonly List<AcousticImpulseEvent> heard = new List<AcousticImpulseEvent>(8); TactileTelemetryFrame felt; bool solving, hasFelt;
+        void Raise(TackleEvent e) { if (solving) happened.Add(e); else Raised?.Invoke(this, e); }
 
         public TackleSim(uint anglerId, TackleSetup setup, bool light = false)
         {
@@ -151,7 +154,10 @@ namespace Leviathan.Tackle
 
         // ---- the shared world, 60 times a second ---------------------------------------------------------------------
 
-        public void Sense(IWorldContext world, ISolidField solids, double time)
+        public void Sense(IWorldContext world, ISolidField solids, double time) { SenseWater(world, time); SenseSolids(solids); }
+
+        /// <summary>The first half asks the water. Its field says nothing about threads, so ask from the main one.</summary>
+        public void SenseWater(IWorldContext world, double time)
         {
             if (!posed) return; int top = c->Top, n = 0; for (int i = 0; i <= top; i++) ask[n++] = (float3)c->X[i]; const float step = 0.15f; int near = CoreData.Swivel + 1; for (int i = 0; i < near; i++) { ask[n++] = ask[i] + new float3(step, 0, 0); ask[n++] = ask[i] + new float3(0, 0, step); }
             world.Water.Sample(new ReadOnlySpan<float3>(ask, 0, n), new Span<WaterColumnSample>(told, 0, n)); double3 wind = world.Weather.Wind;
@@ -162,6 +168,12 @@ namespace Leviathan.Tackle
                 bedSlope[i] = i < near ? new double2(told[i].Depth - told[top + 1 + 2 * i].Depth, told[i].Depth - told[top + 2 + 2 * i].Depth) / step : 0;
                 c->SolidD[i] = c->MidD[i] = Far;
             }
+        }
+
+        /// <summary>The second half looks for steel. ISolidField may be asked from several threads at once, and this writes only to this rod.</summary>
+        public void SenseSolids(ISolidField solids)
+        {
+            if (!posed) return; int top = c->Top;
             if (solids != null)
             {
                 // Every node, and every piece of line, against whatever stands on the bottom.
@@ -187,7 +199,7 @@ namespace Leviathan.Tackle
             var best = middle; double at = 0.5 * len, last = 0; void Try(double s) { var d = solids.Sample((float3)(a + e * (s / len))); last = d.Distance; if (last < best.Distance) { best = d; at = s; } }
             for (double s = 0; s < len; s += math.max(last - math.min(best.Distance, reach), finest)) Try(s);
             if (best.Distance > reach) return; for (double w = 0.5 * finest; w > 0.002; w *= 0.5) { double from = at; if (from - w > 0) Try(from - w); if (from + w < len) Try(from + w); }
-// An edge pushes a line straight across the line. Just inside a corner the way out flips between the two faces; across the line, both give the same answer.
+            // An edge pushes a line straight across the line. Just inside a corner the way out flips between the two faces; across the line, both give the same answer.
             double3 n = best.Normal, t = e / len; double off = best.Distance; if (at > 0.01 && at < len - 0.01) { double3 across = n - t * math.dot(n, t); double share = math.length(across); if (share > 0.05) { n = across / share; off *= share; } }
             c->MidN[i] = n; c->MidAt[i] = at / len; c->MidD[i] = math.dot(n, a + e * (at / len)) - off;
         }
@@ -203,14 +215,36 @@ namespace Leviathan.Tackle
             double3 turn = math.cross(input.RodAngularVelocity, wantAxis); axisVel = (axisVel + h * (w * w * (wantAxis - axis) + 2 * w * turn)) / damp; axis = math.normalize(axis + axisVel * h);
         }
 
-        public void Step(double time, float dt, in AnglerControlInput input, IHookedFishBody fish, IEventSink<AcousticImpulseEvent> sounds, IEventSink<TactileTelemetryFrame> touch)
-        {
-            double h = dt; Pose(input, h); c->H = h; c->Axis = axis; c->R[0] = butt + axis * Setup.Rod.Handle; c->ReelPoint = butt + axis * Setup.Rod.ReelAt; int hook = CoreData.Hook, nr = c->RodCount;
+        /// <summary>One step from start to end on this thread.</summary>
+        public void Step(double time, float dt, in AnglerControlInput input, IHookedFishBody fish, IEventSink<AcousticImpulseEvent> sounds, IEventSink<TactileTelemetryFrame> touch) { Begin(time, dt, input, fish); Solve(); Finish(sounds, touch); }
 
+        double stepTime, stepH; AnglerControlInput hands; bool mouthNow;
+        /// <summary>First part of a step: the hands and the fish. The fish belongs to another module and may post events of its own, so this runs on the main thread.</summary>
+        public void Begin(double time, float dt, in AnglerControlInput input, IHookedFishBody fish)
+        {
+            hands = input; stepTime = time; stepH = dt; Pose(input, dt);
             // The fish moves first, on the pull it felt in the last step. Its mouth is then the end of the line.
             // A fish that was on when the line was reset or lost stays behind. The next cast would otherwise pin its hook to a mouth many metres away.
             if (fish == null) parted = false; else if (State != RigState.Out) parted = true; if (parted) fish = null;
-            bool mouth = false; if (fish != null && State == RigState.Out) { pull.Time = time; pull.AnglerId = AnglerId; fishNow = fish.StepMicro(pull, dt); mouth = fishNow.Contact == HookContact.Mouthed || fishNow.Contact == HookContact.Hooked; } else fishNow = default;
+            mouthNow = false; if (fish != null && State == RigState.Out) { pull.Time = time; pull.AnglerId = AnglerId; fishNow = fish.StepMicro(pull, dt); mouthNow = fishNow.Contact == HookContact.Mouthed || fishNow.Contact == HookContact.Hooked; } else fishNow = default;
+        }
+
+        /// <summary>Second part: everything heavy. Touches only this rod, so different rods can do it on different threads at once.</summary>
+        public void Solve()
+        {
+            solving = true; try { SolveStep(stepTime, stepH, hands, mouthNow); } finally { solving = false; }
+        }
+
+        /// <summary>Last part, on the main thread again: hands out what happened, in the order it happened.</summary>
+        public void Finish(IEventSink<AcousticImpulseEvent> sounds, IEventSink<TactileTelemetryFrame> touch)
+        {
+            if (hasFelt) { hasFelt = false; touch?.Post(felt); } if (sounds != null) for (int i = 0; i < heard.Count; i++) sounds.Post(heard[i]); heard.Clear();
+            for (int i = 0; i < happened.Count; i++) Raised?.Invoke(this, happened[i]); happened.Clear();
+        }
+
+        void SolveStep(double time, double h, in AnglerControlInput input, bool mouth)
+        {
+            c->H = h; c->Axis = axis; c->R[0] = butt + axis * Setup.Rod.Handle; c->ReelPoint = butt + axis * Setup.Rod.ReelAt; int hook = CoreData.Hook, nr = c->RodCount;
             if (mouth) { held[hook] = 0; c->PinK[hook] = PinStiff; c->PinAt[hook] = fishNow.MouthPosition; } else if (held[hook] <= 0) c->PinK[hook] = 0;
 
             for (int i = 0; i <= c->Top; i++) // the bottom under each node, bumps included for the rig
@@ -223,7 +257,7 @@ namespace Leviathan.Tackle
             c->LineSpeed = math.lerp(c->LineSpeed, c->SpoolV, 0.2); spin += math.max(c->SpoolV, spoolSpeed) * h / Setup.Reel.Radius(c->S + LineOut, Setup.Main.Diameter);
 
             Snags(h, mouth); Breaks(h); if (State != RigState.Lost || c->Top > CoreData.Swivel) Regrid(h);
-            Readings(time, h, input, mouth, sinkerWas, sounds, touch);
+            Readings(time, h, input, mouth, sinkerWas);
         }
 
         /// <summary>Spool, clutch and handle. Decides whether the spool turns, then solves the step.</summary>
@@ -308,19 +342,18 @@ namespace Leviathan.Tackle
             }
         }
 
-        void Readings(double time, double h, in AnglerControlInput input, bool mouth, double3 sinkerWas, IEventSink<AcousticImpulseEvent> sounds, IEventSink<TactileTelemetryFrame> touch)
+        void Readings(double time, double h, in AnglerControlInput input, bool mouth, double3 sinkerWas)
         {
             int hook = CoreData.Hook; double contact = (c->BedForce[0] + c->BedForce[1] + c->SolidForce[0] + c->SolidForce[1]) * h, T = math.length(c->HookPull); bool wet = c->Wet[0] > 0.5;
             slack = T < 0.25 ? slack + h : 0; double bite = mouth ? math.abs(T - baseline) * h : 0; baseline += (T - baseline) * (mouth ? h * 2 : 1);
             pull = new TackleToFish { Time = time, AnglerId = AnglerId, LineTensionN = (float)T, LineDirection = (float3)math.normalizesafe(c->HookPull), DragSlipVelocity = (float)DragSlip, HookPointForceN = (float)T, SlackSeconds = (float)slack };
             double r = Setup.Reel.Radius(c->S + LineOut, Setup.Main.Diameter); bool onSolid = c->SolidForce[0] + c->SolidForce[1] > 0, onBed = c->BedForce[0] + c->BedForce[1] > 0;
-            touch?.Post(new TactileTelemetryFrame { Time = time, RodTipAccel = (float3)c->RAcc[c->RodCount], LineTensionN = (float)c->TipTension, DragRpm = (float)(DragSlip / (2 * math.PI_DBL * r) * 60), BiteImpulse = (float)bite, ContactImpulse = (float)contact, DragLoad = (float)(c->ReelTension / math.max(1, DragN)), SpoolRpm = (float)SpoolRpm, LooseTurns = (float)LooseTurns, TangleTurns = (float)TangleTurns, Substrate = onSolid ? solidKind : onBed ? substrate : SubstrateId.None });
+            hasFelt = true; felt = new TactileTelemetryFrame { Time = time, RodTipAccel = (float3)c->RAcc[c->RodCount], LineTensionN = (float)c->TipTension, DragRpm = (float)(DragSlip / (2 * math.PI_DBL * r) * 60), BiteImpulse = (float)bite, ContactImpulse = (float)contact, DragLoad = (float)(c->ReelTension / math.max(1, DragN)), SpoolRpm = (float)SpoolRpm, LooseTurns = (float)LooseTurns, TangleTurns = (float)TangleTurns, Substrate = onSolid ? solidKind : onBed ? substrate : SubstrateId.None };
 
-            if (sounds != null)
             {
-                double speed = math.length(sinkerWas); double3 n = onSolid ? c->SolidN[0] : c->BedN[0]; double into = -math.dot(n, sinkerWas); if ((c->BedForce[0] > 0 || c->SolidForce[0] > 0) && airTime > 0.04 && into > 0.08) Knock(time, c->X[0], 0.5 * Setup.Rig.SinkerKg * into * into, onSolid ? solid : bottom, onSolid ? 0.004 : 0.012, sounds);
-                if (wet && !sinkerWet && speed > 0.5) { Knock(time, c->X[0], 0.5 * Setup.Rig.SinkerKg * speed * speed, BottomFeel.Of(SubstrateId.Sand), 0.02, sounds, ImpulseType.Splashdown); if (State == RigState.Out) Raise(TackleEvent.Splash); }
-                humTimer += h; if (humTimer >= 0.1) { humTimer = 0; Hum(time, sounds); }
+                double speed = math.length(sinkerWas); double3 n = onSolid ? c->SolidN[0] : c->BedN[0]; double into = -math.dot(n, sinkerWas); if ((c->BedForce[0] > 0 || c->SolidForce[0] > 0) && airTime > 0.04 && into > 0.08) Knock(time, c->X[0], 0.5 * Setup.Rig.SinkerKg * into * into, onSolid ? solid : bottom, onSolid ? 0.004 : 0.012);
+                if (wet && !sinkerWet && speed > 0.5) { Knock(time, c->X[0], 0.5 * Setup.Rig.SinkerKg * speed * speed, BottomFeel.Of(SubstrateId.Sand), 0.02, ImpulseType.Splashdown); if (State == RigState.Out) Raise(TackleEvent.Splash); }
+                humTimer += h; if (humTimer >= 0.1) { humTimer = 0; Hum(time); }
             }
             if (airTime > 0.25 && onBed | onSolid && State == RigState.Out) Raise(TackleEvent.Bottom); sinkerWet = wet;
             if (State == RigState.Out && input.FreeSpool == 0 && c->Top == CoreData.Swivel && c->S < c->PathLength + 0.17 && !mouth) { State = RigState.AtRod; Raise(TackleEvent.Back); }
@@ -329,14 +362,14 @@ namespace Leviathan.Tackle
         }
 
         /// <summary>Sound of an impact: a share of its energy, spread over a sphere and over the time the impact lasts.</summary>
-        static void Knock(double time, double3 at, double joules, in BottomFeel b, double seconds, IEventSink<AcousticImpulseEvent> sounds, ImpulseType type = ImpulseType.BottomKnock)
+        void Knock(double time, double3 at, double joules, in BottomFeel b, double seconds, ImpulseType type = ImpulseType.BottomKnock)
         {
             double pressure = math.sqrt(b.Loudness * joules * 1.54e6 / (4 * math.PI_DBL * seconds)); float db = (float)(20 * math.log10(math.max(1e-6, pressure) / 1e-6)); if (db < 60) return;
-            sounds.Post(new AcousticImpulseEvent { Time = time, Origin = (float3)at, FreqHzBand = new float2((float)(0.3 / seconds), (float)(6 / seconds)), SplDb = db, DurationSeconds = (float)seconds, Type = type, Source = SourceTag.Tackle });
+            heard.Add(new AcousticImpulseEvent { Time = time, Origin = (float3)at, FreqHzBand = new float2((float)(0.3 / seconds), (float)(6 / seconds)), SplDb = db, DurationSeconds = (float)seconds, Type = type, Source = SourceTag.Tackle });
         }
 
         /// <summary>Eddies peel off a taut line 0.2 times per diameter travelled, and each short stretch of it sings on its own. Thin line is quiet; it is posted only when it rises above a whisper.</summary>
-        void Hum(double time, IEventSink<AcousticImpulseEvent> sounds)
+        void Hum(double time)
         {
             double power = 0, loudest = 0, tone = 0; double3 at = 0;
             for (int i = CoreData.Swivel; i < c->Top; i++)
@@ -344,7 +377,7 @@ namespace Leviathan.Tackle
                 if (c->SegT[i] < 1 || c->Wet[i] < 0.5) continue; double3 t = math.normalizesafe(c->X[i + 1] - c->X[i]), v = c->V0[i] - c->Flow[i]; double u = math.length(v - t * math.dot(v, t)), d = c->SegWidth[i], patch = 8 * d, f = 0.2 * u / d;
                 double push = 0.5 * CoreData.WaterRho * u * u * d * 0.5 * patch, p = 2 * math.PI_DBL * f * push / (4 * math.PI_DBL * 1500), sum = p * p * c->SegL[i] / patch; power += sum; if (sum > loudest) { loudest = sum; tone = f; at = c->X[i]; }
             }
-            double db = 10 * math.log10(math.max(1e-30, power) / 1e-12); if (db > 60) sounds.Post(new AcousticImpulseEvent { Time = time, Origin = (float3)at, FreqHzBand = new float2((float)(tone * 0.6), (float)(tone * 1.4)), SplDb = (float)db, DurationSeconds = 0.1f, Type = ImpulseType.LineHum, Source = SourceTag.Tackle });
+            double db = 10 * math.log10(math.max(1e-30, power) / 1e-12); if (db > 60) heard.Add(new AcousticImpulseEvent { Time = time, Origin = (float3)at, FreqHzBand = new float2((float)(tone * 0.6), (float)(tone * 1.4)), SplDb = (float)db, DurationSeconds = 0.1f, Type = ImpulseType.LineHum, Source = SourceTag.Tackle });
         }
 
         // ---- what others read ----------------------------------------------------------------------------------------
