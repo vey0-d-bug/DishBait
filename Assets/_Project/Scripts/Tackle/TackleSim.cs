@@ -46,7 +46,11 @@ namespace Leviathan.Tackle
         public double Freshness { get; private set; } = 1;
         public bool Snagged => held[CoreData.Hook] > 0 || held[CoreData.SinkerBase] > 0;
         public bool OnBottom => c->BedForce[0] + c->BedForce[1] + c->SolidForce[0] + c->SolidForce[1] > 0;
-        public double Wear { get { double w = 0; for (int i = CoreData.Hook; i <= c->Top; i++) w = math.max(w, wear[i]); return w; } }
+        /// <summary>0..1, how far teeth have cut through the leader at the hook. Stays until a new rig is tied on.</summary>
+        public double Bitten { get; private set; }
+        /// <summary>See TackleModule.Teeth. What it does to the leader depends on what the leader is made of and how thick it is; the line parts in the next step, by the same rule as any other.</summary>
+        public void Teeth(double work) { if (work > 0 && work < 1e6 && HasFish && State == RigState.Out) Bitten = math.min(1, Bitten + work / Setup.Rig.Leader.ToothWork); }
+        public double Wear { get { double w = Bitten; for (int i = CoreData.Hook; i <= c->Top; i++) w = math.max(w, wear[i]); return w; } }
         public float3 RodTip => (float3)c->R[c->RodCount]; public float3 Sinker => (float3)c->X[0]; public float3 Bait => (float3)c->X[CoreData.Hook];
         public int LineNodes => c->Top + 1; public int Iterations => c->Iterations;
         public event Action<TackleSim, TackleEvent> Raised;
@@ -121,7 +125,7 @@ namespace Leviathan.Tackle
             // The bait trails from the hook: a soft strip that slides along the flow easily and across it badly.
             int b = CoreData.BaitTail, h = CoreData.Hook; double area = g.BaitWidth * g.BaitThickness; c->SegL[b] = g.BaitLength; c->SegEA[b] = 40; c->SegWidth[b] = g.BaitWidth; c->SegCd[b] = 1.2; c->SegAxial[b] = 0.06 * 2 * g.BaitWidth; c->SegMass[b] = area * g.BaitDensity; c->SegArea[b] = area; c->SegAdded[b] = math.PI_DBL / 4 * g.BaitWidth * g.BaitWidth; c->SegTau[b] = 0.01; strength[b] = 1e12;
             c->PointMass[b] = c->PointVolume[b] = 0; c->Radius[b] = g.BaitThickness * 0.5; c->PointMass[h] = g.HookKg; c->PointVolume[h] = g.HookKg / 7850; c->Radius[h] = 0.004;
-            c->TopEA = Setup.Main.EA; c->TopTau = Setup.Main.InnerDamping; Freshness = 1; SinkerGone = false; ToRod();
+            c->TopEA = Setup.Main.EA; c->TopTau = Setup.Main.InnerDamping; Freshness = 1; SinkerGone = false; Bitten = 0; ToRod();
         }
 
         /// <summary>Everything still, rig under the tip.</summary>
@@ -380,7 +384,7 @@ namespace Leviathan.Tackle
             for (int i = CoreData.Hook; i <= c->Top; i++)
             {
                 double soft = i <= CoreData.LeaderTop ? lead : main, speed = math.length(c->V0[i]) * h, rub = i > CoreData.Hook ? (c->BedForce[i] * bottom.Wear + c->SolidForce[i] * solid.Wear) * speed * soft : 0; if (c->MidForce[i] > 0 && i < c->Top) rub += c->MidForce[i] * solid.Wear * 0.5 * math.length(c->V0[i] + c->V0[i + 1]) * h * soft;
-                wear[i] = math.min(1, wear[i] + rub); double limit = strength[i] * (1 - 0.9 * wear[i]), share = c->SegT[i] / limit; Strain = math.max(Strain, share); if (share < 1 || State == RigState.Lost) continue;
+                wear[i] = math.min(1, wear[i] + rub); double limit = strength[i] * (1 - 0.9 * wear[i]); if (i == CoreData.Hook) limit *= 1 - Bitten; /* a scraped line keeps a tenth of its strength, one that is cut through keeps none */ double share = limit > 1e-6 ? c->SegT[i] / limit : 1; Strain = math.max(Strain, share); if (share < 1 || State == RigState.Lost) continue;
                 if (i < c->Top) c->SegEA[i] = 0; else { c->SegEA[i - 1] = 0; } // the piece at the rod parts just below the tip
                 State = RigState.Lost; Raise(TackleEvent.RigLost);
             }

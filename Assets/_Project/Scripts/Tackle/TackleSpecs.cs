@@ -53,7 +53,7 @@ namespace Leviathan.Tackle
         public double Inertia(double lineOut, LineSpec line) { double r = Radius(lineOut, line.Diameter), m = math.clamp(Capacity - lineOut, 0, Capacity) * line.MassPerMetre, c = CoreRadius(line.Diameter); return SpoolInertia + 0.5 * m * (r * r + c * c); }
     }
 
-    public enum LineKind : byte { Nylon, Fluorocarbon, Braid }
+    public enum LineKind : byte { Nylon, Fluorocarbon, Braid, /* a single strand of stainless steel, for leaders */ Wire }
 
     [Serializable]
     public sealed class LineSpec
@@ -64,7 +64,7 @@ namespace Leviathan.Tackle
         public double AbrasionResistance = 0.35;
         /// <summary>Share of the line's strength that the knot keeps.</summary>
         public double KnotStrength = 0.85;
-        public double Density => Kind == LineKind.Nylon ? 1140 : Kind == LineKind.Fluorocarbon ? 1780 : 970;
+        public double Density => Kind == LineKind.Nylon ? 1140 : Kind == LineKind.Fluorocarbon ? 1780 : Kind == LineKind.Wire ? 7900 : 970;
         public double RefractiveIndex => Kind == LineKind.Nylon ? 1.58 : Kind == LineKind.Fluorocarbon ? 1.42 : 1.54;
         /// <summary>Wet nylon is a third softer than dry.</summary>
         public double EA => BreakN / StretchAtBreak * (Kind == LineKind.Nylon ? 0.65 : 1);
@@ -72,8 +72,15 @@ namespace Leviathan.Tackle
         public double MassPerMetre => Density * Area;
         /// <summary>Seconds. How much the line itself soaks up when it is stretched quickly.</summary>
         public double InnerDamping => Kind == LineKind.Nylon ? 0.004 : Kind == LineKind.Fluorocarbon ? 0.003 : 0.0015;
-        /// <summary>0 = can't be seen in water, 1 = can't be missed. Clear line shows by how strongly it bends light, dyed braid blocks it.</summary>
-        public double Visibility { get { double body = Kind == LineKind.Braid ? 1 : 1 - math.exp(-math.abs(RefractiveIndex - 1.333) / 0.18), mm = Diameter * 1000; return body * mm / (mm + 0.12); } }
+        /// <summary>
+        /// Newton-metres of teeth sliding over one spot, force times distance, that cut right through. In proportion to the area of the line, so twice as thick lasts four times as long.
+        /// Steel is harder than a fish's teeth, so wire is only scratched. No measured values were found: 15 N m for fluorocarbon of 0.5 mm is a guess to tune, the others follow from how they feel under a knife. [E]
+        /// </summary>
+        public double ToothWork => Area * 1e6 * (Kind == LineKind.Nylon ? 55 : Kind == LineKind.Fluorocarbon ? 76 : Kind == LineKind.Wire ? 8000 : 90);
+        /// <summary>A single-strand wire leader of 0.33 mm, 178 N, for fish with teeth. Any fish can see it. Its stiffness against bending is not simulated.</summary>
+        public static LineSpec WireLeader => new LineSpec { Name = "Wire 18 kg", Kind = LineKind.Wire, Diameter = 0.00033, BreakN = 178, StretchAtBreak = 0.011, AbrasionResistance = 1.1, KnotStrength = 0.9 };
+        /// <summary>0 = can't be seen in water, 1 = can't be missed. Clear line shows by how strongly it bends light, dyed braid and wire block it.</summary>
+        public double Visibility { get { double body = Kind == LineKind.Braid || Kind == LineKind.Wire ? 1 : 1 - math.exp(-math.abs(RefractiveIndex - 1.333) / 0.18), mm = Diameter * 1000; return body * mm / (mm + 0.12); } }
     }
 
     /// <summary>The bottom rig: three-way swivel, sinker on a short dropper, bait on a leader.</summary>
