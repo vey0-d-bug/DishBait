@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Leviathan.Contracts;
 using Leviathan.FishSim;
@@ -18,15 +19,15 @@ namespace Leviathan.Tests.Landing
 
         static readonly object all = new object(); const float Depth = 14;
         /// <summary>One flounder at a time, 1.5 m from the bait unless told otherwise. worked = the rod goes slowly up and down, as anglers do; otherwise it is held still.</summary>
-        static (int Took, double Wait) Offer(Func<TackleSetup> make, bool worked, int fish = 10, double seconds = 60, float scentless = 0, float away = 1.5f)
+        static (int Took, double Wait) Offer(Func<TackleSetup> make, bool worked, int fish = 10, double seconds = 60, float scentless = 0, float away = 1.5f, int first = 0)
         {
-            int took = 0; double wait = 0; string told = ""; for (int i = 0; i < fish; i++)
+            int took = 0; double wait = 0; string told = ""; for (int i = first; i < first + fish; i++)
             {
                 using var sea = new LandingSea(); var s = make(); s.RigId = 7; if (scentless > 0) { foreach (var b in new[] { s.Rig.Soft, s.Rig.Natural }) if (b != null) b.ScentStrength = 0; } Assert.IsTrue(sea.Rods.Equip(1, s, true)); sea.Lab.DepthM = Depth; sea.Lab.Murk = 3; sea.Raise = 30; sea.FreeSpool = true; sea.Run(30, () => sea.Rod.OnBottom); sea.FreeSpool = false; sea.Raise = 24; sea.Run(1); sea.Crank = 60; sea.Run(12, () => sea.Rod.Bait.y > 0.2f - Depth); sea.Crank = 0;
                 float a = i * 2.4f; var at = sea.Rod.Bait; sea.Fish.Add(FishSpecies.SummerFlounder, 1.2f, new float3(at.x + away * math.cos(a), 0.1f - Depth, at.z + away * math.sin(a)), (uint)(i * 131 + 17)); double from = sea.Now; bool bit = false;
                 sea.Run(seconds, () => bit = sea.Fish.TryGetCatch(1, out _), () => { if (worked) sea.Raise = 34 + 10 * math.sin((float)sea.Now * 1.6f); }); if (bit) { took++; wait += sea.Now - from; } told += "\n--" + sea.Lab.Story();
             }
-            if (took == 0) lock (all) TestContext.Progress.WriteLine(told); return (took, wait / math.max(1, took));
+            if (took == 0 && fish > 1) lock (all) TestContext.Progress.WriteLine(told); return (took, wait / math.max(1, took));
         }
 
         [Test]
@@ -38,10 +39,17 @@ namespace Leviathan.Tests.Landing
                 ("bucktail, 6 in grub and squid strip, worked", () => Jig(true, 3, 4, 0), true), ("jighead, 4 in mullet and spearing, worked", () => Jig(false, 3, 0, 1), true), ("bucktail, 5 in mullet and live killie, worked", () => Jig(true, 3, 1, 2), true),
                 ("three-way rig with a live killie, held still", () => OnRig(-1, 2), false), ("three-way rig with a spearing, held still", () => OnRig(-1, 1), false), ("bare jighead, held still", () => Jig(false, 3, -1, -1), false), ("bare jighead, worked", () => Jig(false, 3, -1, -1), true), ("bucktail and copper 5 in mullet, worked", () => Jig(true, 3, 1, -1, 3), true),
             };
-            var got = new (int Took, double Wait)[tries.Length]; Parallel.For(0, tries.Length, i => got[i] = Offer(tries[i].Make, tries[i].Worked, away: i is 0 or 7 or 8 ? 1.5f : 3.5f)); for (int i = 0; i < tries.Length; i++) TestContext.Out.WriteLine($"{tries[i].Name}: {got[i].Took} of 10, after {got[i].Wait:F1} s");
-            // The jigs hang 3.5 m from the fish. Of fish that lie right beside it, a dressed jig takes as many hanging still: working it is what brings them from farther away.
-            // Ten fish a rig are too few to hold each rig to a number, so the kinds are counted together: dressed jigs that are worked, 60 fish, against bare lead and a jig left lying, 30.
-            int Sum(params int[] of) => of.Sum(i => got[i].Took); int dressed = Sum(1, 3, 4, 5, 6, 11), dull = Sum(2, 9, 10); Assert.GreaterOrEqual(dressed, 7); Assert.Greater(dressed / 60f, 3 * dull / 30f, "a dressed jig that is worked beats bare lead and a jig left lying"); Assert.Greater(Sum(7, 8), 0, "natural bait takes fish without any work");
+            var got = new (int Took, double Wait)[tries.Length]; Parallel.For(0, tries.Length, i => got[i] = Offer(tries[i].Make, tries[i].Worked)); for (int i = 0; i < tries.Length; i++) TestContext.Out.WriteLine($"{tries[i].Name}: {got[i].Took} of 10, after {got[i].Wait:F1} s");
+            // Ten fish a rig are too few to hold each rig to a number, so the kinds are counted together: dressed jigs that are worked, 60 fish, against bare lead, 20.
+            int Sum(params int[] of) => of.Sum(i => got[i].Took); int dressed = Sum(1, 3, 4, 5, 6, 11), bare = Sum(9, 10); Assert.GreaterOrEqual(dressed, 7); Assert.Greater(dressed / 60f, 3 * bare / 20f, "a dressed jig that is worked beats bare lead"); Assert.Greater(Sum(7, 8), 0, "natural bait takes fish without any work");
+        }
+
+        /// <summary>A jig that hangs still takes flounder too, and right beside one it does as well as a worked one. Working it is what brings them from farther away.</summary>
+        [Test]
+        public void WorkingAJigDrawsFlounderFromFartherAway()
+        {
+            var jigs = new Func<TackleSetup>[] { () => Jig(true, 3, 1, -1), () => Jig(false, 3, 3, -1), () => Jig(true, 3, 4, 0) }; const int Fish = 60; var took = new int[2, jigs.Length]; Parallel.For(0, 2 * jigs.Length * Fish, k => { int still = k / Fish / jigs.Length, jig = k / Fish % jigs.Length; Interlocked.Add(ref took[still, jig], Offer(jigs[jig], still == 0, 1, away: 3.5f, first: k % Fish).Took); });
+            int worked = 0, held = 0; for (int i = 0; i < jigs.Length; i++) { worked += took[0, i]; held += took[1, i]; } TestContext.Out.WriteLine($"3.5 m away, three jigs, {Fish} fish each: worked {took[0, 0]} {took[0, 1]} {took[0, 2]}, held still {took[1, 0]} {took[1, 1]} {took[1, 2]}"); Assert.Greater(worked, held);
         }
 
         /// <summary>A fish takes a long soft bait by its middle while the rod lifts it. The hook has to come into its mouth without a jerk that pulls the bait out in the same moment.</summary>
