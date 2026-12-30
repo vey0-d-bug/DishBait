@@ -135,6 +135,9 @@ namespace Leviathan.FishSim
             return math.max(u / skin, a / canal);
         }
 
+        /// <summary>Does it know which way the water runs? Its side line feels it, and in the light it sees the bottom go by. A smooth dogfish without either loses a scent trail [M] Gardiner 2007.</summary>
+        public static bool KnowsCurrent(FishSpecies s, float3 flow, float light, float offBottom) => math.length(flow) > 100f * s.SkinFlow || offBottom < 3f && NeededContrast(s, light * 0.25f / math.PI) < 0.3f; // [E]
+
         // ---- smell -------------------------------------------------------------------------------------------------
 
         /// <summary>Weakest scent it follows. Hunger sharpens it about three thousand times in sablefish, evenly on a log scale.</summary>

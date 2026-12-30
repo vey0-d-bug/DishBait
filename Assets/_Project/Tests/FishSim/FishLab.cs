@@ -30,6 +30,8 @@ namespace Leviathan.Tests.FishSim
         public float DepthM = 24, Tide = 0.35f, Murk = 1f, Temp = 17, Oxygen = 7, Lux = 60000, Eddies = 0.03f; public uint World = 1, Player; public WeatherSample Sky = new WeatherSample { SunDirection = math.normalize(new float3(0.3f, -1, 0.2f)), Cloud = 0.2f, Wind = new float3(3, 0, 0) };
         public readonly List<(float3 Centre, float3 Half)> Wrecks = new List<(float3, float3)>(); public readonly List<Bait> Baits = new List<Bait>(); public readonly List<AnglerPresence> People = new List<AnglerPresence>(); public readonly List<BoatState> Boats = new List<BoatState>();
         public readonly Stream<AcousticImpulseEvent> SoundLog = new Stream<AcousticImpulseEvent>(); public readonly Stream<OdorPuffEmit> OdorLog = new Stream<OdorPuffEmit>(); public readonly Stream<FishDiagnosticTrace> Said = new Stream<FishDiagnosticTrace>();
+        /// <summary>Cold water below this depth, as off New Jersey in summer. 0 = the same warmth everywhere.</summary>
+        public float LayerDepth, ColdTemp = 12.5f;
         public readonly FishModule Fish; public double Now; int tick; public readonly Dictionary<uint, Line> Lines = new Dictionary<uint, Line>(); public int OpticsAsked, OdorAsked;
         struct Puff { public float3 P; public float Size, Amount, Decay, Swirl; public CompoundProfile What; } readonly List<Puff> puffs = new List<Puff>(); int odorSeen;
 
@@ -45,7 +47,7 @@ namespace Leviathan.Tests.FishSim
         float3 LightShare => JerseyNtu > 0 ? new float3(0.40f, 0.56f, 0.04f) : new float3(1, 1, 1) / 3f;
         public WaterGpuConstants Constants => new WaterGpuConstants { AbsorptionPerMetre = JerseyNtu > 0 ? JerseyA : A * (0.6f + 0.4f * Murk), ScatteringPerMetre = JerseyNtu > 0 ? JerseyB : B * Murk, PhaseG = 0.92f, SurfaceTempC = Temp, DeepTempC = Temp, ThermoclineDepth = 12, ThermoclineWidth = 5, SalinityPpt = 31, TurbidityNtu = 2 * Murk, SunDirection = Sky.SunDirection, SurfaceLux = Lux, FlowScale = 1 };
         bool InWreck(float x, float z) { foreach (var w in Wrecks) if (math.abs(x - w.Centre.x) < w.Half.x && math.abs(z - w.Centre.z) < w.Half.z) return true; return false; }
-        public WaterColumnSample Sample(float3 p) { float up = math.max(0.02f, p.y + DepthM); return new WaterColumnSample { Depth = DepthM, Flow = new float3(Tide * math.min(1f, math.pow(up / 3f, 0.25f)), 0, 0), Turbulence = Eddies, TempC = Temp, DissolvedOxygenMgL = Oxygen, SalinityPpt = 31, TurbidityNtu = 2 * Murk, Substrate = InWreck(p.x, p.z) ? SubstrateId.ArtificialReef : SubstrateId.Sand }; }
+        public WaterColumnSample Sample(float3 p) { float up = math.max(0.02f, p.y + DepthM); return new WaterColumnSample { Depth = DepthM, Flow = new float3(Tide * math.min(1f, math.pow(up / 3f, 0.25f)), 0, 0), Turbulence = Eddies, TempC = LayerDepth > 0 ? math.lerp(Temp, ColdTemp, math.saturate(0.5f + (-p.y - LayerDepth) / 3f)) : Temp, DissolvedOxygenMgL = Oxygen, SalinityPpt = 31, TurbidityNtu = 2 * Murk, Substrate = InWreck(p.x, p.z) ? SubstrateId.ArtificialReef : SubstrateId.Sand }; }
         public void Sample(ReadOnlySpan<float3> pos, Span<WaterColumnSample> into) { for (int i = 0; i < pos.Length; i++) into[i] = Sample(pos[i]); }
         /// <summary>The farthest that any fish has felt for a wall, in its own lengths from its middle. Only counted while Watch is on.</summary>
         public float FarthestFelt; public bool Watch;

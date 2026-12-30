@@ -47,6 +47,28 @@ Added 30 December 2026 on top of `fish-landing` 3922487. It uses the same senses
 - **Senses.** It hears pressure through its swim bladder as well as the movement of the water, so it hears higher and fainter sounds, and it takes a louder one to frighten it. Its eye is more sensitive at night than by day.
 - **Body and fight.** It swims back up, bends sideways and its bladder carries its weight. Hooked, it turns for its home and answers every steady pull with another run, until its fast muscle is empty.
 
+### How it wins by a wreck
+
+From the bite on, a sea bass looks for the nearest hole it can swim into: a doorway, a window, the space under an edge (`Burrow.cs`). It searches 72 directions from where it took the bait and 72 from its home, up to 6 m, through `ISolidField` alone, so any wreck works. There are no dice: the same place gives the same hole. This is what it remembers of its own wreck, so unlike a free fish it knows more than it feels at that moment.
+
+- It carries the bait home at two body lengths a second (`Fight.Carry`, it was 1.2), so every second before the strike counts.
+- Hooked, everything it has goes into reaching that hole. It goes 0.9 m past the edge, so the line bends round the steel.
+- Inside it spreads its fins and gills against the steel, which then carries up to 34 N per kg^(2/3) of the pull. That tires it, so it can be worked out: in the small test a steady 16 N gets a fish of 0.9 kg out in 4 s when no edge is in the way of the line.
+- When the line goes slack it lies still, and after about two seconds it swims out by itself. Pulled again, it turns back.
+
+Whole fights on the reef's own water and wrecks, with sea bass that live there, drag 0.28, an angler who reels at 420 rpm and eases off when the drag slips. Late means 1.2 s later than quick (0.3 s after the bite). 90 drops a line:
+
+| Fish | Strike | Hooked | Lost | Middle time, hook to net |
+|---|---|---|---|---|
+| 0.9 kg | quick | 58 | 3 (5 %) | 19 s |
+| 2.3 kg | quick | 61 | 6 (10 %) | 33 s |
+| 0.9 kg | late | 39 | 5 (13 %) | 19 s |
+| 2.3 kg | late | 50 | 10 (20 %) | 34 s |
+
+Quick together 8 %, late together 17 %. The same drops before this change: 1 of 119 and 4 of 111. A late strike also hooks fewer now: 49 % of the drops against 66 %, because the fish runs off with the bait, feels the line and lets go (62 % before). Nearly every loss is a leader sawn or snapped round steel; one hook fell out. In 7 of the 24 the leader was less than a third worn, so a jerk round the edge parted it.
+
+Open points: giving slack works in the small test (`BurrowTests`), but a scripted angler who opened the reel for 4 to 6 s whenever the line touched steel lost more fish, not fewer, because the slack line caught on the wreck or the hook fell out. Try it by hand in the game. All forces and times here are estimates [E]. Looking costs 12 microseconds a step for a hooked fish, 0.34 ms at worst, .NET without Burst.
+
 ### What the game has to do
 
 1. Call `Populate(FishSpecies.BlackSeaBass, count, centre, radius, 0.9f, 0.25f, 4.5f, seed)` next to the call for flounder, with a centre and radius that take in the wrecks. `ISolidField` must answer first.
@@ -87,9 +109,71 @@ The 53 older fish tests print the same results as before for flounder.
 ### Known limits
 
 - Its bladder keeps its lift at every depth. A real one swells on the way up, so a real sea bass from 16 m floats when it is let go. That belongs to the pressure injury planned for Milestone 2.
+- Its hole is not part of the packed fish. A fish that moves to another PC looks again, which takes 0.2 s.
 - When a bait is too far from its wreck, the explanation after the cast says `BelowThreshold`, because the contracts have no reason for it.
 - They don't school or follow each other. They gather because they like the same places.
 - The flounder's tail grips the water less than it should when it pulls on the spot, so a flounder on a short line pulls weakly. Left alone here so that its results don't change.
+
+## Smooth dogfish and clearnose skate
+
+Two fish of the open sand. Numbers and marks are in `FishSpecies.cs`, body outlines in `BodyPlan.cs`; [E] marks an estimate. Sources: next-three-fish.md in the project files (jersey-sea-life).
+
+**Smooth dogfish** (id 10). It never lies still: it goes about 35 cm above the sand at 0.45 m/s. It feeds at 40 % of its full appetite in daylight and fully at night [E]; that it feeds mostly at night is measured. It finds food by scent: up the current, slower where the scent is strong, and sweeping back when it has swum past. To follow a scent it has to know where the water comes from. Its side line tells it that, or its eyes when it sees the bottom go by. On the hook it rolls about its long axis.
+
+**Clearnose skate** (id 11). It lies on the sand, feeds day and night and hardly ever rises for a bait. It swims over the food, lies down on it for 3.5 s, and only then sucks it in with jerks. So the angler feels weight first and tugs later. A strike during the weight pulls the bait out from under it.
+
+Neither has a sense for electric fields yet. Contracts version 7 has no source for them, and the trace never claims one.
+
+### What the game has to do
+
+1. Add ids 10 and 11 to `SpeciesId` in Core/Species.cs, with prices, names and models. 9 is the Atlantic salmon.
+2. Call `Populate` for them. Suggested in the build sheet: 12 to 16 skates and 8 to 12 dogfish. Counts belong to the architecture thread.
+3. The skate's position is the middle of its disc, 30 % of its length behind the tip of the nose, and the dogfish's is 42 % behind it. The models need their pivot there.
+4. Nothing else. The packed bytes haven't changed, but every PC needs this build.
+
+### Results, .NET outside Unity
+
+| Dogfish and a squid scent in a channel, 3.5 cm/s | Found it within 2 minutes | Middle time |
+|---|---|---|
+| Light | 24 of 24 | 11 s |
+| Dark | 24 of 24 | 22 s |
+| Dark, without side line | 3 of 24 | |
+| Light, without side line | 24 of 24 | 11 s |
+
+Measured in real dogfish: all ten found it in about a minute in light and dark, 31 % in the dark without side line. Ours do a little worse there (12 %).
+
+| One fish and a 12 cm squid strip, 60 s unless noted | Dogfish, of 40 | Skate, of 40 |
+|---|---|---|
+| Drifting by on the sand, day | 18 | 36 |
+| Lying still for 5 minutes, day | 17 | 32 |
+| Lying still for 5 minutes, night | 28 | 32 |
+| Drifting 1.5 m up | 14 | 0 |
+| Dragged at 1.2 m/s | 0 | 0 |
+| A bait of 40 cm | 0 | 0 |
+| A hard lure without scent | 13 | 32 |
+| 5 C water, or little oxygen | 0 | 0 |
+
+| Whole fights on the reef's own water, 8 each | Hook to net, middle (range) | Landed |
+|---|---|---|
+| Dogfish 0.9 kg | 23 s (23 to 26) | 8 |
+| Dogfish 1.7 kg | 33 s (25 to 41) | 8 |
+| Dogfish 2.6 kg | 49 s (44 to 66) | 8 |
+| Dogfish 4 kg, slightly earlier settings | 87 s (75 to 106) | 8 |
+| Skate 0.9 kg | 67 s (55 to 112) | 8 |
+| Skate 1.7 kg | 103 s (88 to 163) | 8 |
+| Skate 2.6 kg | 157 s (116 to 193) | 7, one still on after 260 s |
+
+That angler reels at 420 rpm and eases off when the drag slips. Against a skate slow reeling is much better: at 70 rpm, with an easier drift, a 2.6 kg skate came up in 58 s. A skate struck 0.3 s after the bite was never hooked (0 of 8), after 5 s always.
+
+Sea bass and flounder: 16 whole fights came out number for number as before.
+
+### Known limits
+
+- The skate's skeleton is that of a flatfish with wings: the wave runs along the disc, not along each wing. Its wings count as 46 % of its length wide instead of 65 %, because they bend and spill water [E]. It needs 12 small steps instead of 4, so a hooked skate's skeleton costs about three times as much as a flounder's. Not measured.
+- A hooked dogfish rolls, but the line doesn't twist or wrap round it. The tackle has no such thing yet, nor wear on its rough skin.
+- A dogfish that swims fast sees moving things blurred. That isn't in yet.
+- A hard lure on the sand interests skates too much, perhaps. Tune `Curious` with the replay.
+- A fish that can't tell where the current comes from no longer follows a scent. That holds for flounder and sea bass too, and happens only in the dark in water slower than 4 mm/s.
 
 ## Where the numbers come from
 
@@ -134,9 +218,9 @@ Run `Tools/fishtests/run.sh` (.NET 8, no Unity needed). The sea in these tests i
 
 ### Under a drifting boat
 
-40 flounder a cell, bait straight below a boat that drifts at 0.3 m/s and heaves, an angler on deck. Water clarity follows workstream 01's formulas: clear day 0.8 NTU, murky rainy day 2.4 NTU.
+40 flounder a cell, bait straight below a boat that drifts at 0.3 m/s and heaves, an angler on deck. Water clarity follows workstream 01's formulas: dry day 1.1 NTU, murky day 3.3 NTU. At 1.5 NTU, the dry day until 30 December, the numbers for flounder at 9 to 20 m are the same. The reef has since become a tad clearer, 0.8 and 2.4 NTU, and the tests now use those; the numbers here were measured at 1.1 and 3.3.
 
-| Depth | Clear day, no boat / boat | Murky day, no boat / boat |
+| Depth | Dry day, no boat / boat | Murky day, no boat / boat |
 |---|---|---|
 | 5 m | 31 / 25 | 29 / 29 |
 | 9 m | 31 / 31 | 29 / 29 |
@@ -144,7 +228,17 @@ Run `Tools/fishtests/run.sh` (.NET 8, no Unity needed). The sea in these tests i
 | 15 m | 31 / 31 | 28 / 28 |
 | 20 m | 30 / 30 | 28 / 28 |
 
-In that water no flounder takes fright at a hull 9 m or more above it. At 5 m, much shallower than the reef, a heaving hull frightened 4 of 40 on a clear day. In the plain, much clearer test water all 40 used to flee, down to 15 m. That was wrong: the fright grew from seeing the boat for a while, however calmly it hung there. Now it takes a sight that is both visible and sudden (`Senses.Suddenness`). A boat at 5 m/s over 3 m of clear water still frightens; the same boat drifting doesn't. Anglers do catch flounder from boats drifting in [15 feet](https://www.thefisherman.com/article/big-fun-with-back-bay-fluke/) and less. No study of flounder under a drifting boat was found.
+40 sea bass a cell, one at a time beside a block as big as a subway car, 0.15 m/s of tide, squid strip 1.5 m from its side:
+
+| Depth | Dry day, no boat / boat | Murky day, no boat / boat |
+|---|---|---|
+| 12 m | 32 / 32 | 28 / 28 |
+| 15 m | 32 / 32 | 28 / 28 |
+| 20 m | 32 / 32 | 28 / 28 |
+
+What the step from 1.5 to 1.1 NTU does change: both species make out a squid strip that drifts by from 24 ft instead of 18 (water thread's calculation: 22 instead of 16), and sea bass come further for it. With the strip 6 m from the wreck, under a boat, 20 to 23 of 40 take it at 40 to 65 ft instead of 4 to 8. At 10 m or more from the wreck none do in either water.
+
+In that water no flounder was frightened by a hull 9 m or more above it. In the plain, much clearer test water it can, down to 15 m, and there all 40 used to flee. That was wrong: the fright grew from seeing the boat for a while, however calmly it hung there. Now it takes a sight that is both visible and sudden (`Senses.Suddenness`). A boat at 5 m/s over 3 m of clear water still frightens; the same boat drifting doesn't. Anglers do catch flounder from boats drifting in [15 feet](https://www.thefisherman.com/article/big-fun-with-back-bay-fluke/) and less. No study of flounder under a drifting boat was found.
 
 Cost on the cloud machine, compiled by .NET: 304 fish take 0.1 to 0.3 ms per 60 Hz tick, worst tick 1.1 ms, against a budget of 2.0 ms. While .NET is still compiling the code in the first seconds, one or two ticks took 2 to 5 ms. Burst compiles ahead of time, but only `Spine.Run` uses Burst, so check the first seconds in Unity. A hooked fish adds 0.2 to 0.5 ms on the PC that runs it. This includes the test sea's cheap answers, not the real water's. It isn't a measurement on the gaming PC.
 
@@ -169,3 +263,56 @@ The 304 fish were timed both around one player and split around eight players 70
 - The skeleton of a hooked fish touches steel at its head, middle and tail only, so a tail fin can still poke into a sharp corner. The line itself isn't stopped by steel here; that belongs to workstream 02.
 - Fish don't notice each other, apart from not sharing one hook.
 - In the hooked body, water forces at large angles, or above 4 m/s, fall back to plain drag [E].
+
+## Bluefish
+
+Id 12. The first fish here that lives in open water, in a school, and has teeth. Numbers and marks are in `FishSpecies.cs`; jaw, endurance, hearing and speeds on the hook are estimates [E]. Sources: next-three-fish.md in the project files (jersey-sea-life).
+
+**The school** (`Mind.Together`, `FishModule.Mates`). Each fish sees its mates as far as the water lets it, at most 7 m, or feels them with its side line at night within 3 body lengths. It keeps its gap, swims the way the others swim and closes up when they get ahead. No one leads. Fish of one `Populate` call share their home waters and know the same rounds: a new place within 140 m every 100 s [E]. So mates that lost each other meet again. They keep above the cold layer because cold water makes them swim up. Seeing mates feed makes a fish half as wary [E].
+
+**The bite.** It takes fast bait by sight in daylight. A bait up to about 0.30 of its length goes in whole. Of a longer one it shears off the back end within 0.25 s and is gone, without touching the hook. `TryTakeBittenOff(anglerId, out share)` tells how much is missing.
+
+**The teeth.** `TryTakeTeeth(anglerId, out work)` gives the work of the teeth on the leader since the last call, in N m. A swallowed hook leaves the leader across the whole row, a hook in the corner of the jaw 4.5 % of that [E]. Shaking the head and swimming away from the pull add to it. The tackle turns the work into a cut: `TackleModule.Teeth`, where 15 N m cuts 0.5 mm fluorocarbon [E] and 1 mm takes 60. No dice anywhere.
+
+### What the game has to do
+
+1. Add id 12 to `SpeciesId` in Core/Species.cs, with price, name and model. The pivot is 47 % of the length behind the nose.
+2. In Reef/ReefSim.cs, after the fish's 60 Hz step, for each angler this PC runs: `if (Fish.TryTakeTeeth(id, out float work)) Rods.Teeth(id, work);`. Without this line bluefish never cut a leader.
+3. Call `Populate` once for one school. The sheet suggests 20 to 40 fish; counts belong to the architecture thread. Two schools with the same centre would swim the same rounds.
+4. Show the shortened bait after `TryTakeBittenOff`, if wanted. The rig itself doesn't get shorter yet.
+
+### Results, .NET outside Unity
+
+| School of 30, 10 minutes, two seeds each | Day | Night |
+|---|---|---|
+| Distance to the nearest mate, middle | 0.59 m | 1.05 to 1.08 m |
+| Half of them within, from the middle of the school | 1.2 to 1.3 m | 2.7 to 2.9 m |
+| Speed | 0.90 m/s | 0.58 m/s |
+| Depth, middle (cold layer at 10 m) | 4.7 to 5.8 m | 4.9 to 5.6 m |
+
+Four schools came within 25 m of the middle of their waters 5 to 9 times in an hour.
+
+| A school of 12 starts 5 m away, 60 s | Schools with a bite, of 24 |
+|---|---|
+| Metal wound at 1.8 m/s, 6 m down | 24 |
+| The same in thick water | 13 |
+| The same at night | 12 |
+| Metal hanging still | 0 |
+| 12 cm squid strip drifting 6 m down | 24 |
+| The same on the bottom, in the cold | 1 |
+
+| Whole fights on the reef's own water, 0.5 mm fluorocarbon, 8 each | Hook to net, middle (range) | Landed |
+|---|---|---|
+| 1.8 kg, struck after 0.3 s, slightly earlier settings | 17 s (16 to 25) | 8 |
+| 2.6 kg, struck after 0.3 s, slightly earlier settings | 27 s (23 to 44) | 8 |
+| 4.5 kg, struck after 0.3 s | 177 s (169 to 203) | 7, one cut the leader |
+| 2.6 kg, given line for 5 s | the 3 with a hook in the jaw: 37 to 58 s | 3; the 5 that swallowed it cut the leader in 14 to 20 s |
+
+Smooth dogfish, skate, sea bass and flounder: 12 whole fights came out number for number as before.
+
+### Known limits
+
+- There are no small fish in the reef for the school to chase into the wreck.
+- They don't jump on the hook.
+- A long-shanked hook doesn't protect the leader yet. The rig has no shank length; the rod and line thread offered to add one.
+- A school that sees a wrecked mate doesn't react to it, and fish of other kinds don't fear bluefish.

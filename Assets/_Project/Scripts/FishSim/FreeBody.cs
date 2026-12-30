@@ -44,7 +44,7 @@ namespace Leviathan.FishSim
             }
 
             // Wanted speed over ground, and the swimming that takes in this current.
-            float3 ground = go * speed; float lie = s.Flat ? s.WidthShare * L * 0.5f * (1f - 1.2f * f.Bury) : 0.3f * L, high = still ? lie : s.Flat ? 0.04f + 0.12f * L : 0.25f; bool down = f.Pos.y < bed + lie + 0.03f;
+            float3 ground = go * speed; float lie = s.Flat ? s.WidthShare * L * 0.5f * (1f - 1.2f * f.Bury) : 0.3f * L, high = still ? lie : s.Flat ? 0.04f + 0.12f * L : s.Roam > 0f && want.Activity == FishActivity.Cruise ? s.Hover : 0.25f; bool down = f.Pos.y < bed + lie + 0.03f;
             if (want.HugBottom) ground.y = math.clamp((bed + high - f.Pos.y) * 3f, still ? -0.25f : -0.6f, 0.6f);
             bool resting = still && down; float3 flow = here.Flow, swim = ground - flow; float cap = want.Snap || want.Activity == FishActivity.Flee ? s.Burst : math.max(s.Shamble * 1.3f, speed * 1.2f), sm = math.length(swim); if (sm > cap) swim *= cap / sm;
             float3 aim = resting ? new float3(0, ground.y, 0) : swim + flow;
@@ -60,7 +60,7 @@ namespace Leviathan.FishSim
             float3 up = new float3(0, 1, 0); f.Up = math.normalizesafe(up - f.Forward * math.dot(up, f.Forward), up);
 
             float3 next = f.Pos + f.Vel * dt; bool moves = math.lengthsq(f.Vel) > 1e-6f; if (moves && water.Sample(next).Depth < 0.2f) { f.Vel.x = f.Vel.z = 0; next = f.Pos + f.Vel * dt; }
-            if (moves) next = Outside(solids, next, f.Forward, L, Girth(s, L), ref f.Vel);
+            if (moves) next = Outside(solids, next, f.Forward, L, Girth(s, L), ref f.Vel, s.NoseAt);
             var there = water.Sample(next); float floor = -there.Depth + lie; if (next.y < floor) { next.y = floor; f.Vel.y = math.max(0, f.Vel.y); }
             float top = -0.1f - L * 0.2f; if (next.y > top) { next.y = math.max(floor, top); f.Vel.y = math.min(0, f.Vel.y); }
             if (moves && solids.Sample(next).Distance < 0f && solids.Sample(f.Pos).Distance >= 0f) { next = f.Pos; f.Vel = default; } // wedged between steel and sand
@@ -70,11 +70,11 @@ namespace Leviathan.FishSim
         }
 
         /// <summary>Pushes the middle and the nose out of anything solid and takes away the speed into it, so a fish slides along a wall.</summary>
-        public static float3 Outside(ISolidField solids, float3 at, float3 forward, float length, float girth, ref float3 vel)
+        public static float3 Outside(ISolidField solids, float3 at, float3 forward, float length, float girth, ref float3 vel, float nose = 0.47f)
         {
             for (int k = 0; k < 2; k++)
             {
-                float3 off = k == 0 ? default : forward * (0.47f * length); float room = k == 0 ? girth : 0.03f; var w = solids.Sample(at + off); if (w.Distance >= room) continue;
+                float3 off = k == 0 ? default : forward * (nose * length); float room = k == 0 ? girth : 0.03f; var w = solids.Sample(at + off); if (w.Distance >= room) continue;
                 at += w.Normal * (room - w.Distance); float into = math.dot(vel, w.Normal); if (into < 0) vel -= w.Normal * into;
             }
             return at;

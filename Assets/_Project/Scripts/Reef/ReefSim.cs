@@ -81,7 +81,7 @@ namespace Leviathan.Reef
             // The order of the tick: water, tackle, fish, landing, then the fine steps, and touch last.
             if (ticks % (SimRates.MesoHz / SimRates.MacroHz) == 0) { float h = 1f / SimRates.MacroHz; Sea.Step(SimLoops.Macro, t, h); Fish.Step(SimLoops.Macro, t, h); }
             if (ticks % (SimRates.MesoHz / SimRates.OdorHz) == 0) { float h = 1f / SimRates.OdorHz; Rods.Step(SimLoops.Odor, t, h); Sea.Step(SimLoops.Odor, t, h); }
-            long mark = Now; void Took(ref long part) { long now = Now; part += now - mark; mark = now; } Sea.Step(SimLoops.Meso, t, Tick); Took(ref waterT); Rods.Step(SimLoops.Meso, t, Tick); Took(ref rodsT); Fish.Step(SimLoops.Meso, t, Tick); Took(ref fishT); Net.Step(SimLoops.Meso, t, Tick); Took(ref netT); Feel.Step(SimLoops.Meso, t, Tick); Took(ref feelT);
+            long mark = Now; void Took(ref long part) { long now = Now; part += now - mark; mark = now; } Sea.Step(SimLoops.Meso, t, Tick); Took(ref waterT); Rods.Step(SimLoops.Meso, t, Tick); Took(ref rodsT); Fish.Step(SimLoops.Meso, t, Tick); foreach (uint id in inputs.Keys) if (Fish.TryTakeTeeth(id, out float work)) Rods.Teeth(id, work); /* teeth wear through a leader */ Took(ref fishT); Net.Step(SimLoops.Meso, t, Tick); Took(ref netT); Feel.Step(SimLoops.Meso, t, Tick); Took(ref feelT);
             for (int k = 0; k < SimRates.MicroPerMeso; k++) { double m = t + k * (double)Fine; Rods.Step(SimLoops.Micro, m, Fine); Took(ref rodsT); Feel.Step(SimLoops.Micro, m, Fine); Took(ref feelT); } ticks++; timed++;
         }
 
