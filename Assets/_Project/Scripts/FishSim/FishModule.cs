@@ -212,7 +212,7 @@ namespace Leviathan.FishSim
             ref var f = ref a.F; var s = a.Kind; if (!a.HasBones) return new FishToTackle { Time = pull.Time, FishId = f.Id, AnglerId = f.AnglerId, MouthPosition = f.Pos + f.Forward * (0.47f * f.Length), MouthVelocity = f.Vel, MassKg = f.Kg, Contact = f.Contact };
             if (a.Micro++ % SimRates.MicroPerMeso == 0) a.Here = world.Water.Sample(f.Pos); float side = a.Last.HeadSideSpeed;
             TraceReason why = default; float signal = 0, threshold = 0; bool bagged = a.HasNet && a.Hold.Bagged, scared = Scare(a, pull.Time);
-            var felt = pull; felt.LineTensionN += a.Knocked; a.Knocked = 0; bool changed = !bagged && Mouth.Step(s, ref f, felt, side, dt, out why, out signal, out threshold); // in the bag it no longer matters whether the hook holds
+            var felt = pull; felt.LineTensionN += a.Knocked; a.Knocked = 0; bool changed = !bagged && Mouth.Step(s, ref f, felt, side, dt, out why, out signal, out threshold, a.Last.Wet); // in the bag it no longer matters whether the hook holds
             if (changed)
             {
                 Tell(a, new Verdict { Reason = why, Sense = why == TraceReason.Spat && threshold == signal ? SenseChannel.Taste : SenseChannel.Touch, Signal = signal, Threshold = threshold, Token = f.BaitToken }, pull.Time);

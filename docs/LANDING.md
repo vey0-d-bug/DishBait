@@ -22,7 +22,7 @@ One hand holds the net, so the reel stands still while it is out. Reel the fish 
 - **The hoop bumps against the hull**, from the shape in `TryGetHull`, and reports `Knock`. The bag, the handle and the fish don't collide with the hull.
 - **The last run.** Below 0.45 of its fast muscle, a hooked fish within 4 m of the surface looks for the boat and for people with the same sight as a free fish. When it makes one out, it finds a last reserve and runs. The hoop or mesh touching it from outside does the same. Four times at most, each weaker. No dice, and it isn't told where the net is.
 - **A hooked fish is more easily alarmed than a free one.** Since d06ed6e a free fish ignores a boat that only drifts overhead. A hooked fish close to the surface is being pulled towards the hull, so seeing it is enough.
-- **Losing it.** Slack line lets the hook fall out, too much pull tears it out, a worn line breaks. New: a head that swings on a tight line works the hole wider (`Mouth.Working`), so hauling a fish up and shaking it costs it, and a hoop that hits the line or the head knocks on the hook (`LandingNet.Knock`). A hook that was swallowed holds far better than one in the lip. In the bag the hook no longer matters: when the line breaks or is reset, the fish stays in the net (`HookedView.LineGone`), can still be landed, and is free when it leaves the bag. Landing it then leaves the next cast alone.
+- **Losing it.** Slack line lets the hook fall out, too much pull tears it out, a worn line breaks. New: a swinging head works the hole wider. In the water only the pull above 0.4 of what the lip can carry does that (`Mouth.Rough`, `Mouth.Easy`), so a careful line costs next to nothing. Out of the water the fish hangs on the hook with its weight and every swing counts (`Mouth.Working`), so hauling it up without a net loses it. Also new: a hoop that hits the line or the head knocks on the hook (`LandingNet.Knock`). A hook that was swallowed holds far better than one in the lip. In the bag the hook no longer matters: when the line breaks or is reset, the fish stays in the net (`HookedView.LineGone`), can still be landed, and is free when it leaves the bag. Landing it then leaves the next cast alone.
 - **The boat is only read.** The net is worked out from the angler's seat and the boat's state, so it also works on a boat that another PC runs, and on foot.
 
 ## Joining it
@@ -75,12 +75,13 @@ python3 Tools/blender/landing_net_look.py <maps> <poses> <out.png> whole|yoke|gr
 | Player with one hand on the rod, mouse and right stick, scripted | landed, both |
 | Without the net | never landed |
 | 24 fights, boat heaving 0.35 m and rolling 7 degrees, 0.6 to 4 kg, a mate at the net and a patient angler | 23 hooked, all 23 landed |
-| The same with hands at 2.5 m/s and at 1.7 m/s | 20 landed and 3 lost (hook out, line worn through); 23 landed. The catch doesn't depend on a fast net |
-| 5 fish with the hook in the lip, hauled out of the water on a locked drag, no net | all 5 lost, after 18 to 117 s |
+| The same with hands at 2.5 m/s and at 1.7 m/s, before the hook hole was softened | 20 landed and 3 lost (hook out, line worn through); 23 landed. The catch doesn't depend on a fast net |
+| 5 fish with the hook in the lip, hauled out of the water on a locked drag, no net | all 5 lost, after 18 to 119 s |
 | The same 5, the net swept at them | 3 lost, 2 still on after 120 s, none landed |
 | Fastest hoop in the 24 fights | 3.2 m/s past the deck, with the boat's roll and the spring of the arm in it |
 | Longest time a fish hung in a raised net without being landed | 1.0 s |
-| The architecture review's own fights on the real reef water, calm, storm, and storm with the hull | 18 hooked, 15 landed, 3 lost, no faults. Hoop at most 4.9 m/s past the boat, fish hung for 1.2 s at most |
+| The architecture review's fights on the real reef water: calm, storm, guest, with and without a solid hull | 29 of 33 landed. Hoop at most 3.8 m/s past the boat, fish hung for 1.4 s at most (these two measured on 056431b) |
+| Its flounder of 3.5 to 7 kg, hook in the lip, brought up from 23 to 25 m | careful angler 6 of 7 up to the boat, rough one 5 of 7; whole fight with the net 6 of 9 landed |
 | Hoop swept along a 3 m wide hull | never inside it, and the fish is still landed |
 | Fish that sees the boat | runs again; in the dark it doesn't |
 | Angler on a boat run by another PC, fish sent over | landed |
@@ -95,7 +96,7 @@ Found on the way, and since fixed in `fish-senses` d06ed6e: `SpineTests.cs` woul
 
 ## Estimates to tune in play
 
-Net size, reach (3 m from the shoulder), hand strength, hand speed and water drag; how fast a swinging head widens the hole (0.04; the fish thread checked it over whole fights, where the hole ends at 0.02 to 0.12, so watch the loss rate in the first fights in Unity) and how hard a hoop knocks (45 N per m/s); the last reserve (0.45) and how it shrinks; mouse and stick speed; 0.4 s at the rail. A tired 1.4 kg flounder pulls 11 to 16 N, so on a drag of 26 N it takes no line and thrashes within reach. A lighter drag lets it go. That is a choice to make while playing.
+Net size, reach (3 m from the shoulder), hand strength, hand speed and water drag; how fast a swinging head widens the hole (0.04 out of the water; 0.1 above 0.4 of the lip's strength in it; watch the loss rate in the first fights in Unity) and how hard a hoop knocks (45 N per m/s); the last reserve (0.45) and how it shrinks; mouse and stick speed; 0.4 s at the rail. A tired 1.4 kg flounder pulls 11 to 16 N, so on a drag of 26 N it takes no line and thrashes within reach. A lighter drag lets it go. That is a choice to make while playing.
 
 ## To check in Unity
 
