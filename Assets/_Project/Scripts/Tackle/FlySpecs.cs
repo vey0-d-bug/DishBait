@@ -40,12 +40,14 @@ namespace Leviathan.Tackle
     [Serializable]
     public sealed class FlySpec
     {
-        public string Name = "Hitched hairwing, size 6";
+        public string Name = "Bomber, size 6";
         public double Kg = 0.00020, Length = 0.030;
         /// <summary>Drag of the whole fly in air or water, as area times drag factor, m^2. A 1.5 cm ball with factor 0.4, as in Spolek 1986.</summary>
         public double DragArea = 0.4 * math.PI_DBL / 4 * 0.015 * 0.015;
         /// <summary>The most the surface film carries before the fly goes under, N. 0 for a wet fly that sinks at once. [E]</summary>
         public double FilmN = 0.012;
+        /// <summary>kg/m^3 with the hook. Spun deer hair is full of air, so a bomber pulled under comes back up; a wet fly is about 2500 and stays down. [E]</summary>
+        public double Density = 650;
     }
 
     [Serializable]
@@ -61,7 +63,7 @@ namespace Leviathan.Tackle
         /// </summary>
         public static FlySetup Salmon8() => new FlySetup
         {
-            Rod = new RodSpec { Name = "Humber 9 ft 6 in, 8-weight", Length = 2.90, Handle = 0.27, ReelAt = 0.12, ButtRadius = 0.0055, TipRadius = 0.00095, WallRatio = 0.12, TaperPower = 0.95, BlankGPa = 103, Damping = 0.05, BreakStrain = 0.012, Guides = new[] { 0.24, 0.40, 0.54, 0.66, 0.77, 0.86, 0.94 } },
+            Rod = new RodSpec { Name = "Humber 9 ft 6 in, 8-weight", Length = 2.90, Handle = 0.27, ReelAt = 0.12, ButtRadius = 0.0055, TipRadius = 0.00095, WallRatio = 0.12, TaperPower = 0.95, BlankGPa = 73, Damping = 0.05, BreakStrain = 0.012, Guides = new[] { 0.24, 0.40, 0.54, 0.66, 0.77, 0.86, 0.94 } },
         };
     }
 }

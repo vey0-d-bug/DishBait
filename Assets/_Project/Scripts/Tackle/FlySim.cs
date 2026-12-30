@@ -61,7 +61,7 @@ namespace Leviathan.Tackle
         {
             TackleSim.FitRod(c, Setup.Rod, 16); c->GuideMu = 0.05; const int n = CoreData.MaxNodes; for (int i = 0; i < n; i++) c->Parent[i] = i + 1;
             var f = Setup.Fly; var l = Setup.Leader; c->SegL[Bend] = f.Length; c->SegEA[Bend] = 2000 * f.Length; c->SegWidth[Bend] = f.DragArea / f.Length; c->SegCd[Bend] = 1; c->SegAxial[Bend] = f.DragArea / f.Length; c->SegTau[Bend] = 0.001;
-            c->PointMass[Bend] = f.Kg * 0.6; c->PointMass[Eye] = f.Kg * 0.4; volume[Bend] = f.Kg * 0.6 / 3000; volume[Eye] = f.Kg * 0.4 / 3000; filmN[Bend] = f.FilmN * 0.6; filmN[Eye] = f.FilmN * 0.4; c->Radius[Bend] = c->Radius[Eye] = 0.003;
+            c->PointMass[Bend] = f.Kg * 0.6; c->PointMass[Eye] = f.Kg * 0.4; volume[Bend] = f.Kg * 0.6 / f.Density; volume[Eye] = f.Kg * 0.4 / f.Density; filmN[Bend] = f.FilmN * 0.6; filmN[Eye] = f.FilmN * 0.4; c->Radius[Bend] = c->Radius[Eye] = 0.003;
             int pieces = (int)math.round(l.Length / LeaderPiece); firstLine = Eye + pieces; for (int i = 0; i < pieces; i++) { double len = l.Length / pieces, d = l.Diameter((i + 0.5) * len); Segment(Eye + i, len, d, l.Density, l.Density > 0 ? d * d * math.PI_DBL / 4 * 2.6e9 : 0, 0.004); }
             double s = 0; for (int i = firstLine; i < n; i++) { double len = Piece(s), d = Setup.Line.Diameter(s + 0.5 * len); lineAt[i] = s; Segment(i, len, d, Setup.Line.Density, Setup.Line.EA, Setup.Line.InnerDamping); s += len; }
             for (int i = 0; i < n; i++) { bedY[i] = Far; c->SolidD[i] = c->MidD[i] = c->BedD[i] = Far; c->BedN[i] = c->SolidN[i] = c->MidN[i] = new double3(0, 1, 0); }
@@ -109,8 +109,8 @@ namespace Leviathan.Tackle
             for (int i = 0; i <= top; i++)
             {
                 double y = c->X0[i].y + h * c->V0[i].y, under = level[i] - y, wet = math.saturate(under / Film + 0.5); if (math.abs(wet - c->Wet[i]) > 0.05 && i > Bend) SetSkin(i, wet); c->Wet[i] = wet;
-                // Whatever is heavier than water rides on the film until it is pulled through, and floats again only after it has left the water.
-                if (wet <= 0) drowned[i] = false; else if (under > 0.02) drowned[i] = true; double rho = math.lerp(CoreData.AirRho, CoreData.WaterRho, wet), hold = drowned[i] ? 0 : filmN[i] * math.saturate(under / 0.004 + 0.5) * math.step(1e-9, wet);
+                // Whatever rides on the film can be pulled through it. It gets the film back when it has left the water or floated up again.
+                if (wet <= 0.5) drowned[i] = false; else if (under > 0.02) drowned[i] = true; double rho = math.lerp(CoreData.AirRho, CoreData.WaterRho, wet), hold = drowned[i] ? 0 : filmN[i] * math.saturate(under / 0.004 + 0.5) * math.step(1e-9, wet);
                 c->PointVolume[i] = (i <= Eye ? volume[i] : 0) + hold / (rho * CoreData.Gravity);
                 // Air and water push by their weight, so a line that lies in the film follows the water and hardly feels the wind.
                 double share = wet * CoreData.WaterRho / math.max(1e-9, wet * CoreData.WaterRho + (1 - wet) * CoreData.AirRho); c->Flow[i] = math.lerp(wind, stream[i], share);
