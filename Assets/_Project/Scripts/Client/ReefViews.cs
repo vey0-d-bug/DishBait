@@ -61,7 +61,7 @@ namespace Leviathan.Client
 
         // ---- flatfish ----
         // Average colour of the sands (Tools/blender/seasand.py) and of a flounder's upper side as it is painted, all linear. A summer flounder takes on how bright and how brown the bottom is.
-        static readonly Vector3 OnSand = new(.215f, .186f, .136f), OnGravel = new(.235f, .198f, .146f), OnSilt = new(.112f, .100f, .074f), Skin = new(.197f, .139f, .077f);
+        static readonly Vector3 OnSand = new(.206f, .189f, .151f), OnGravel = new(.213f, .191f, .152f), OnSilt = new(.112f, .101f, .077f), Skin = new(.197f, .139f, .077f);
         static readonly int Tint = Shader.PropertyToID("_BaseColor"); Vector3 dress = Vector3.one; bool dressed; List<(Renderer r, int slot, Color own)> skin; MaterialPropertyBlock block;
 
         /// <summary>

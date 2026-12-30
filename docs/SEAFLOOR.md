@@ -2,7 +2,7 @@
 
 Does the sand off New Jersey really look so boring? Partly: divers call the open bottom ["flat, sandy and desertlike"](https://dan.org/alert-diver/article/new-jersey-the-underwater-garden-state/). But it isn't bare, and it isn't one yellow sheet of ripples. This is what we put there, why, and what else in the game notices.
 
-**Nothing here has been compiled or seen in Unity yet.** The pictures are Blender renders of the game's own meshes and textures, with the light matched to the game's picture of the murky water.
+**Nothing here has been compiled or seen in Unity yet.** The pictures are Blender renders of the game's own meshes and textures, with the light matched to the game's picture of the murky water. It was compared with 20 real photos of sandy sea floor and changed after that, see [Compared with real photos](#compared-with-real-photos).
 
 ## Where things are
 
@@ -10,7 +10,7 @@ Does the sand off New Jersey really look so boring? Partly: divers call the open
 |---|---|
 | Shape, ripples, what lies where | `Tools/blender/seabed.py`. The one place that knows. Everything else asks it. |
 | Four bottom textures, 8192 pixels, 3.2 to 4 m a tile | `Tools/blender/seasand.py` |
-| 40 kinds of shells, animals and scrap, their two textures, and where each lies | `Tools/blender/shells.py` |
+| 44 kinds of shells, animals and scrap, their two textures, and where each lies | `Tools/blender/shells.py` |
 | Tiles, depth map, fine sand map, cover map | `Tools/blender/terrain.py` |
 | Check of all of it | `python3 Tools/blender/seabed_check.py GeneratedRaw` |
 | Bottom types and currents for the simulation | `Tools/water/make.sh`, results in `Resources/Water` |
@@ -34,10 +34,23 @@ Everything is made by us. Reports and surveys were used to decide what, how much
 | Hollows 0.5 to 1 m deep round sunken subway cars, wider on one side, with coarse, shelly floors | [Redbird reef thesis](https://scholars.unh.edu/cgi/viewcontent.cgi?article=2006&context=thesis) | A hollow round every wreck, deepest where it lies broadside to the swell |
 | Per 3,500 m of video: 225 skate egg cases, 190 sea robins, 22 hermit crabs, 21 sand collars, 17 moon snails, 8 sea stars. Sand dollars in beds. Burrowing anemones by the hundred in some places. | Atlantic Shores video, above | The same numbers for each square metre, more by the wrecks. **Sea robins, the most common fish there, are still missing in the game.** |
 | Horseshoe crabs: 31,219 in trawls from 5 to 27 m, spring to fall | [Able and others 2019](https://eaglehill.us/NENAonline/articles/NENA-26-2/14-Able.shtml), [Botton and Haskin 1984](https://spo.nmfs.noaa.gov/sites/default/files/pdf-content/fish-bull/botton_0.pdf) | 37 on the whole reef |
+| Ripples 8 to 15 cm apart with a crisp edge on one side, sand a quarter to a third as bright as the white shells on it and nearly grey, gravel grey and angular, old shells stained, half-buried and often full of sand, dark clumps of worm tubes at one site | [USGS sea floor photos, 2018](https://doi.org/10.5066/P9C3J33K), public domain, 20 of them; what the camera sees is 0.5 to 1.25 m wide ([notes on the photos](https://cmgds.marine.usgs.gov/catalog/whcmsc/SB_data_release/DR_P9C3J33K/2018-049-FA_photos_meta.faq.html)) | The small ripples in the sand texture, all four colours, the stones, the shells and two kinds of tube clumps |
 | Knobbed whelk, the state shell, 5 to 9 inches | [Barnegat Bay Partnership](https://barnegatbaypartnership.org/species/knobbed-whelk/) | Shells and egg strings, a few by each wreck. How many is my guess. |
 | Flounder match sand and gravel in brightness and colour | [study of flatfish camouflage](https://pmc.ncbi.nlm.nih.gov/articles/PMC5383827/) | See below |
 
 No weeds and no boulders: the surveys found plants at 4 of 121 stations. The 446 the game used to scatter there are gone.
+
+## Compared with real photos
+
+The first version was laid beside 20 public photos of the US Geological Survey (looking only: nothing of them is in the game). What held up: the kinds of bottom, the bare open sand, the spacing of the small ripples, shells and dark fluff in the troughs. What was wrong and is fixed:
+
+| | First version | Photos | Now |
+|---|---|---|---|
+| Ripples | soft and lumpy | long rounded back, crisp edge, dark fluff behind it, low bridges between them | the same, 10.5 cm apart and 1.4 cm high |
+| Sand | a little too yellow | nearly grey | a quarter less yellow |
+| Gravel | orange, round, all one size | grey and brown, angular, 2 mm to 3 cm, half sunk in gritty sand | the same |
+| Shells | clean, white, on top of the sand | stained, filmed with silt, half-buried, many lying open and full of sand | the same |
+| Life | | clumps of soft worm tubes, 10 to 20 cm, in patches at one site | two kinds, in patches |
 
 ## Shape
 
@@ -48,13 +61,13 @@ No weeds and no boulders: the surveys found plants at 4 of 121 stations. The 446
 
 ## Material
 
-HDRP LayeredLit with four layers and height-based blending. Shell and gravel stick out of the sand, sand fills the gaps between them. The cover map has a pixel every 2.4 cm, so dark fluff and shell bits lie in the troughs of the ripples. Average colours, linear: fine sand .215 .186 .136, coarse .205 .166 .114, shell .295 .267 .217, silt .112 .100 .074.
+HDRP LayeredLit with four layers and height-based blending. Shell and gravel stick out of the sand, sand fills the gaps between them. The cover map has a pixel every 2.4 cm, so dark fluff and shell bits lie in the troughs of the ripples. Average colours, linear: fine sand .206 .189 .151, coarse .196 .174 .138, shell .246 .224 .180, silt .112 .101 .077 (`seasand.MEAN`).
 
 New materials should get the mark for DLSS 5 like the others (`NeuralMaskClass`, class FoliageTerrain, as on the reef). I found no code for that mark in this branch.
 
 ## Things on the bottom
 
-56,157 pieces: surf clams whole and broken, razor clams, mussels, slipper shells, sand dollars alive and dead, moon snails and their sand collars, whelks and their egg strings, hermit, rock, spider and horseshoe crabs, sea stars, skate egg cases, tube worms, burrowing anemones, hydroids and rusted scrap. Each lies tilted with the ripple under it. They are instanced, with a simpler version beyond 2.5 m, and drawn to 12 m, because nothing shows beyond that, neither in water with 20 ft of sight nor with 25. From the boat none is drawn.
+75,543 pieces: surf clams whole, broken and lying open full of sand, razor clams, mussels, slipper shells, sand dollars alive and dead, moon snails and their sand collars, whelks and their egg strings, hermit, rock, spider and horseshoe crabs, sea stars, skate egg cases, tube worms alone and in dark clumps, burrowing anemones, hydroids and rusted scrap. Each lies tilted with the ripple under it. They are instanced, with a simpler version beyond 2.5 m. Pale shells are drawn to 14 m, dark things as big as a hand to 12, small animals to 10 (`SceneForge.Reach`): with 25 ft of sight nothing shows beyond that. From the boat none is drawn.
 
 Horseshoe crabs plough along at 3.5 cm/s, hermit crabs scurry, moon snails glide. Each walks a circle of its own with rests in between, worked out from the simulation's clock alone (`InstancedScatter.Pose`), so it costs no traffic and every PC sees the same. They keep clear of the wrecks. The other animals sit still.
 
@@ -67,7 +80,7 @@ The simulation used to know 98% sand. Now, within 100 m: 70% sand, 28% gravel (c
 | Who | What is different now | To do |
 |---|---|---|
 | Fish: where they lie | Flounder rate sand and gravel alike and silt lower (`FishModule`, the rating of resting places), so they avoid the slack mud behind wrecks. The hollows are 0.5 to 0.8 m deep. | Look at where they settle |
-| Fish: what they see | `Senses.BottomColour` still has the old, brighter sand (.32 .27 .20). A bait shows against that colour. Real averages now: sand .215 .186 .136, gravel .235 .198 .146, silt .112 .100 .074. Not changed here, because the bites are tuned on it. | Change the three numbers and rerun the bite tests |
+| Fish: what they see | `Senses.BottomColour` still has the old, brighter sand (.32 .27 .20). A bait shows against that colour. Real averages now: sand .206 .189 .151, gravel .213 .191 .152, silt .112 .101 .077. Not changed here, because the bites are tuned on it. | Change the three numbers and rerun the bite tests |
 | Fish: resting height | They lie on the drawn sand, no longer up to 10 cm above or in it | Nothing |
 | Sinker and bait | Rest on the drawn sand, slide down real ripples, and a trough no longer hides a bait from a fish through the 1.5 m map | Feel the drift once: ripples up to 9 cm high every half metre knock a dragged sinker more than the old smooth map did |
 | Rod and rumble | `BottomFeel`, `TouchReader.Feel`: gravel under the sinker is now common, silt sometimes. Drifting, the bottom type changes about every 20 m | Check that gravel isn't too loud now that there is so much of it |
@@ -78,18 +91,18 @@ The simulation used to know 98% sand. Now, within 100 m: 70% sand, 28% gravel (c
 
 ## Cost
 
-Not measured on the card. Worked out from the files: about 1.5 GB of textures on the card (the old bottom: about 0.3) and 0.55 GB of tiles. Around the camera, within 12 m: about 360 draw calls (470 at most) for about 1,500 things with 0.6 to 1.2 million triangles, and about as many triangles of sand. If it turns out too much: `LodDistance` and `MaxDistance` in `SceneForge.SeaFloor` first, then the first two cuts of the tiles in `MeshForge`. Not the textures.
+Not measured on the card. Worked out from the files: about 1.5 GB of textures on the card (the old bottom: about 0.3) and 0.55 GB of tiles. Around the camera: about 370 draw calls (440 at most) for about 2,200 things (4,600 at most) with 0.9 to 2 million triangles, and about 1 million triangles of sand. If it turns out too much: `LodDistance` and `Reach` in `SceneForge` first, then the first two cuts of the tiles in `MeshForge`. Not the textures.
 
 ## Checked, outside Unity
 
 - `seabed_check.py`: depths, resting heights of the ten wrecks, shares of the bottoms, colours of the textures, files against the code, everything on the sand within 3 cm of it.
 - `Tools/water`: all checks pass on the new seabed, with the fine sand loaded.
-- `Tools/sonar`: all 24 tests pass, and its picture of a drift over the new reef comes out right.
-- `Tools/fightbench`, 20 casts and fights on each bottom with the same dice: flounder on open sand 10 of 10 landed on the old one, 9 of 10 on the new (in one the fish wasn't hooked in four tries), 46 and 43 seconds on average. Sea bass by a wreck: 9 of 10 landed and one lost on both, 16 and 20 seconds.
+- `Tools/sonar`: all 24 tests pass, and its picture of a drift over the new reef comes out right: silt shows as darker patches, and the hollow beside a car is there.
+- `Tools/fightbench`: 64 casts on each bottom with the same dice. New bottom: 57 bites, 39 flounder hooked. Old: 63 bites, 37 hooked. No real difference in fish hooked per cast; the few bites less may be chance (p = .06). 20 whole fights on each: 17 landed and 3 never hooked on the new, 19 and 1 on the old. These ran before the last change of colours, which the fish don't read.
 - C#: all changed files parse, and every changed method compiles against stand-ins for Unity's classes. `Bathymetry` and `ReefWater` compile and run for real in `Tools/water` and `Tools/fightbench`.
 
 ## Limits
 
 - Detail ends 100 m from the middle. Beyond that the same textures lie on a smooth floor without ripples in the mesh or things on it.
 - Rock crabs, spider crabs and sea stars don't move, because their legs can't.
-- The colours come from reports and descriptions. No reference photos had arrived when this was written.
+- The 20 photos are from sandy sea floor of the same kind, not from this reef, and show no wrecks and no sand dollars. Colours in them were measured against white shells, because a lamp and green water tint everything.

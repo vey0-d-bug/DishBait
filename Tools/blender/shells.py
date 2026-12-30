@@ -35,15 +35,19 @@ def plate(m, P, thick, uv_out, uv_in, under):
     nv, nu = P.shape[:2]; tmp = Mesh(); n = sheet(tmp, P, uv_out, out=under); m.merge(tmp); Q = P - n * thick[..., None]; t = Mesh(); sheet(t, Q, uv_in, out=P.mean((0, 1)) * 2 - np.asarray(under)); m.merge(t)
     rim = np.concatenate([np.stack([np.zeros(nu - 1, int), np.arange(nu - 1)], 1), np.stack([np.arange(nv - 1), np.full(nv - 1, nu - 1)], 1), np.stack([np.full(nu - 1, nv - 1), np.arange(nu - 1, 0, -1)], 1), np.stack([np.arange(nv - 1, -1, -1), np.zeros(nv, int)], 1)]); a, b = P[rim[:, 0], rim[:, 1]], Q[rim[:, 0], rim[:, 1]]; w = uv_out[rim[:, 0], rim[:, 1]]; sheet(m, np.stack([a, b]), np.stack([w, w]), out=P.mean((0, 1)))
 
+def half(W, L, H, grid, a=(0, 1), t0=None, t1=None, seed=0, skew=0., low=.42):
+    """The curved face of a valve, see there: points, place along the edge, growth line."""
+    nu, nv = grid; s = np.linspace(a[0], a[1], nu); q = np.linspace(0, 1, nv) ** .8; lo = np.zeros(nu) if t0 is None else t0(s); hi = np.ones(nu) if t1 is None else t1(s); t = np.maximum(.015, lo[None] + (hi - lo)[None] * q[:, None]); s = np.broadcast_to(s, t.shape)
+    ay, cy = low * L, (1 - low) * L; g = (2 * s - 1) * math.acos(-ay / cy); x = W / 2 * np.sin(g) * (1 + skew * np.sin(g)); z = cy + ay * np.cos(g); w = 2 * t ** .72 - 1; f = np.clip(1 - np.abs(w) ** 2.3, 0, 1) ** .78 * np.clip(1 - np.abs(2 * s - 1) ** 3.2, 0, 1) ** .55; step = 1 + .035 * np.sin(t * 26 + 2.4 * np.sin(t * 9 + seed)) * smooth(.15, .5, t)
+    return np.stack([t * x, H * f * step, t * z - L * .5], -1), s, t
+
 def valve(m, W, L, H, grid, fields, thick=.0024, a=(0, 1), t0=None, t1=None, seed=0, skew=0., low=.42, place=None):
     """
     One half of a clam, hollow side down, beak at the back. The outline is an oval and the two straight lines from the beak that touch it, and since a clam grows
     by adding to its rim, every growth line is a smaller copy of that outline. H: how deep the valve is. low: half the oval's length as a share of L; more makes it rounder, less more of a wedge.
     a: part of the edge it runs over, t0 and t1: from which growth line to which, for broken pieces.
     """
-    nu, nv = grid; s = np.linspace(a[0], a[1], nu); q = np.linspace(0, 1, nv) ** .8; lo = np.zeros(nu) if t0 is None else t0(s); hi = np.ones(nu) if t1 is None else t1(s); t = np.maximum(.015, lo[None] + (hi - lo)[None] * q[:, None]); s = np.broadcast_to(s, t.shape)
-    ay, cy = low * L, (1 - low) * L; g = (2 * s - 1) * math.acos(-ay / cy); x = W / 2 * np.sin(g) * (1 + skew * np.sin(g)); z = cy + ay * np.cos(g); w = 2 * t ** .72 - 1; f = np.clip(1 - np.abs(w) ** 2.3, 0, 1) ** .78 * np.clip(1 - np.abs(2 * s - 1) ** 3.2, 0, 1) ** .55; step = 1 + .035 * np.sin(t * 26 + 2.4 * np.sin(t * 9 + seed)) * smooth(.15, .5, t)
-    P = np.stack([t * x, H * f * step, t * z - L * .5], -1); th = thick * (.35 + .65 * smooth(1, .75, t)); tmp = Mesh(); plate(tmp, P, th, at(fields[0], s, t), at(fields[1], s, t), (0, -L * .4, 0)); m.merge(tmp, place) if place is not None else m.merge(tmp)
+    P, s, t = half(W, L, H, grid, a, t0, t1, seed, skew, low); th = thick * (.35 + .65 * smooth(1, .75, t)); tmp = Mesh(); plate(tmp, P, th, at(fields[0], s, t), at(fields[1], s, t), (0, -L * .4, 0)); m.merge(tmp, place) if place is not None else m.merge(tmp)
 
 def jag(seed, lo, hi, n=5):
     """How a shell breaks: straight stretches between corners, with small chips."""
@@ -95,6 +99,14 @@ def clams():
     for k, (W, L, H, sk, c) in enumerate(((.128, .096, .030, .05, CLAM), (.106, .081, .026, -.06, RUST), (.140, .104, .031, .03, CLAM), (.094, .071, .022, .04, DARK))): both(f'SeaClam{k}', lambda near: ground((lambda m: valve(m, W, L, H, (30, 16) if near else (11, 6), (c, INSIDE), .0032, seed=k, skew=sk) or m)(Mesh())))
     cuts = (((.04, .60), None, jag(1, .78, 1.), CLAM), ((.30, .94), jag(2, .28, .55), None, RUST), ((.36, .72), jag(3, .10, .30), jag(4, .62, .88), DARK), ((.08, .45), jag(5, .35, .62), None, CLAM), ((.45, .82), jag(6, .50, .74), jag(7, .90, 1.), RUST), ((.24, .54), jag(8, .55, .78), None, CLAM))
     for k, (a, t0, t1, c) in enumerate(cuts): both(f'SeaShard{k}', lambda near: ground(centre((lambda m: valve(m, .128, .096, .030, (18, 9) if near else (6, 4), (c, INSIDE), .0032, a, t0, t1, k) or m)(Mesh()))))
+
+def bowls():
+    """Valves that lie hollow side up soon fill with sand, as in every photo that shows one."""
+    for k, (W, L, H, sk, c, full) in enumerate(((.128, .096, .030, .05, CLAM, .60), (.106, .081, .026, -.06, RUST, .74))):
+        def make(near):
+            g = (30, 16) if near else (11, 6); m = Mesh(); valve(m, W, L, H, g, (c, INSIDE), .0032, seed=k, skew=sk, place=T(0, H, 0) @ R('x', 180)); P, _, _ = half(W, L, H, g, seed=k, skew=sk); x, y, z = P[..., 0], H - P[..., 1], -P[..., 2]
+            level = H * full + .0016 * f2(x / .034 + 5 * k, z / .034, 3, 321) + .05 * x + .10 * z; y = np.where(y + .0045 < level, level, np.minimum(level, y - .0012)); sheet(m, np.stack([x, y, z], -1), at(COLLAR, x / .40 + .3 + .35 * k, .30 + z / .17), out=(0, -9, 0)); return ground(m)
+        both(f'ClamBowl{k}', make)
 
 def centre(m):
     lo, hi = m.bounds(); c = (lo + hi) / 2
@@ -282,6 +294,15 @@ def tubeworm(near, seed=0):
         g = np.array([[u[0], u[1]], [u[3], u[2]]]); w = r.uniform(.02, .86); f = at(TUBE, np.array([[w, w + .10], [w, w + .10]]), np.array([[.68, .68], [.98, .98]])); sheet(q, g, f, out=(0, 0, -9)); sheet(q, g[:, ::-1], f[:, ::-1], out=(0, 0, 9)); m.merge(q, M)
     return m
 
+def mat(near, k):
+    """A clump of soft tubes glued together from sand and mud by small worms and shrimps. It stands up between the ripples like a piece of worn carpet and catches fluff."""
+    m = Mesh(); r = np.random.RandomState(330 + k); R0, H = ((.058, .015), (.080, .020))[k]; edge = lambda a: 1 + .16 * np.sin(2 * a + k) + .10 * np.sin(3 * a + 2) + .07 * np.sin(7 * a + 1); nu, nv = (30, 7) if near else (9, 3); a = np.linspace(0, 2 * np.pi, nu + 1); q = np.linspace(0, 1, nv)[:, None]; x, z = R0 * edge(a) * q * np.cos(a), R0 * edge(a) * q * np.sin(a)
+    top = lambda x, z, q: H * (1 - np.clip(q, 0, 1) ** 2.2) * (.70 + .75 * f2(np.asarray(x / .026 + 9 * k), np.asarray(z / .026), 3, 331)) - .003; sheet(m, np.stack([x, top(x, z, q), z], -1), at(PURSE, .5 + x / .20, .5 + z / .20), True, (0, -9, 0))
+    for i in range(520 if near else 60):
+        b = r.rand() * 6.28; d = math.sqrt(r.rand()) * 1.02; px, pz = R0 * edge(b) * d * math.cos(b), R0 * edge(b) * d * math.sin(b); l = r.uniform(.006, .015); lean = np.array([math.cos(b), 0, math.sin(b)]) * .55 * d ** 3 + r.normal(0, .62, 3) * [1, 0, 1]; y = float(top(np.array([px]), np.array([pz]), min(d, 1))[0]) - .001; w = r.uniform(.0007, .0013) * (1 if near else 3.2)
+        tube(m, TUBE if i % 5 < 3 else TUFT, [(px, y, pz), (px + lean[0] * l, y + l * r.uniform(.35, .95), pz + lean[2] * l)], (w, w * .75), 3, .02, .60 if i % 5 < 3 else .22, (False, False))
+    return m
+
 def tuft(near, seed=0):
     """Hydroids: stiff little bushes on shell and steel, brown stems with pale tips."""
     m = Mesh(); r = np.random.RandomState(41 + seed); deep = 3 if near else 2
@@ -299,9 +320,10 @@ def scrap(k, near):
     return centre(m)
 
 def models():
-    clams(); both('RazorClam', lambda near: razor(near)); both('RazorBit', lambda near: razor(near, False)); both('MusselClump', mussels); both('SlipperStack', slippers); dollars(); snails(); both('SeaStar0', lambda near: star(near, 0, STAR)); both('SeaStar1', lambda near: star(near, 7, STAR2))
+    clams(); bowls(); both('RazorClam', lambda near: razor(near)); both('RazorBit', lambda near: razor(near, False)); both('MusselClump', mussels); both('SlipperStack', slippers); dollars(); snails(); both('SeaStar0', lambda near: star(near, 0, STAR)); both('SeaStar1', lambda near: star(near, 7, STAR2))
     both('RockCrab', rockcrab); both('SpiderCrab', lambda near: crab(near, SPIDER, .074, .078, .150, .060, .42, 1.)); both('HermitCrab', hermit); both('SkatePurse', purse); both('TubeAnemone', anemone); both('HorseshoeCrab', horseshoe, 'SeaLife2'); whelks()
     for k in range(2): both(f'TubeWorm{k}', lambda near: tubeworm(near, k)); both(f'Hydroid{k}', lambda near: tuft(near, k))
+    for k in range(2): both(f'TubeMat{k}', lambda near: mat(near, k))
     for k in range(3): both(f'SteelScrap{k}', lambda near: scrap(k, near))
 
 # ---------------------------------------------------------------- the picture that dresses them
@@ -321,16 +343,17 @@ def p_clam(u, v, tone, seed):
     age = v + .010 * f2(u * 5, v * 6, 3, seed) ; fine = f2(age * 120, u * 2.5, 3, seed + 1); band = f2(age * 13, u * 1.2, 3, seed + 2); cloud = f2(u * 6, v * 6, 5, seed + 3); year = np.zeros_like(u); r = np.random.RandomState(seed)
     for k in (.24, .41, .55, .67, .77, .86, .94): year = np.maximum(year, np.exp(-((age - k - r.normal(0, .012)) / .006) ** 2))
     worn = smooth(.05, .55, cloud + .9 * smooth(.45, .05, v)); pit, _ = cells(u, v * .8, 46, seed + 4); pit = smooth(.20, .10, pit) * smooth(.05, .35, f2(u * 7 + 3, v * 7, 2, seed + 5))
-    if tone == CLAM: c = mix(mix(C(.520, .455, .335), C(.640, .600, .505), .5 + .8 * band), C(.690, .670, .610), worn); c = mix(c, C(.270, .185, .080), smooth(.80, .97, v + .10 * cloud) * smooth(-.35, .25, f2(u * 14, v * 5, 4, seed + 6)) * .85); c = mix(c, C(.36, .30, .21), year * .55)
-    elif tone == RUST: c = mix(mix(C(.380, .215, .085), C(.500, .345, .180), .5 + .9 * band), C(.560, .500, .400), worn * .75); c = mix(c, C(.190, .085, .032), smooth(.10, .55, f2(u * 4 + 9, v * 5, 4, seed + 6)) * .8); c = mix(c, C(.15, .09, .05), year * .6)
+    if tone == CLAM: c = mix(mix(C(.345, .305, .230), C(.450, .418, .342), .5 + .8 * band), C(.530, .508, .448), worn * .85); c = mix(c, C(.270, .185, .080), smooth(.80, .97, v + .10 * cloud) * smooth(-.35, .25, f2(u * 14, v * 5, 4, seed + 6)) * .85); c = mix(c, C(.36, .30, .21), year * .55)
+    elif tone == RUST: c = mix(mix(C(.255, .180, .098), C(.350, .268, .165), .5 + .9 * band), C(.415, .378, .308), worn * .75); c = mix(c, C(.165, .092, .042), smooth(.10, .55, f2(u * 4 + 9, v * 5, 4, seed + 6)) * .7); c = mix(c, C(.13, .085, .05), year * .6)
     else: c = mix(mix(C(.062, .062, .066), C(.125, .122, .118), .5 + .9 * band), C(.270, .258, .232), worn * .6); c = mix(c, C(.040, .040, .044), year * .5)
-    c = c * (1 + .13 * fine + .08 * f2(u * 90, v * 90, 2, seed + 7))[..., None] * (1 - .62 * pit)[..., None]; h = .00016 * fine + .00030 * band - .00042 * year - .0007 * pit + .00010 * f2(u * 60, v * 60, 3, seed + 8)
+    gc, gh = grit(u, v, 210, seed + 13); dust = smooth(-.38, .26, f2(u * 4 + 3, v * 4, 5, seed + 12) + .10 * fine) * (.88 if tone != DARK else .55); c = mix(c, C(.176, .154, .104), dust * .72); moss = smooth(-.05, .30, f2(u * 7 + 1, v * 7 + 5, 5, seed + 15)); c = mix(c, C(.098, .088, .050), moss * .45); grains = dust * smooth(-.05, .22, f2(u * 15, v * 15, 4, seed + 14)); c = mix(c, gc * .92, grains * .9)      # a film of silt, and sand that sticks in it
+    c = c * (1 + .13 * fine + .08 * f2(u * 90, v * 90, 2, seed + 7))[..., None] * (1 - .62 * pit)[..., None]; h = .00024 * gh * grains + .00016 * fine + .00030 * band - .00042 * year - .0007 * pit + .00010 * f2(u * 60, v * 60, 3, seed + 8)
     if tone != DARK:   # barnacles, and the white tubes worms glue on
-        d, w = cells(u, v, 15, seed + 9); on = (w > .90) & (v > .12); cone = np.where(on, smooth(.26, .10, d) - .8 * smooth(.09, .04, d), 0); c = mix(c, C(.66, .64, .58) * (1 - .5 * smooth(.09, .04, d))[..., None], (cone != 0) * .9); h = h + .0016 * cone; q = np.abs(f2(u * 5 + 2, v * 5, 2, seed + 10) - .02) * 10; tube_ = smooth(.075, .03, q * .5) * smooth(.12, .3, f2(u * 4, v * 4 + 7, 2, seed + 11)); c = mix(c, C(.68, .66, .60), tube_ * .85); h = h + .0009 * tube_
+        d, w = cells(u, v, 15, seed + 9); on = (w > .84) & (v > .12); cone = np.where(on, smooth(.26, .10, d) - .8 * smooth(.09, .04, d), 0); c = mix(c, C(.66, .64, .58) * (1 - .5 * smooth(.09, .04, d))[..., None], (cone != 0) * .9); h = h + .0016 * cone; q = np.abs(f2(u * 5 + 2, v * 5, 2, seed + 10) - .02) * 10; tube_ = smooth(.075, .03, q * .5) * smooth(.12, .3, f2(u * 4, v * 4 + 7, 2, seed + 11)); c = mix(c, C(.68, .66, .60), tube_ * .85); h = h + .0009 * tube_
     return c, h, .30 + .12 * worn - .10 * pit, (.26, .096)
 
 def p_inside(u, v):
-    fine = f2(v * 60, u * 2, 3, 201); pal = .82 + .015 * np.sin(u * 9) - .10 * np.exp(-((u - .72) / .09) ** 2); outer = smooth(pal - .008, pal + .008, v); c = mix(C(.700, .680, .610), C(.610, .575, .485), outer); scar = sum(smooth(1.05, .92, np.hypot((u - a) / .055, (v - .56) / .085)) for a in (.18, .82)); c = mix(c, C(.60, .57, .50), scar * .7); c = mix(c, C(.50, .37, .20), smooth(.15, .7, f2(u * 4, v * 4, 4, 202)) * .55)
+    fine = f2(v * 60, u * 2, 3, 201); pal = .82 + .015 * np.sin(u * 9) - .10 * np.exp(-((u - .72) / .09) ** 2); outer = smooth(pal - .008, pal + .008, v); c = mix(C(.700, .680, .610), C(.610, .575, .485), outer); scar = sum(smooth(1.05, .92, np.hypot((u - a) / .055, (v - .56) / .085)) for a in (.18, .82)); c = mix(c, C(.60, .57, .50), scar * .7); c = mix(c, C(.42, .33, .20), smooth(.05, .6, f2(u * 4, v * 4, 4, 202)) * .60); c = mix(c, C(.205, .186, .142), smooth(.05, .55, f2(u * 6 + 5, v * 6, 5, 205)) * .55)
     c = mix(c, C(.34, .30, .24), smooth(.10, .02, v) * .7) * (1 + .05 * fine + .05 * f2(u * 60, v * 60, 3, 203))[..., None]; return c, .00005 * fine - .00035 * smooth(pal - .01, pal, v) * smooth(pal + .02, pal, v) - .00025 * scar + .00003 * f2(u * 80, v * 80, 2, 204), .56 - .18 * outer - .10 * scar, (.26, .096)
 
 def round_(u, v): x, y = (u - .5) / .48, (v - .5) / .48; return x, y, np.hypot(x, y), np.arctan2(y, x)
@@ -344,7 +367,7 @@ def p_dollar(u, v, live=None):
         felt = f2(a * 26 / 6.2832 * 3, r * 9, 3, 215 + live); c = mix(lit, dim, .5 + .9 * f2(u * 5, v * 5, 5, 211 + live)); c = c * (1 + .16 * felt)[..., None]; c = mix(c, lit * 1.9 + .03, .60 * spine * w + .45 * smooth(.80, 1., r)); c = mix(c, lit * 1.55 + .02, .38 * inside); c = mix(c, dim * .34, .85 * line * (.45 + .55 * row)); c = c * (1 + .10 * f2(u * 120, v * 120, 2, 212))[..., None]
         gc, gh = grit(u, v, 120, 216 + live); d, w2 = cells(u, v, 95, 217 + live); lean = x * math.sin(spin) + y * math.cos(spin) - off; cover = np.maximum(smooth(-.10, .20, lean + .42 * f2(u * 6, v * 6, 4, 218 + live)), smooth(.42, .30, d) * (w2 > .90 - .22 * smooth(-.8, .2, lean))); cover = cover * smooth(-.1, .25, cover + .5 * f2(u * 60, v * 60, 2, 219)); c = mix(c, gc * .9, cover)
         return c, .00030 * spine * (1 - cover) - .00030 * line + .0005 * gh * cover + .0006 * cover, .26 + .06 * spine * (1 - cover), (.077, .077)
-    c = mix(C(.600, .575, .500), C(.500, .465, .375), .5 + 1.1 * cloud); c = mix(c, C(.330, .300, .200), smooth(.2, .7, f2(u * 3 + 4, v * 3, 4, 213)) * .5); c = mix(c, C(.300, .270, .210), .75 * line * (.35 + .65 * row) + .35 * seam); c = c * (1 + .06 * f2(u * 140, v * 140, 2, 214) - .10 * spine * (w > .5))[..., None]; return c, -.00030 * line * (.3 + .7 * row) - .00012 * seam + .00006 * spine, np.full(u.shape, .24, F), (.077, .077)
+    c = mix(C(.490, .465, .395), C(.385, .355, .280), .5 + 1.1 * cloud); c = mix(c, C(.270, .245, .165), smooth(.2, .7, f2(u * 3 + 4, v * 3, 4, 213)) * .5); c = mix(c, C(.300, .270, .210), .75 * line * (.35 + .65 * row) + .35 * seam); c = c * (1 + .06 * f2(u * 140, v * 140, 2, 214) - .10 * spine * (w > .5))[..., None]; return c, -.00030 * line * (.3 + .7 * row) - .00012 * seam + .00006 * spine, np.full(u.shape, .24, F), (.077, .077)
 
 def p_snail(u, v):
     """Moon snail shell. u runs along the spiral from the tip to the mouth, v round the tube; the last strip is the inside of the mouth."""
@@ -357,7 +380,7 @@ def grit(u, v, k, seed):
 
 def p_collar(u, v):
     """Below: the sand collar, u along the ribbon. Above: the living foot of the snail, u round it and v from the middle to its edge."""
-    c, g = grit(u, v, 260, 230); c = mix(c, C(.265, .220, .145), .55) * (1 + .10 * f2(u * 7, v * 9, 4, 231) - .16 * smooth(.50, .62, v))[..., None]; h = .00022 * g + .0005 * f2(u * 9, v * 3, 3, 232); s = np.full(u.shape, .34, F); q = np.clip((v - .66) / .34, 0, 1); f = v > .645
+    c, g = grit(u, v, 260, 230); c = mix(c, C(.222, .203, .160), .55) * (1 + .10 * f2(u * 7, v * 9, 4, 231) - .16 * smooth(.50, .62, v))[..., None]; h = .00022 * g + .0005 * f2(u * 9, v * 3, 3, 232); s = np.full(u.shape, .34, F); q = np.clip((v - .66) / .34, 0, 1); f = v > .645
     ray = f2(u * 60, q * 2.5, 3, 233); d, w = cells(u, v, 90, 234); k = mix(C(.395, .330, .240), C(.300, .235, .165), .5 + .9 * f2(u * 8, q * 4, 4, 235)); k = mix(k, C(.130, .085, .055), smooth(.34, .16, d) * (w > .45) * .5); k = mix(k, C(.520, .465, .370), smooth(.80, 1, q) * .6) * (1 + .10 * ray)[..., None]; return np.where(f[..., None], k, c), np.where(f, .00035 * ray, h), np.where(f, .68, s), (.40, .12)
 
 def p_star(u, v, tone):
@@ -454,22 +477,26 @@ def litter(seed=77):
     w, moat, under, trough, still = seabed.over(field, c, c, 64); x, z = np.meshgrid(c, c); sand, coarse, shell, silt = np.moveaxis(w, -1, 0); steel = np.full(x.shape, 99., F)
     for k in seabed.REEF: steel = np.minimum(steel, seabed.outline(x, z, k)[2])
     open_ = steel > .25; near = np.exp(-np.maximum(0, steel) / 2.2) * open_; patch = f2(x / 9, z / 9, 3, 501); dollars_ = smooth(.24, .40, f2(x / 17, z / 13, 3, 502) + .10 * f2(x / 2, z / 2, 2, 503)) * sand * (1 - moat); tubes = smooth(.10, .40, f2(x / 12, z / 12, 3, 504)); L = []
-    def strew(name, rate, size, tilt=8, sink=(.10, .40), flip=0., sizes=(.7, 1.3), up=None, dip=0.):
+    def strew(name, rate, size, tilt=8, sink=(.10, .40), flip=0., sizes=(.7, 1.3), up=None, dip=0., r=r):
         """rate: pieces per square metre, a map. size: height of the model, which decides how deep it sits. flip: share that lies on its back. dip: degrees its front points down."""
         kinds = [name] if isinstance(name, str) else name; n = r.poisson(np.clip(rate, 0, 60) * open_ * step * step); j, i = np.nonzero(n); k = np.repeat(np.arange(len(j)), n[j, i]); X = c[i[k]] + (r.rand(len(k)) - .5) * step; Z = c[j[k]] + (r.rand(len(k)) - .5) * step
         q = np.clip(r.lognormal(0, .18, len(k)), *sizes); L.append((np.array(kinds)[r.randint(len(kinds), size=len(k))], X.astype(F), Z.astype(F), q, size, r.normal(0, tilt, (len(k), 2)) + [dip, 0], r.uniform(*sink, len(k)), r.rand(len(k)) < flip, up))
     # shells: whole and broken surf clams above all, thickest in the shell beds and in the hollows by the wrecks
     beds = .10 * sand + .9 * coarse + 5.5 * shell + .06 * silt + 2.4 * near; lay = lambda a: a * (.35 + 1.3 * smooth(-.4, .5, patch))
-    strew(['SeaClam0', 'SeaClam2', 'SeaClam0', 'SeaClam2', 'SeaClam1', 'SeaClam3'], lay(beds * .30), .030, 9, (.10, .45), .22); strew([f'SeaShard{k}' for k in range(6)], lay(beds * .95), .026, 14, (.12, .50), .30, (.45, 1.15)); strew(['RazorClam', 'RazorBit', 'RazorBit'], lay(.030 + .16 * shell + .04 * coarse), .008, 6, (.1, .5), .25, (.7, 1.25)); strew(['SlipperStack'], lay(.004 + .10 * shell + .03 * coarse), .026, 14, (.05, .3)); strew(['SnailShell'], .008 + .05 * shell, .051, 60, (.15, .5), 0, (.4, 1.2))
+    strew(['SeaClam0', 'SeaClam2', 'SeaClam0', 'SeaClam2', 'SeaClam1', 'SeaClam3'], lay(beds * .30), .030, 9, (.22, .74), .36); strew([f'SeaShard{k}' for k in range(6)], lay(beds * .95), .026, 14, (.18, .64), .30, (.45, 1.15)); strew(['RazorClam', 'RazorBit', 'RazorBit'], lay(.030 + .16 * shell + .04 * coarse), .008, 6, (.1, .5), .25, (.7, 1.25)); strew(['SlipperStack'], lay(.004 + .10 * shell + .03 * coarse), .026, 14, (.05, .3)); strew(['SnailShell'], .008 + .05 * shell, .051, 60, (.15, .5), 0, (.4, 1.2))
     # sand dollars live in beds, their front edge dug in; the dead lie about bleached
     strew(['SandDollar'], 9 * dollars_ + .03 * sand, .0088, 4, (.20, .80), 0, (.55, 1.12), dip=7); strew(['DollarShell', 'DollarBroken'], .55 * dollars_ + .035 * sand + .14 * shell, .0085, 8, (.1, .5), .3, (.6, 1.1))
     strew(['SkatePurse'], .064 + .05 * coarse, .013, 7, (.1, .4), .5, (.85, 1.35)); strew(['SandCollar'], .010 * sand, .040, 5, (.05, .25)); strew(['MoonSnail'], .007 * sand, .045, 3, (.10, .35), 0, (.7, 1.3))
     strew(['TubeWorm0', 'TubeWorm1'], (.9 * smooth(.20, .55, tubes * patch + .2) + .02) * (sand + .5 * silt) * tubes, .05, 8, (0, .1)); strew(['TubeAnemone'], .55 * silt * tubes + .003 * sand, .05, 4, (0, .1), 0, (.7, 1.35)); strew(['Hydroid0', 'Hydroid1'], .30 * near + .05 * shell, .06, 9, (0, .08), 0, (.7, 1.5)); strew(['MusselClump'], 1.2 * near, .055, 12, (.1, .4))
     strew(['HermitCrab'], .008 + .020 * shell + .02 * near, .036, 2, (.02, .08), 0, (.6, 1.25)); strew(['SeaStar0', 'SeaStar1', 'SeaStar0'], .003 + .012 * shell + .050 * near, .016, 3, (.05, .2), 0, (.6, 1.25)); strew(['RockCrab'], .001 + .055 * near, .034, 2, (.02, .1), 0, (.7, 1.2)); strew(['SpiderCrab'], .001 + .022 * near, .036, 2, (0, .06), 0, (.8, 1.3)); strew([f'SteelScrap{k}' for k in range(3)], .10 * near * smooth(.4, 1.2, steel), .10, 10, (.35, .65), 0, (.7, 1.3))
     strew(['Whelk'], .003 + .020 * shell + .020 * near, .085, 8, (.12, .40), .45, (.55, 1.2)); strew(['EggString'], .0012 + .010 * shell + .008 * near, .031, 5, (.05, .3), 0, (.7, 1.25)); strew(['HorseshoeCrab'], .0009, .060, 3, (.04, .22), 0, (.75, 1.2))
+    # what the USGS photos added. Dice of their own, so that nothing above moves: whole valves crowd in the thick of a shell bed, and tube mats stand in groups on the rippled sand
+    more = np.random.RandomState(seed + 2); thick = smooth(.40, .78, shell) * (1 - moat); strew(['SeaClam0', 'SeaClam2', 'SeaClam1', 'SeaClam3', 'SeaClam1'], 10 * thick, .030, 12, (.25, .80), .42, (.45, 1.1), r=more); strew([f'SeaShard{k}' for k in range(6)], 14 * thick, .026, 16, (.20, .68), .35, (.35, 1.0), r=more)
+    mats = smooth(.34, .52, f2(x / 13, z / 11, 3, 505)) * sand ** 2 * (1 - moat); strew(['TubeMat0', 'TubeMat1'], 2.4 * mats, .020, 4, (.05, .30), 0, (.55, 1.25), r=more)
     out = []
     for name, X, Z, q, size, lean, sink, back, up in L:
         if not len(X): continue
+        if name[0].startswith('SeaClam'): name = np.where(back, np.array(['ClamBowl0', 'ClamBowl1'])[(np.arange(len(X)) * 7 // 4) % 2], name).astype('<U16'); lean = np.where(back[:, None], lean * .45, lean); sink = np.where(back, .42 + .45 * (sink - .22), sink); back = np.zeros(len(X), bool)      # the ones on their backs hold sand, level with the sand outside
         if name[0] == 'SandDollar': name = np.array([f'SandDollar{k}' for k in (0, 1, 2, 3, 0, 1)])[np.random.RandomState(seed + 1).randint(6, size=len(X))]
         e = .06; h = terrain.drawn; y = h(X, Z); nx, nz = (h(X + e, Z) - y) / e, (h(X, Z + e) - y) / e; yaw = r.rand(len(X)) * 360; top = size * q
         rot = after(turn('x', np.degrees(np.arctan(nz)) * -1.), turn('z', np.degrees(np.arctan(nx)))); rot = after(after(rot, turn('y', yaw)), after(turn('x', lean[:, 0]), turn('z', lean[:, 1]))); rot = np.where(back[:, None], after(rot, turn('x', np.full(len(X), 180.))), rot)

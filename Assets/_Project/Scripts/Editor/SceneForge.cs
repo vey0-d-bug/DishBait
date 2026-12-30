@@ -173,8 +173,8 @@ namespace Leviathan.EditorTools
         }
 
         /// <summary>
-        /// Shells, pieces of shell, sand dollars, snails, crabs, worm tubes and rusted scrap: about 55,000 of them, each where surveys of this coast find its kind (Tools/blender/shells.py).
-        /// They are drawn instanced and only within reach of the eye. In this water nothing shows beyond 12 m, and from the boat none is drawn at all.
+        /// Shells, pieces of shell, sand dollars, snails, crabs, worm tubes and rusted scrap: about 75,000 of them, each where surveys of this coast find its kind (Tools/blender/shells.py).
+        /// They are drawn instanced and only within reach of the eye, see Reach. From the boat none is drawn at all.
         /// </summary>
         static void SeaFloor()
         {
@@ -187,12 +187,17 @@ namespace Leviathan.EditorTools
             var g = Group("Sea floor"); int n = 0; foreach (var (kind, l) in kinds)
             {
                 var mf = MeshForge.Prefab(kind).GetComponentsInChildren<MeshFilter>(true); var c = new GameObject("Instanced " + kind).AddComponent<InstancedScatter>(); c.transform.SetParent(g, false); c.Lods = mf.Select(q => q.sharedMesh).ToArray(); c.Materials = mf[0].GetComponent<MeshRenderer>().sharedMaterials;
-                c.LodDistance = 2.5f; c.MaxDistance = 12; c.CellSize = 6; c.Shadows = true; string ap = $"{Set}/Scatter_floor_{kind}.asset"; var data = AssetDatabase.LoadAssetAtPath<ScatterData>(ap); if (data == null) { data = ScriptableObject.CreateInstance<ScatterData>(); AssetDatabase.CreateAsset(data, ap); }
+                c.LodDistance = 2.5f; c.MaxDistance = Reach(kind); c.CellSize = 8; c.Shadows = true; string ap = $"{Set}/Scatter_floor_{kind}.asset"; var data = AssetDatabase.LoadAssetAtPath<ScatterData>(ap); if (data == null) { data = ScriptableObject.CreateInstance<ScatterData>(); AssetDatabase.CreateAsset(data, ap); }
                 (c.Walk, c.Reach, c.Bout, c.Faces) = kind switch { "HorseshoeCrab" => (.035f, 3.5f, 45f, 0f), "HermitCrab" => (.016f, .45f, 9f, 0f), "MoonSnail" => (.002f, .5f, 90f, 90f), _ => (0f, .5f, 10f, 0f) }; // horseshoe crabs plough along, hermit crabs scurry, moon snails glide
                 data.Items = l.at.ToArray(); data.Rotations = l.turn.ToArray(); data.Room = c.Walk > 0 ? l.at.Select(q => WorldLayout.Reef.Min(w => FromWreck(q, w)) - 1.9f).ToArray() : Array.Empty<float>(); EditorUtility.SetDirty(data); c.Data = data; n += l.at.Count;
             }
             Debug.Log($"[LVN] sea floor: {n} things of {kinds.Count} kinds");
         }
+        /// <summary>
+        /// Metres at which a kind comes into view. In water with 25 ft of sight 2 % of a thing is left at 10.7 m. Where each stops here, less than about 1 % of the light changes, too little to see it pop up:
+        /// pale shells show furthest, animals the colour of the sand least.
+        /// </summary>
+        static float Reach(string kind) => new[] { "SeaClam", "SeaShard", "ClamBowl", "Dollar", "Razor", "SlipperStack", "EggString" }.Any(kind.StartsWith) ? 14 : new[] { "Hydroid", "HermitCrab", "SandCollar", "TubeAnemone", "SpiderCrab", "SeaStar", "RockCrab", "TubeWorm" }.Any(kind.StartsWith) ? 10 : 12;
         /// <summary>Metres from a point to the middle line of a wreck.</summary>
         static float FromWreck(Vector4 p, (float x, float z, float yaw, float roll, int kind) w) { float a = w.yaw * Mathf.Deg2Rad, dx = p.x - w.x, dz = p.z - w.z, u = Mathf.Clamp(dx * Mathf.Sin(a) + dz * Mathf.Cos(a), -7.8f, 7.8f); return new Vector2(dx - u * Mathf.Sin(a), dz - u * Mathf.Cos(a)).magnitude; }
 

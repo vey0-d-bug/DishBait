@@ -10,7 +10,7 @@ from seabed import SWELL, crest
 
 CORES = max(1, min(16, os.cpu_count() or 1))
 SETS = {'SeaSand': 3.2, 'SeaCoarse': 3.6, 'SeaShell': 3.2, 'SeaSilt': 4.0}      # metres across one tile
-MEAN = {'SeaSand': (.215, .186, .136), 'SeaCoarse': (.205, .166, .114), 'SeaShell': (.295, .267, .217), 'SeaSilt': (.112, .100, .074)}   # average colour, linear: wet sand reflects about half as much as the dry sand on the beach
+MEAN = {'SeaSand': (.206, .189, .151), 'SeaCoarse': (.196, .174, .138), 'SeaShell': (.246, .224, .180), 'SeaSilt': (.112, .101, .077)}   # average colour, linear. Measured in USGS photos against the white shells that lie on the same sand
 
 # ---------------------------------------------------------------- tools
 def threads(f, items):
@@ -50,8 +50,10 @@ class Tile:
         """Cloudy noise from the longest to the shortest wavelength in metres; average 0, spread 1."""
         a = self.wave(lambda k, _: np.where(k > 0, np.maximum(k, 1e-6) ** -fall, 0) * smooth(.6 / longest, 1.2 / longest, k) * np.exp(-(k * shortest) ** 2)).real; a = a - a.mean(); return grow(a / a.std(), self.n // self.low)
 
-    def ripples(self, wavelength, spread, turn):
-        z = self.wave(lambda k, a: np.exp(-((k * wavelength - 1) / spread) ** 2 / 2 - (np.angle(np.exp(1j * (a - math.radians(turn)))) / math.radians(80 * spread)) ** 2 / 2)); m = np.abs(z); return grow((z.real / np.maximum(m, 1e-6)).astype(F), self.n // self.low), grow(smooth(.05, .6, m).astype(F), self.n // self.low)
+    def ripples(self, wavelength, spread, fan, turn, bend=0.):
+        """Place across each ripple, 0 to 1 the way the swell runs, and how strong it is there: 0 where one ends between two others."""
+        z = self.wave(lambda k, a: np.exp(-((k * wavelength - 1) / spread) ** 2 / 2 - (np.angle(np.exp(1j * (a - math.radians(turn)))) / math.radians(fan)) ** 2 / 2)); k = self.n // self.low; z = grow(z.real, k) + 1j * grow(z.imag, k); m = np.abs(z)
+        return ((np.angle(z) / (2 * np.pi) + bend * (self.cloud(.55, .17, 1.) if bend else 0)) % 1).astype(F), smooth(.05, .50, m).astype(F)
 
     def pick(self, palette, size=1):
         """A random mineral for every texel, or for every block of size texels."""
@@ -80,7 +82,11 @@ class Tile:
         """
         n, px, r = self.n, self.px, np.random.RandomState(seed); sizes = np.sort(np.asarray(sizes, F)); at = r.randint(0, n, (len(sizes), 2))
         if density is not None:
-            for _ in range(12): poor = density[at[:, 0], at[:, 1]] < r.rand(len(at)); at[poor] = r.randint(0, n, (int(poor.sum()), 2))
+            poor = np.arange(len(at))
+            for _ in range(24):
+                poor = poor[density[at[poor, 0], at[poor, 1]] < r.rand(len(poor))]
+                if not len(poor): break
+                at[poor] = r.randint(0, n, (len(poor), 2))
             keep = density[at[:, 0], at[:, 1]] > .02; at, sizes = at[keep], sizes[keep]
         jobs = [(a, r.randint(1 << 30)) for a in range(0, len(sizes), batch)]
         def make(job):
@@ -116,9 +122,9 @@ def png(path, a):
     with open(path, 'wb') as f: f.write(b'\x89PNG\r\n\x1a\n' + part(b'IHDR', struct.pack('>2I5B', w, h, 8, {1: 0, 3: 2, 4: 6}[ch], 0, 0, 0)) + part(b'IDAT', body) + part(b'IEND', b''))
 
 # ---------------------------------------------------------------- what the sea floor is made of: share, then linear red, green, blue
-QUARTZ = [(45, .300, .262, .195), (20, .340, .262, .150), (14, .210, .192, .160), (9, .560, .530, .460), (6, .250, .140, .062), (6, .055, .050, .046)]
-GRAVEL = [(30, .420, .370, .285), (20, .430, .300, .150), (17, .260, .240, .205), (12, .360, .225, .130), (9, .600, .560, .480), (7, .200, .115, .065), (5, .070, .064, .060)]
-SHELL = [(20, .600, .555, .460), (17, .460, .430, .370), (20, .420, .345, .235), (14, .350, .220, .105), (10, .245, .225, .200), (8, .080, .074, .072), (4, .052, .052, .064), (4, .480, .345, .200)]   # surf clam above all: fresh, worn, stained by iron, blackened under the sand; mussel; jingle shell
+QUARTZ = [(45, .300, .278, .228), (18, .330, .275, .180), (17, .215, .205, .184), (9, .560, .540, .490), (4, .240, .150, .085), (7, .055, .052, .050)]
+GRAVEL = [(29, .285, .268, .230), (27, .205, .200, .188), (15, .315, .268, .188), (9, .250, .200, .142), (8, .500, .478, .420), (1.5, .225, .148, .095), (11, .095, .092, .090)]   # quartz and grey quartzite, some yellow, little rust
+SHELL = [(13, .540, .505, .425), (20, .370, .350, .300), (24, .320, .265, .180), (15, .235, .185, .110), (13, .215, .203, .185), (8, .080, .074, .072), (4, .052, .052, .064), (3, .430, .320, .190)]   # surf clam above all: a few still white, most worn, stained and filmed over, some blackened under the sand; mussel; jingle shell
 MUD = [(60, .150, .136, .100), (25, .180, .160, .118), (12, .105, .097, .076), (3, .330, .300, .240)]
 
 def tint(palette, r, count, spread=.16):
@@ -135,6 +141,13 @@ def shard(u, v, d, r, palette=SHELL, corners=6, thick=.045):
 def pebble(u, v, d, r, palette=GRAVEL):
     b = len(d); U = lambda a, c: r.uniform(a, c, (b, 1, 1)).astype(F); a = d / 2; w = a * U(.62, .95); q = (u / a) ** 2 + (v / w) ** 2 + .13 * np.sin(u * 4 / d + U(0, 6)) * np.sin(v * 5 / d + U(0, 6)); z = np.where(q < 1, a * U(.45, .75) * np.sqrt(np.clip(1 - q, 0, 1)), -9)
     c = tint(palette, r, b)[:, None, None]; m = 1 + .13 * np.sin(u * 13 / d + U(0, 6)) * np.sin(v * 10 / d + U(0, 6)) + .07 * r.randn(*u.shape); return z, (c * m[..., None]).astype(F), np.broadcast_to(U(.30, .46), u.shape)
+
+def stone(u, v, d, r, palette=GRAVEL):
+    """A chip of quartzite: flattish, broken along a few planes, its corners worn off."""
+    b = len(d); U = lambda a, c: r.uniform(a, c, (b, 1, 1)).astype(F); a = d / 2; turn = U(0, 6.28); sd = np.full(u.shape, -9, F); corners = 7
+    for k in range(corners): w = turn + (k + U(-.38, .38)) * F(2 * np.pi / corners); sd = np.maximum(sd, u * np.cos(w) + v * np.sin(w) - a * U(.60, 1.04))
+    sd = sd + .05 * d * np.sin(u * 7 / d + U(0, 6)) * np.sin(v * 8 / d + U(0, 6)); high = a * U(.38, .80); z = high * np.clip(-sd / (.42 * a), 0, 1) ** .55; top = U(0, 6.28); z = np.minimum(z, high * (.72 + .22 * U(-1, 1)) + (u * np.cos(top) + v * np.sin(top)) * U(.05, .42)); z = np.where((sd < 0) & (z > 0), z, -9)
+    c = tint(palette, r, b)[:, None, None]; m = 1 + .10 * np.sin(u * 15 / d + U(0, 6)) * np.sin(v * 12 / d + U(0, 6)) + .07 * r.randn(*u.shape); return z, (c * m[..., None]).astype(F), np.broadcast_to(U(.26, .42), u.shape)
 
 def clamlet(u, v, d, r, palette=SHELL):
     """A small whole valve lying hollow side down: rounded wedge, beak at one end, a ring for each season."""
@@ -166,29 +179,47 @@ def trails(t, count, seed, width, deep):
             bend = np.clip(bend * .955 + r.randn() * .0085, -.050, .050); a += bend; p = p + np.array((math.cos(a), math.sin(a))) * w * .22; ix = (np.arange(-k, k + 1) + int(p[0] / t.px)) % n; iy = (np.arange(-k, k + 1) + int(p[1] / t.px)) % n; ys, xs = np.ix_(iy, ix); cut[ys, xs] = np.maximum(cut[ys, xs], c); bank[ys, xs] = np.maximum(bank[ys, xs], b)
     t.h += width * (.10 * bank * (1 - cut)) - deep * cut; return cut
 
+def brink(ph, top):
+    """Height across one ripple as the photos show it: a long rounded back, a crisp edge at top, a short steep front."""
+    s = np.clip(ph / top, 0, 1); q = np.clip((ph - top) / (1 - top), 0, 1); return np.where(ph < top, s * (1.75 - .75 * s) * (1 - .25 * (1 - s) ** 4), (1 - q) ** 1.12).astype(F)
+
 def sizes(r, count, middle, spread, lo, hi): return np.clip(r.lognormal(math.log(middle), spread, int(count)), lo, hi)
 
 def sea_sand(n):
-    """Fine to medium sand: hand-high ripples, darker fluff and shell crumbs in their troughs, snail trails and worm holes."""
-    t = Tile('SeaSand', n, 11); r = t.r; area = t.size ** 2; p, m = t.ripples(.105, .15, 4); rip = crest(p, .35) * m * lerp(.22, 1, smooth(-1.2, .7, t.cloud(1.6, .35))); trough = smooth(.15, -.85, rip); some = t.cloud(.9, .12); t.h += .0054 * rip + .0018 * t.cloud(.35, .035) + .0007 * t.cloud(.045, .006) + .00011 * r.randn(n, n).astype(F)
-    t.c = .55 * t.pick(QUARTZ) + .45 * t.pick(QUARTZ, 2); t.c *= (1 + .055 * t.cloud(1.4, .10) + .05 * t.cloud(.12, .010) - .30 * trough * smooth(-.7, 1.2, some) + .07 * smooth(.2, .9, rip) - .12 * smooth(.45, 1, rip) * smooth(.4, 1.7, t.cloud(.7, .06)))[..., None]
-    cut = trails(t, 5, 12, .011, .0021); t.c *= (1 + .05 * cut)[..., None]; dent(t, sizes(r, 12 * area, .017, .35, .009, .045), 13, -.20, .05); dent(t, sizes(r, 7 * area, .026, .3, .015, .05), 14, .16, 0, hole=.0012)
-    where = np.clip(.10 + .9 * trough * smooth(-.6, .9, some), 0, 1); t.lay(pebble, sizes(r, 60 * area, .0042, .3, .0025, .009), 15, where); t.lay(shard, sizes(r, 1100 * area, .0043, .50, .002, .015), 16, where); t.lay(shard, sizes(r, 9 * area, .017, .3, .012, .032), 17, where, (.3, .9)); t.lay(clamlet, sizes(r, 1.6 * area, .012, .3, .007, .020), 18, where); t.lay(flake, sizes(r, 14 * area, .006, .5, .003, .016), 19, where); return t
+    """
+    Fine to medium sand with the small ripples of the photos, 8 to 14 cm apart: smooth backs, crisp edges, forks and low bridges between them. Dark fluff lines the edges and the troughs,
+    shell crumbs roll into the troughs, and there are snail trails, pits and worm holes.
+    """
+    t = Tile('SeaSand', n, 11); r = t.r; area = t.size ** 2; top = .65; ph, m = t.ripples(.105, .185, 15, 4, .10); rip = brink(ph, top); tall = lerp(.62, 1.10, smooth(-1.3, 1.3, t.cloud(.5, .14))) * m
+    qh, qm = t.ripples(.135, .30, 24, 90, .05); bridge = np.maximum(0, 1 - 1.8 * np.sqrt(np.maximum(0, .5 - .5 * np.cos((qh - .5) * F(2 * np.pi))) + .008)) * smooth(.55, 1, qm) * smooth(.2, 1.3, t.cloud(.9, .2)); ripple = rip * tall; ripple = lerp(ripple, blur(ripple, 1.9 * n / 2048), .5)
+    some = t.cloud(.9, .12); t.h += .0140 * ripple + .0016 * bridge * (1 - rip) ** 2 + .0007 * t.cloud(.30, .07) + .00016 * t.cloud(.05, .010) + .00010 * r.randn(n, n).astype(F); foot = np.maximum(smooth(.30, .02, ph), smooth(.84, .97, ph)) * m; brow = smooth(top - .17, top - .09, ph) * smooth(top - .005, top - .045, ph) * m
+    t.c = .55 * t.pick(QUARTZ) + .45 * t.pick(QUARTZ, 2); fluff = np.maximum(foot * smooth(-.6, 1.2, some), .8 * brow * smooth(-.5, .9, t.cloud(.6, .05))); t.c *= (1 + .045 * t.cloud(1.4, .10) + .035 * t.cloud(.12, .010) - .24 * fluff + .06 * smooth(top - .05, top, ph) * smooth(top + .06, top, ph) * m)[..., None]
+    cut = trails(t, 4, 12, .011, .0019); t.c *= (1 + .05 * cut)[..., None]; dent(t, sizes(r, 9 * area, .017, .35, .009, .045), 13, -.17, .05); dent(t, sizes(r, 6 * area, .026, .3, .015, .05), 14, .13, 0, hole=.0012)
+    where = np.clip(.08 + .92 * foot * smooth(-.6, .9, some), 0, 1); wisps = np.clip(.04 + .9 * np.maximum(fluff, smooth(1.2, 2.0, t.cloud(.16, .02, 1.1)) * smooth(-.2, 1.2, some)), 0, 1); t.lay(pebble, sizes(r, 45 * area, .0040, .3, .0025, .008), 15, where)
+    t.lay(shard, sizes(r, 700 * area, .0042, .50, .002, .015), 16, where); t.lay(shard, sizes(r, 8 * area, .017, .3, .012, .032), 17, where, (.3, .9)); t.lay(clamlet, sizes(r, 1.4 * area, .012, .3, .007, .020), 18, where, (.4, .9)); t.lay(flake, sizes(r, 2600 * area, .0020, .35, .0012, .005), 20, wisps, (.1, .7)); t.lay(flake, sizes(r, 420 * area, .0044, .45, .0020, .014), 19, wisps, (.1, .7)); return t
 
 def packed(t, big):
     """Coarse sand with drifts of 2 to 4 mm granules, the ground that shell and pebbles lie on. big: share of the granules."""
-    t.c = t.pick(QUARTZ); h, c, on = t.grains(.00145, .0009, .0018, .00075, QUARTZ, 2); t.h += h; t.c = np.where(on[..., None], c, t.c * .55); h, c, on = t.grains(.0038, .0018, .0044, .0017, GRAVEL, 2, big); t.h += h; t.c = np.where(on[..., None], c, t.c)
+    t.c = t.pick(QUARTZ); h, c, on = t.grains(.00145, .0007, .0018, .00065, QUARTZ, 2); t.h += h; t.c = np.where(on[..., None], c, t.c * .60); h, c, on = t.grains(.0036, .0012, .0040, .0013, GRAVEL, 2, big, 1.3); t.h += h; t.c = np.where(on[..., None], c, t.c)
+
+def drift(t, level, rough=.0006):
+    """Sand that has blown over it all, up to a height for every place. What sticks out stays, half-buried."""
+    fill = level > t.h; h, c, on = t.grains(.00145, .0007, .0018, rough, QUARTZ, 2); t.h = np.where(fill, level + h * .7, t.h); t.c = np.where(fill[..., None], np.where(on[..., None], c, t.pick(QUARTZ) * .72), t.c); t.s = np.where(fill, .28, t.s); t.solid = np.where(fill, 0, t.solid); return fill
 
 def sea_coarse(n):
-    """Coarse sand with pea gravel, the floor of the rippled bands."""
-    t = Tile('SeaCoarse', n, 21); r = t.r; area = t.size ** 2; packed(t, .45); some = t.cloud(.7, .06); t.h += .0026 * t.cloud(.5, .06) + .0010 * t.cloud(.07, .012); t.c *= (1 + .07 * t.cloud(1.5, .12) + .05 * t.cloud(.1, .012))[..., None]; where = np.clip(.35 + .4 * some, .05, 1)
-    t.lay(pebble, sizes(r, 1100 * area, .0066, .36, .0038, .020), 22, where, (.25, .75)); t.lay(shard, sizes(r, 2000 * area, .0060, .46, .0025, .018), 23, where); t.lay(shard, sizes(r, 34 * area, .021, .28, .015, .038), 24, where, (.3, .9)); t.lay(clamlet, sizes(r, 5 * area, .012, .3, .007, .022), 25, where); return t
+    """Gritty sand, the floor of the rippled bands: chips and pebbles of every size from 2 mm to 3 cm, more grey than brown, half sunk in the sand between them."""
+    t = Tile('SeaCoarse', n, 21); r = t.r; area = t.size ** 2; packed(t, .30); some = t.cloud(.55, .05); t.h += .0024 * t.cloud(.5, .06) + .0010 * t.cloud(.07, .012); t.c *= (1 + .06 * t.cloud(1.5, .12) + .05 * t.cloud(.1, .012))[..., None]; bare = t.h.copy(); where = np.clip(.62 + .30 * some, .12, 1)
+    t.lay(stone, sizes(r, 19000 * area, .0046, .42, .0020, .0130), 22, where, (.05, .55)); t.lay(pebble, sizes(r, 700 * area, .0065, .36, .0035, .016), 25, where, (.15, .65)); t.lay(shard, sizes(r, 1100 * area, .0060, .46, .0025, .018), 23, where, (.1, .6)); t.lay(stone, sizes(r, 1500 * area, .0135, .27, .0090, .030), 26, where, (.15, .60)); t.lay(shard, sizes(r, 22 * area, .021, .28, .015, .038), 24, where, (.3, .9)); t.lay(clamlet, sizes(r, 4 * area, .012, .3, .007, .022), 27, where, (.4, .9))
+    t.c = film(t.c, (.186, .167, .130), (.30 + .22 * t.cloud(.16, .02).clip(-1, 1)) * t.solid); drift(t, blur(bare, 5 * n / 2048) - .0015 - .0009 * some + .0013 * t.cloud(.11, .014) + .0004 * t.cloud(.02, .004)); return t
+
+def film(c, color, much): return lerp(c, np.array(color, F) * (c.mean(-1, keepdims=True) / F(.25)) ** F(.35), much[..., None])
 
 def sea_shell(n):
-    """Broken shell, mostly surf clam, that the swell has sorted out and left behind, with sand drifted into it."""
-    t = Tile('SeaShell', n, 31); r = t.r; area = t.size ** 2; packed(t, .40); some = t.cloud(.8, .08); t.h += .0030 * t.cloud(.6, .08); where = np.clip(.85 + .22 * some, .42, 1)
-    t.lay(shard, sizes(r, 9000 * area, .0054, .30, .003, .009), 32, where, (.1, .7)); t.lay(pebble, sizes(r, 240 * area, .0062, .35, .0035, .016), 33, where, (.25, .7)); t.lay(shard, sizes(r, 6200 * area, .0122, .28, .008, .021), 34, where, (.05, .7)); t.lay(shard, sizes(r, 150 * area, .013, .3, .008, .024), 35, where, (.1, .6), palette=[(60, .048, .050, .064), (25, .075, .070, .076), (15, .21, .20, .235)]); t.lay(clamlet, sizes(r, 80 * area, .014, .32, .008, .026), 36, where, (.1, .6)); t.lay(shard, sizes(r, 560 * area, .026, .25, .018, .046), 37, where, (.05, .6)); t.lay(shard, sizes(r, 3500 * area, .0045, .3, .003, .008), 38, where, (.0, .5))
-    level = np.percentile(t.h[::9, ::9], 14) + .0010 * (t.cloud(.7, .05) - .35 * some) + .0004 * t.cloud(.03, .006); fill = level > t.h; h, c, on = t.grains(.00145, .0008, .0017, .0006, QUARTZ, 2); t.h = np.where(fill, level + h * .6, t.h); t.c = np.where(fill[..., None], np.where(on[..., None], c, t.pick(QUARTZ) * .7), t.c); t.s = np.where(fill, .28, t.s); t.solid = np.where(fill, 0, t.solid); return t
+    """Broken shell, mostly surf clam, that the swell has sorted out and left behind: worn, stained and filmed with silt, with sand drifted into it."""
+    t = Tile('SeaShell', n, 31); r = t.r; area = t.size ** 2; packed(t, .30); some = t.cloud(.8, .08); t.h += .0030 * t.cloud(.6, .08); bare = t.h.copy(); where = np.clip(.66 + .30 * some, .20, 1)
+    t.lay(shard, sizes(r, 7500 * area, .0054, .30, .003, .009), 32, where, (.1, .7)); t.lay(stone, sizes(r, 600 * area, .0062, .35, .0035, .016), 33, where, (.25, .7)); t.lay(shard, sizes(r, 9200 * area, .0122, .28, .008, .021), 34, where, (.05, .7)); t.lay(shard, sizes(r, 150 * area, .013, .3, .008, .024), 35, where, (.1, .6), palette=[(60, .048, .050, .064), (25, .075, .070, .076), (15, .21, .20, .235)]); t.lay(clamlet, sizes(r, 260 * area, .015, .36, .008, .034), 36, where, (.1, .6)); t.lay(shard, sizes(r, 1250 * area, .027, .27, .018, .052), 37, where, (.05, .6)); t.lay(shard, sizes(r, 2600 * area, .0045, .3, .003, .008), 38, where, (.0, .5))
+    silt = smooth(-.9, 1.3, t.cloud(.22, .012, 1.2)); t.c = film(t.c, (.178, .160, .116), (.20 + .50 * silt) * t.solid); t.s = lerp(t.s, F(.24), silt * .6)      # the film that turns old shell dull
+    drift(t, blur(bare, 5 * n / 2048) - .0019 + .0010 * (t.cloud(.7, .05) - .5 * some) + .0006 * t.cloud(.03, .006)); return t
 
 def sea_silt(n):
     """A film of silt in slack water: soft, dull, full of pellets, worm holes and trails, with flakes of dead weed."""
