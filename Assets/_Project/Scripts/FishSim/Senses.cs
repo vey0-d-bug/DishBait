@@ -25,7 +25,11 @@ namespace Leviathan.FishSim
         public struct Light { public float3 AtSurface; public float3 Kd, Beam; }
 
         /// <summary>Contrast this fish needs for something large, against a background this bright (cd/m2).</summary>
-        public static float NeededContrast(FishSpecies s, float background) => s.BestContrast * (1f + math.sqrt(s.HalfLight / math.max(1e-9f, background)));
+        public static float NeededContrast(FishSpecies s, float background)
+        {
+            float half = s.HalfLight; if (s.HalfLightNight > 0f) half *= math.pow(s.HalfLightNight / s.HalfLight, math.saturate(-math.log10(math.max(1e-9f, background)) * 0.5f)); // it changes over between 1 and 0.01 cd/m2, dusk [E]
+            return s.BestContrast * (1f + math.sqrt(half / math.max(1e-9f, background)));
+        }
 
         /// <summary>Share of a contrast that is left because the thing is small. Below a critical size light is summed over an area (Ricco's law).</summary>
         public static float SizeShare(FishSpecies s, float diameter, float metres)
@@ -102,7 +106,7 @@ namespace Leviathan.FishSim
         }
 
         /// <summary>
-        /// Loudness as a ratio to the threshold. A fish without a bladder doesn't hear pressure, only the water moving to and fro.
+        /// Loudness as a ratio to the threshold. A fish without a bladder doesn't hear pressure, only the water moving to and fro; one with a bladder hears both.
         /// Close to the source that movement is far stronger than the pressure alone suggests; the (kr) term is that near field.
         /// </summary>
         public static float Hearing(FishSpecies s, in AcousticImpulseEvent e, float metres, float windSpeed)
@@ -114,7 +118,8 @@ namespace Leviathan.FishSim
             {   // The sound's energy is spread evenly over its band.
                 float f = lo + (hi - lo) * (i + 0.5f) / N, k = 2f * math.PI * f / SoundSpeed, a = p / (Density * r) * math.sqrt(1f + k * r * k * r);
                 float q = 2f * math.PI * f * noise / (Density * SoundSpeed), need = HearingThreshold(s, f); need = math.sqrt(need * need + q * q);
-                sum += a * a / (need * need) / N;
+                float loud = a * a / (need * need); if (s.HearPascal > 0f) { float least = s.HearPascal * HearingThreshold(s, f) / s.HearAccel; loud = math.max(loud, p * p / (least * least + noise * noise)); } // whichever way it hears better
+                sum += loud / N;
             }
             return math.sqrt(sum * math.saturate(math.max(0.01f, e.DurationSeconds) / 0.1f));
         }
