@@ -1,6 +1,6 @@
 # Fly rod, fly line and fly cast (part 1 of the Big Falls salmon map)
 
-Branch `big-falls`: `reef-join` 7f1f94c with `fly-casting`, `atlantic-salmon` a5227b2 and `big-falls-river` 3e1ecbd merged. Contracts version 7 (locked). Nothing in the game calls it yet.
+Branch `big-falls`: `reef-join` 7f1f94c with `fly-casting`, `atlantic-salmon` 2bdc63f and `big-falls-river` 3e1ecbd merged. Contracts version 7 (locked). Nothing in the game calls it yet.
 Checked outside Unity only. **It has not been compiled in Unity or with the real Burst compiler.**
 
 ## What it does
@@ -60,10 +60,12 @@ Falling water pushes the line down. In a test with a made-up curtain of falling 
 |---|---|---|---|---|
 | 2 kg | 7 of 10 | 6 | 42 to 62 s, middle 58 | 1 hook out |
 | 4 kg | 9 of 10 | 8 | 93 to 161 s, middle 132 | 1 hook out |
-| 6 kg | 9 of 10 | 7 | 34 to 233 s, middle 176 | 1 hook out, 1 leader |
-| 10 kg | 7 of 10 | 3 | 170, 260 and 400 s | 3 hooks out, 1 leader |
+| 6 kg | 9 of 10 | 6 | 51 to 209 s, middle 160 | 2 hooks out, 1 leader |
+| 10 kg (28 positions) | 16 of 28 | 10 | 178 to 382 s, middle 235 | 4 hooks out, 2 leaders |
 
-The aim was under a minute for small fish and 2 to 4 minutes for big ones. 2 to 6 kg fit it, give or take a few seconds at 2 kg. 10 kg fish can take longer, and more than half get away. A firmer hand (19 N instead of 15) made that worse: one landed of seven. These are few fish and one scripted angler, so read the shares as rough.
+The aim was under a minute for small fish and 2 to 4 minutes for big ones. The middle fight fits it at every size; two of the ten landed 10 kg fish took longer, 344 and 382 s. These are few fish and one scripted angler, so read the shares as rough.
+
+`River.Lasts` got an upper limit of 80 s for this. Without it, the same 16 fish of 10 kg gave 7 landed, middle 260 s, longest 400 s, and one that got away after 468 s. The difference in landed fish could be chance. It only touches fish over about 5 kg. A firmer hand (19 N instead of 15), tried without the limit, landed one of seven.
 
 Breaks of the 55 N leader come from the line's own drag: a fish that bolts across the belly of the line adds about 30 N on top of the brake.
 
