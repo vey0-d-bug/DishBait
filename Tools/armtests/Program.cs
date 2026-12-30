@@ -1,0 +1,31 @@
+using System; using System.Diagnostics; using System.Globalization; using System.IO; using System.Text; using Leviathan.Client; using Unity.Mathematics; using static Unity.Mathematics.math; using Quat = Unity.Mathematics.quaternion;
+static class Program
+{
+    /// <summary>The knob of the drift reel for a rod held at this angle, with the crank turned.</summary>
+    public static float3 Knob(float lift, float crank) { quaternion rod = Quat.RotateX(-radians(lift)); float3 k = new float3(0, .0475f, .37f) + new float3(.0375f, -.0075f, -.0095f) + rotate(Quat.RotateX(radians(crank)), new float3(.0405f, -.061f, 0)); return ArmHold.Butt(lift) + rotate(rod, k); }
+    static int Main(string[] a)
+    {
+        if (a.Length < 2 || a[0] != "--poses") return new NUnitLite.AutoRun(typeof(Program).Assembly).Execute(a.Length == 0 ? new[] { "--noresult", "--noheader" } : a);
+        var o = new StringBuilder(); var f = new float[21]; CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        void Say(string name, ArmSolver s) { Console.WriteLine($"{name,-14} strain {s.Strain,6:0.00} elbow {s.ElbowBend,4:0} twist {s.Twist,4:0} flex {s.Flex,4:0} tilt {s.Tilt,4:0} lean {s.Lean * 100,4:0.0} cm lie {s.Lie.x:0.00} {s.Lie.y:0.00} {s.Lie.z:0.00}"); o.Append(name); for (int i = 0; i < 19; i++) { var p = s.Pose[i]; o.Append($" {p.rot.value.x:R} {p.rot.value.y:R} {p.rot.value.z:R} {p.rot.value.w:R} {p.pos.x:R} {p.pos.y:R} {p.pos.z:R}"); } o.AppendLine(); }
+        var left = new ArmSolver(false); foreach (float lift in new[] { 15f, 29, 43, 60, 78 }) { quaternion rod = Quat.RotateX(-radians(lift)); float3 z = rotate(rod, new float3(0, 0, 1)); left.Restart(); left.Solve(ArmHold.Bar(ArmData.Bars, ArmHold.DriftRadius, ArmHold.Butt(lift) + z * ArmHold.DriftGrip, z, false, f)); left.Close(f); Say("L_rod" + lift, left); }
+        var right = new ArmSolver(true); foreach (float lift in new[] { 15f, 43, 78 }) foreach (float c in new[] { 0f, 90, 180, 270 }) { right.Restart(); right.Solve(ArmHold.Knob(Knob(lift, c), new float3(-1, 0, 0), f)); right.Close(f); Say($"R_knob{lift}_{c}", right); }
+        // The net's handle starts at the feet plus 1.1 m, which is .53 m below the eye.
+        foreach (var (n, hoop) in new[] { ("near", new float3(.3f, -1.4f, 1.2f)), ("far", new float3(.5f, -1.2f, 2.0f)), ("side", new float3(1.2f, -1.4f, .9f)), ("lift", new float3(.4f, -.7f, 1.3f)) }) { float3 grip = new float3(0, -.53f, 0), way = normalize(hoop - grip); right.Restart(); right.Solve(ArmHold.Bar(ArmData.Bars, ArmHold.NetRadius, grip + way * .42f, way, false, f)); right.Close(f); Say("R_net" + n, right); }
+        if (a.Length > 2)
+        {
+            // Spinning and boat rods: GripPos and GripDir of PlayerRig, seen with the view 9 degrees down.
+            float3 up0 = new(-.62f, .50f, -.30f); foreach (var dir0 in new[] { new float3(.31f, .78f, .54f), new float3(.20f, .72f, .66f), new float3(.12f, .68f, .72f) }) foreach (float x in new[] { -.26f, -.2f, -.14f, -.08f }) foreach (float y in new[] { -.455f, -.52f, -.58f }) foreach (float zz in new[] { .06f, .12f, .2f, .3f })
+            {
+                float worst = 0, tilt = 0; var line = new StringBuilder(); foreach (float pitch in new[] { 9f, -15, 35 }) { quaternion body = Quat.RotateX(radians(pitch)); float3 d = normalize(dir0), b = rotate(body, new float3(x, y, zz)); quaternion rod = mul(body, Quat.LookRotation(d, up0)); left.Restart(); left.Solve(ArmHold.Bar(ArmData.Bars, .014f, b + rotate(rod, new float3(0, 0, .419f)), rotate(rod, new float3(0, 0, 1)), false, f)); right.Restart(); right.Solve(ArmHold.Knob(b + rotate(rod, new float3(.08f, -.0745f, .384f)), rotate(rod, new float3(1, 0, 0)), f)); worst = max(worst, max(left.Strain, right.Strain)); line.Append($" {pitch}: {left.Strain:0.0}/{right.Strain:0.0}"); }
+                Console.WriteLine($"{worst,7:0.00} dir {dir0.x} {dir0.y} {dir0.z} at {x} {y} {zz} {line}");
+            }
+            return 0;
+        }
+        // A landed fish across the view, head to the left, as PlayerRig holds it: a small and a big one, seen from 14 degrees above.
+        foreach (float L in new[] { .55f, .35f, 1.05f }) { quaternion view = Quat.RotateX(radians(14)); float3 at = rotate(view, new float3(0, -.10f, .48f + .06f * L)), x = new float3(1, 0, 0), up = new float3(0, 1, 0); string n = L == .55f ? "" : L < .5f ? "small" : "big"; left.Restart(); left.Solve(ArmHold.Under(at + rotate(view, new float3(-.10f, -.112f, -.005f) * L), x, .10f * L, up, f)); left.Close(f); Say("L_cradle" + n, left); right.Restart(); right.Solve(ArmHold.Tail(at + rotate(view, new float3(.385f * L, 0, 0)), x, clamp(.04f * L, .012f, .026f), new float3(0, 1, 0), f)); right.Close(f); Say("R_tail" + n, right); }
+        // One whole sweep of the rod and ten turns of the crank, frame by frame at 60 per second: how far does the hand or the elbow jump?
+        var w = Stopwatch.StartNew(); float jumpL = 0, jumpR = 0; float3 eL = default, eR = default; left.Restart(); right.Restart(); for (int i = 0; i < 1200; i++) { float lift = 46.5f - 31.5f * cos(i / 120f * PI); quaternion rod = Quat.RotateX(-radians(lift)); float3 z = rotate(rod, new float3(0, 0, 1)); left.Solve(ArmHold.Bar(ArmData.Bars, ArmHold.DriftRadius, ArmHold.Butt(lift) + z * ArmHold.DriftGrip, z, false, f)); left.Close(f); right.Solve(ArmHold.Knob(Knob(lift, i * 12), new float3(-1, 0, 0), f)); right.Close(f); float3 L = left.Pose[1].pos + rotate(left.Pose[1].rot, ArmData.Elbow), R = right.Pose[1].pos + rotate(right.Pose[1].rot, ArmData.Elbow * new float3(-1, 1, 1)); if (i > 0) { jumpL = max(jumpL, distance(L, eL)); jumpR = max(jumpR, distance(R, eR)); } eL = L; eR = R; }
+        Console.WriteLine($"both arms {w.Elapsed.TotalMilliseconds / 1200:0.000} ms a frame, biggest elbow step left {jumpL * 100:0.0} cm, right {jumpR * 100:0.0} cm"); File.WriteAllText(a[1], o.ToString()); return 0;
+    }
+}
