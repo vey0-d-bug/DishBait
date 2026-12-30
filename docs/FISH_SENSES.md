@@ -329,3 +329,22 @@ Smooth dogfish, skate, sea bass and flounder: 12 whole fights came out number fo
 | Sea bass, new bottom | 29 | 27 |
 
 These differences are within chance. Smooth dogfish, skate and bluefish: 12 of 12 each on the new bottom with either colours.
+
+## How a fish holds itself, and the scrap on the sand
+
+Two faults let fish stand on their heads. A fish that chewed measured its next aim from its own nose, a little lower each time. A free fish that turned round took the shortest way, over its nose. Now a fish turns sideways when it has more than 60 degrees to go, and one that chews stays near the level (`Fight.Level`). Steepest nose on the reef's own bottom, 40 trips: flounder up to 89 degrees before, 31 now. A sea bass that pushes into its hole may still stand steep for a moment (66 degrees seen).
+
+Because of that the skate now swims the last half metre at its full pace, since it can't see a bait that is under it. A sea bass that has no hole carries its bait slowly when it is near its home.
+
+`FishModule.SetClutter(ReadOnlySpan<float3>)` takes the pieces of scrap as x, z and radius. They are only drawn, so nothing else in the simulation knows them. Flounder and skates don't lie down on them, and one that finds itself on a piece shuffles off within 8 s. A fish after a bait takes no notice. The game has to call it before it stocks the reef. The pieces are the `Items` of the `ScatterData` on the objects named `Instanced SteelScrap0` to `2`: x, height, z, scale. Radius: 0.33, 0.48 and 0.25 m times the scale.
+
+### How many bites get hooked
+
+The automatic player of `-reeftest`, repeated outside Unity on the reef's own water with flounder: it strikes 1.1 s after the bite and lifts the rod from 43 to 78 degrees.
+
+| Reel at the strike | Bites hooked |
+|---|---|
+| 70 rpm, as with the Lure Cam open | 21 of 42; before these changes 36 of 66 |
+| 420 rpm, as without it | 22 of 27 |
+
+At 70 rpm the drifting line is too slack for the lift alone, so the hook often doesn't get pressed in.
