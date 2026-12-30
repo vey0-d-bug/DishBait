@@ -27,21 +27,50 @@ namespace Leviathan.EditorTools
             Write(d + "Mask.png", w, h, mask); Write(d + "Normal.png", w, h, nor); foreach (var t in new[] { me, ro, he }) UnityEngine.Object.DestroyImmediate(t);
         }
 
-        /// <summary>The lids use the body's texture. Their vertex colour says how close the eye is, which HDRP's material does not read, so it is painted into a copy: darker at the eye, clear at the outer rim.</summary>
-        public static void LidMaps(string item, string fish, GameObject fbx)
+        /// <summary>
+        /// The lids are solid skin with the body's own pictures. Their vertex colour says how close the eye is. HDRP's material doesn't read that, so it becomes a
+        /// second set of texture coordinates into a small ramp that darkens the skin towards the eye. Painting it into the skin's picture doesn't work: round the eye that picture is squeezed to nothing.
+        /// </summary>
+        public static void LidMaps(string item, string fish)
         {
-            string d = $"{Raw}/{item}/{fish}", made = d + "Eyelid_BaseColor.png"; if (!Stale(made, d + "Body_BaseColor.png", $"{Raw}/{item}/{item}_eyes3.fbx")) return; var body = Read(d + "Body_BaseColor.png"); int w = body.width, h = body.height; var px = body.GetPixels32(); int painted = 0;
-            foreach (var sm in fbx.GetComponentsInChildren<SkinnedMeshRenderer>().Where(s => s.name.Contains("lid")))
+            string d = $"{Raw}/{item}/{fish}"; if (Stale(d + "Eyelid_Mask.png", d + "Body_Mask.png")) { var m = Read(d + "Body_Mask.png"); var px = m.GetPixels32(); for (int k = 0; k < px.Length; k++) px[k].b = 255; /* blue switches the ramp on */ Write(d + "Eyelid_Mask.png", m.width, m.height, px); UnityEngine.Object.DestroyImmediate(m); }
+            foreach (var k in new[] { "BaseColor", "Normal" }) File.Copy($"{d}Body_{k}.png", $"{d}Eyelid_{k}.png", true);
+        }
+        static Texture2D ramp;
+        /// <summary>Darker at the eye, untouched from about half way out. HDRP squares the detail twice, which is undone here.</summary>
+        static Texture2D Ramp(string dir)
+        {
+            if (ramp != null) return ramp; string p = dir + "/EyelidRamp.asset"; AssetDatabase.DeleteAsset(p); var t = new Texture2D(256, 4, TextureFormat.RGBA32, false, true) { name = "EyelidRamp", wrapMode = TextureWrapMode.Clamp }; for (int x = 0; x < 256; x++) { float fade = x / 255f, dark = Mathf.Lerp(.42f, 1, Mathf.SmoothStep(0, 1, fade / .55f)), s = Mathf.Sqrt(1 - Mathf.Sqrt(dark)); for (int y = 0; y < 4; y++) t.SetPixel(x, y, new Color(.5f - s * .5f, .5f, .5f, .5f)); } t.Apply(); AssetDatabase.CreateAsset(t, p); return ramp = t;
+        }
+        public static void LidMaterial(Material m, string dir)
+        {
+            m.SetTexture("_DetailMap", Ramp(dir)); m.SetFloat("_UVDetail", 1); m.SetColor("_UVDetailsMappingMask", new Color(0, 1, 0, 0)); m.SetFloat("_LinkDetailsWithBase", 0); m.SetFloat("_DetailAlbedoScale", 1); m.SetFloat("_DetailNormalScale", 0); m.SetFloat("_DetailSmoothnessScale", 0);
+        }
+        /// <summary>
+        /// Close to the eye the skin climbs steeply, and the body's texture coordinates hardly move there: every spot would be drawn out into a ray. From the middle of the lid
+        /// inwards the coordinates therefore run back out again at their normal pace, so the steep part shows the skin next to it, mirrored.
+        /// </summary>
+        static Vector2[] Unsqueezed(Mesh mesh, Vector3[] v, Color[] col)
+        {
+            const float Turn = .5f; const int Bins = 48; var uv = mesh.uv; var tri = mesh.triangles; int[] of = Enumerable.Range(0, v.Length).ToArray(); int Find(int a) { while (of[a] != a) a = of[a] = of[of[a]]; return a; }
+            var same = new System.Collections.Generic.Dictionary<Vector3Int, int>(); float size = mesh.bounds.size.magnitude; for (int i = 0; i < v.Length; i++) { var key = Vector3Int.RoundToInt(v[i] / size * 200000); if (same.TryGetValue(key, out int o)) of[Find(i)] = Find(o); else same[key] = i; } for (int k = 0; k < tri.Length; k += 3) { of[Find(tri[k])] = Find(tri[k + 1]); of[Find(tri[k + 1])] = Find(tri[k + 2]); }
+            foreach (var part in Enumerable.Range(0, v.Length).GroupBy(Find).Select(g => g.ToArray()).Where(g => g.Length > 50))
             {
-                var mesh = sm.sharedMesh; Vector2[] uv = mesh.uv; Color[] col = mesh.colors; int[] tri = mesh.triangles; if (col.Length != uv.Length) throw new Exception($"{sm.name} has no fade colours");
-                for (int k = 0; k < tri.Length; k += 3)
-                {
-                    int ia = tri[k], ib = tri[k + 1], ic = tri[k + 2]; Vector2 S(int i) => new(uv[i].x * w - .5f, uv[i].y * h - .5f); Vector2 a = S(ia), b = S(ib), c = S(ic); float area = (b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y); if (Mathf.Abs(area) < 1e-8f) continue;
-                    int x0 = Mathf.FloorToInt(Mathf.Min(a.x, Mathf.Min(b.x, c.x))) - 1, x1 = Mathf.CeilToInt(Mathf.Max(a.x, Mathf.Max(b.x, c.x))) + 1, y0 = Mathf.FloorToInt(Mathf.Min(a.y, Mathf.Min(b.y, c.y))) - 1, y1 = Mathf.CeilToInt(Mathf.Max(a.y, Mathf.Max(b.y, c.y))) + 1; if (x1 - x0 > w / 4 || y1 - y0 > h / 4) continue; // a triangle across a seam
-                    float pad = 1.2f / Mathf.Max(1, Mathf.Sqrt(Mathf.Abs(area))); for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { float u = ((b.x - x) * (c.y - y) - (c.x - x) * (b.y - y)) / area, v = ((c.x - x) * (a.y - y) - (a.x - x) * (c.y - y)) / area, q = 1 - u - v; if (u < -pad || v < -pad || q < -pad) continue; float fade = Mathf.Clamp01(col[ia].r * u + col[ib].r * v + col[ic].r * q), dark = Mathf.Lerp(.30f, 1, Mathf.SmoothStep(0, 1, fade / .55f)), clear = 1 - Mathf.SmoothStep(0, 1, (fade - .76f) / .24f); int i = ((y % h + h) % h) * w + (x % w + w) % w; Color32 o = body.GetPixel(x, y); px[i] = new Color32((byte)(o.r * dark), (byte)(o.g * dark), (byte)(o.b * dark), (byte)(255 * clear)); painted++; }
-                }
+                var inner = part.Where(i => col[i].r < .15f).ToArray(); if (inner.Length == 0) continue; Vector2 c = Vector2.zero; Vector3 at = Vector3.zero; foreach (int i in inner) { c += uv[i]; at += v[i]; } c /= inner.Length; at /= inner.Length;
+                // How far the texture moves for each step along the skin, taken from the outer part, where it lies flat.
+                double pace = 0, width = 0; int n = 0, m = 0; foreach (int i in part) { float f = col[i].r, d = Vector3.Distance(v[i], at); if (f > .55f && f < .95f) { pace += (uv[i] - c).magnitude / d; n++; } if (f > .9f) { width += d; m++; } } if (n == 0 || m == 0) continue; float eye = inner.Average(i => Vector3.Distance(v[i], at)), step = (float)(pace / n * Math.Max(1e-6, width / m - eye));
+                var sum = new float[Bins]; var count = new float[Bins]; int Bin(Vector2 d) => (int)Mathf.Repeat(Mathf.Atan2(d.y, d.x) / (2 * Mathf.PI) * Bins, Bins) % Bins; foreach (int i in part) if (Mathf.Abs(col[i].r - Turn) < .08f) { int b = Bin(uv[i] - c); sum[b] += (uv[i] - c).magnitude; count[b]++; }
+                float all = sum.Sum() / Mathf.Max(1, count.Sum()); float Edge(Vector2 d) { float t = Mathf.Repeat(Mathf.Atan2(d.y, d.x) / (2 * Mathf.PI) * Bins - .5f, Bins); int a = (int)t % Bins, b = (a + 1) % Bins; float A = count[a] > 0 ? sum[a] / count[a] : all, B = count[b] > 0 ? sum[b] / count[b] : all; return Mathf.Lerp(A, B, t - Mathf.Floor(t)); }
+                foreach (int i in part) { float f = col[i].r; if (f >= Turn + .08f) continue; Vector2 d = uv[i] - c; float r = d.magnitude; if (r < 1e-7f) continue; float want = Edge(d) + step * Mathf.Max(0, Turn - f); uv[i] = c + d / r * Mathf.Lerp(want, r, Mathf.SmoothStep(0, 1, (f - Turn) / .08f)); }
             }
-            if (painted == 0) throw new Exception(fish + ": the eyelids cover no texture"); Write(made, w, h, px); foreach (var k in new[] { "Mask", "Normal" }) File.Copy($"{d}Body_{k}.png", $"{d}Eyelid_{k}.png", true); UnityEngine.Object.DestroyImmediate(body); Debug.Log($"[LVN] {fish}: eyelid texture, {painted} pixels painted");
+            return uv;
+        }
+        /// <summary>A copy of the lid with the fade as texture coordinates, and with its outer rim dipping under the body's skin, so that no edge shows.</summary>
+        public static void Lid(SkinnedMeshRenderer sm, string item, string dir, float bodyLength)
+        {
+            var mesh = UnityEngine.Object.Instantiate(sm.sharedMesh); mesh.name = item + "_" + sm.name; var col = mesh.colors; if (col.Length != mesh.vertexCount) throw new Exception($"{sm.name} has no fade colours"); var v = mesh.vertices; var n = mesh.normals; var uv = new Vector2[v.Length]; int rim = 0;
+            for (int k = 0; k < v.Length; k++) { float fade = Mathf.Clamp01(col[k].r), dip = Mathf.SmoothStep(0, 1, (fade - .70f) / .30f); uv[k] = new Vector2(fade, .5f); if (dip > 0) rim++; v[k] -= n[k] * (dip * .0022f * bodyLength); } if (rim == 0 || rim == v.Length) throw new Exception($"{sm.name}: the fade colours are not what was expected, {rim} of {v.Length} points in the rim");
+            mesh.vertices = v; mesh.uv2 = uv; mesh.uv = Unsqueezed(mesh, v, col); mesh.RecalculateTangents(); string p = $"{dir}/{mesh.name}.asset"; AssetDatabase.DeleteAsset(p); AssetDatabase.CreateAsset(mesh, p); sm.sharedMesh = mesh;
         }
 
         /// <summary>Stops the build when the new fish doesn't stand exactly where the current one does. An export with other axes once turned it by a quarter.</summary>
