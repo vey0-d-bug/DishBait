@@ -179,9 +179,9 @@ def trails(t, count, seed, width, deep):
             bend = np.clip(bend * .955 + r.randn() * .0085, -.050, .050); a += bend; p = p + np.array((math.cos(a), math.sin(a))) * w * .22; ix = (np.arange(-k, k + 1) + int(p[0] / t.px)) % n; iy = (np.arange(-k, k + 1) + int(p[1] / t.px)) % n; ys, xs = np.ix_(iy, ix); cut[ys, xs] = np.maximum(cut[ys, xs], c); bank[ys, xs] = np.maximum(bank[ys, xs], b)
     t.h += width * (.10 * bank * (1 - cut)) - deep * cut; return cut
 
-def brink(ph, top, full):
-    """Height across one ripple as the photos show it: a hollow foot, a long back, a crisp edge at top, a short steep front. full: 1 where the back is a pillow, 0 where it rises towards the edge like a frozen wave."""
-    s = np.clip(ph / top, 0, 1); q = np.clip((ph - top) / (1 - top), 0, 1); return np.where(ph < top, .08 + .92 * lerp(.46 * s + .54 * s ** 2.7, s ** 1.35 * (2.0 - s), full), .08 + .92 * (1 - q) ** 1.3 * (1 + .3 * q)).astype(F)
+def brink(ph, top, soft):
+    """Height across one ripple as the photos show it, a frozen wave: hollow trough, both sides steepest at the crisp edge, the front shorter than the back. soft: 0 to 1, how much the back rounds off."""
+    s = np.clip(ph / top, 0, 1); q = 1 - np.clip((ph - top) / (1 - top), 0, 1); return np.where(ph < top, lerp(s ** 1.9, s ** 1.35, soft), q ** 1.9).astype(F)
 
 def sizes(r, count, middle, spread, lo, hi): return np.clip(r.lognormal(math.log(middle), spread, int(count)), lo, hi)
 
@@ -190,9 +190,9 @@ def sea_sand(n):
     Fine to medium sand with the small ripples of the photos, 8 to 14 cm apart: smooth backs, crisp edges, forks and low bridges between them. Dark fluff lines the edges and the troughs,
     shell crumbs roll into the troughs, and there are snail trails, pits and worm holes.
     """
-    t = Tile('SeaSand', n, 11); r = t.r; area = t.size ** 2; top = .74; ph, m = t.ripples(.105, .185, 15, 4, .10); rip = brink(ph, top, smooth(-1., 1.2, t.cloud(.8, .2))); tall = lerp(.62, 1.10, smooth(-1.3, 1.3, t.cloud(.5, .14))) * m
+    t = Tile('SeaSand', n, 11); r = t.r; area = t.size ** 2; top = .58; ph, m = t.ripples(.105, .185, 15, 4, .10); rip = brink(ph, top, smooth(-1., 1.2, t.cloud(.8, .2))); tall = lerp(.62, 1.10, smooth(-1.3, 1.3, t.cloud(.5, .14))) * m
     qh, qm = t.ripples(.135, .30, 24, 90, .05); bridge = np.maximum(0, 1 - 1.8 * np.sqrt(np.maximum(0, .5 - .5 * np.cos((qh - .5) * F(2 * np.pi))) + .008)) * smooth(.55, 1, qm) * smooth(.2, 1.3, t.cloud(.9, .2)); ripple = rip * tall; ripple = lerp(ripple, blur(ripple, 1.9 * n / 2048), .5)
-    some = t.cloud(.9, .12); t.h += .0160 * ripple + .0016 * bridge * (1 - rip) ** 2 + .0007 * t.cloud(.30, .07) + .00016 * t.cloud(.05, .010) + .00010 * r.randn(n, n).astype(F); foot = np.maximum(smooth(.30, .02, ph), smooth(.84, .97, ph)) * m; brow = smooth(top - .17, top - .09, ph) * smooth(top - .005, top - .045, ph) * m
+    some = t.cloud(.9, .12); t.h += .0145 * ripple + .0016 * bridge * (1 - rip) ** 2 + .0007 * t.cloud(.30, .07) + .00016 * t.cloud(.05, .010) + .00010 * r.randn(n, n).astype(F); foot = np.maximum(smooth(.30, .02, ph), smooth(.84, .97, ph)) * m; brow = smooth(top - .17, top - .09, ph) * smooth(top - .005, top - .045, ph) * m
     t.c = .55 * t.pick(QUARTZ) + .45 * t.pick(QUARTZ, 2); fluff = np.maximum(foot * smooth(-.6, 1.2, some), .8 * brow * smooth(-.5, .9, t.cloud(.6, .05))); t.c *= (1 + .045 * t.cloud(1.4, .10) + .035 * t.cloud(.12, .010) - .24 * fluff + .06 * smooth(top - .05, top, ph) * smooth(top + .06, top, ph) * m)[..., None]
     cut = trails(t, 4, 12, .011, .0019); t.c *= (1 + .05 * cut)[..., None]; dent(t, sizes(r, 9 * area, .017, .35, .009, .045), 13, -.17, .05); dent(t, sizes(r, 6 * area, .026, .3, .015, .05), 14, .13, 0, hole=.0012)
     where = np.clip(.08 + .92 * foot * smooth(-.6, .9, some), 0, 1); wisps = np.clip(.04 + .9 * np.maximum(fluff, smooth(1.2, 2.0, t.cloud(.16, .02, 1.1)) * smooth(-.2, 1.2, some)), 0, 1); t.lay(pebble, sizes(r, 45 * area, .0040, .3, .0025, .008), 15, where)

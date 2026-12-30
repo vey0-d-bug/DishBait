@@ -46,7 +46,7 @@ The first version was laid beside 20 public photos that the US Geological Survey
 
 | | First version | Photos | Now |
 |---|---|---|---|
-| Ripples | soft and lumpy | a long back, rounded or rising like a frozen wave, a crisp edge, a short steep front, dark fluff at the edge, low bridges between them | the same, 10.5 cm apart and 1 to 1.7 cm high |
+| Ripples | soft and lumpy | like frozen waves: hollow troughs, steepest at a crisp edge, dark fluff just before it, forks and low bridges | the same, 10.5 cm apart and 1 to 1.6 cm high |
 | Sand | a little too yellow | nearly grey | a quarter less yellow |
 | Gravel | orange, round, all one size | grey and brown, angular, 2 mm to 3 cm, half sunk in gritty sand, filmed with it | the same |
 | Shells | clean, white, on top of the sand | stained, filmed with silt, half-buried, many lying open and full of sand | the same |
