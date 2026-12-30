@@ -7,12 +7,12 @@ using UnityEngine;
 namespace Leviathan.EditorTools
 {
     /// <summary>
-    /// Second round of trout and flounder eyes: eyeballs of their own and skin that runs up onto them. They come as one FBX for the closest level of
-    /// detail. This makes the maps HDRP wants from the delivered pictures, and puts the older middle and far levels on the new skeleton.
+    /// Second round of trout and flounder eyes: eyeballs of their own and skin that runs up onto them. They belong to the closest level of detail; the
+    /// middle and far levels in the same file still have the first eyes. This makes the maps HDRP wants from the delivered pictures.
     /// </summary>
     public static class EyeForge
     {
-        const string Raw = "GeneratedRaw/items"; /** Off until the new fish are turned to match the current ones: they were exported 90 degrees apart, and FishEyes.cs has to change with them. */ static readonly bool lineUp = false; public static bool Has(string item) => lineUp && File.Exists($"{Raw}/{item}/{item}_eyes2.fbx");
+        const string Raw = "GeneratedRaw/items"; public static bool Has(string item) => File.Exists($"{Raw}/{item}/{item}_eyes3.fbx");
         static Texture2D Read(string p) { var t = new Texture2D(2, 2, TextureFormat.RGBA32, false, true); if (!t.LoadImage(File.ReadAllBytes(p))) throw new Exception("not a picture: " + p); return t; }
         static void Write(string p, int w, int h, Color32[] px) { var t = new Texture2D(w, h, TextureFormat.RGBA32, false, true); t.SetPixels32(px); File.WriteAllBytes(p, t.EncodeToPNG()); UnityEngine.Object.DestroyImmediate(t); }
         static bool Stale(string made, params string[] from) => !File.Exists(made) || from.Any(f => File.GetLastWriteTimeUtc(f) > File.GetLastWriteTimeUtc(made));
@@ -30,7 +30,7 @@ namespace Leviathan.EditorTools
         /// <summary>The lids use the body's texture. Their vertex colour says how close the eye is, which HDRP's material does not read, so it is painted into a copy: darker at the eye, clear at the outer rim.</summary>
         public static void LidMaps(string item, string fish, GameObject fbx)
         {
-            string d = $"{Raw}/{item}/{fish}", made = d + "Eyelid_BaseColor.png"; if (!Stale(made, d + "Body_BaseColor.png", $"{Raw}/{item}/{item}_eyes2.fbx")) return; var body = Read(d + "Body_BaseColor.png"); int w = body.width, h = body.height; var px = body.GetPixels32(); int painted = 0;
+            string d = $"{Raw}/{item}/{fish}", made = d + "Eyelid_BaseColor.png"; if (!Stale(made, d + "Body_BaseColor.png", $"{Raw}/{item}/{item}_eyes3.fbx")) return; var body = Read(d + "Body_BaseColor.png"); int w = body.width, h = body.height; var px = body.GetPixels32(); int painted = 0;
             foreach (var sm in fbx.GetComponentsInChildren<SkinnedMeshRenderer>().Where(s => s.name.Contains("lid")))
             {
                 var mesh = sm.sharedMesh; Vector2[] uv = mesh.uv; Color[] col = mesh.colors; int[] tri = mesh.triangles; if (col.Length != uv.Length) throw new Exception($"{sm.name} has no fade colours");
@@ -44,13 +44,11 @@ namespace Leviathan.EditorTools
             if (painted == 0) throw new Exception(fish + ": the eyelids cover no texture"); Write(made, w, h, px); foreach (var k in new[] { "Mask", "Normal" }) File.Copy($"{d}Body_{k}.png", $"{d}Eyelid_{k}.png", true); UnityEngine.Object.DestroyImmediate(body); Debug.Log($"[LVN] {fish}: eyelid texture, {painted} pixels painted");
         }
 
-        /// <summary>Moves a level of the older model onto the new skeleton. Bones that rest somewhere else now get a corrected bind pose, so the old mesh keeps its shape.</summary>
-        public static void Adopt(SkinnedMeshRenderer old, GameObject root, Transform[] skeleton, string folder)
+        /// <summary>Stops the build when the new fish doesn't stand exactly where the current one does. An export with other axes once turned it by a quarter.</summary>
+        public static void SamePlace(GameObject now, GameObject was)
         {
-            var by = skeleton.ToDictionary(b => b.name); var was = old.bones; var bind = old.sharedMesh.bindposes; var now = new Transform[was.Length]; float worst = 0; string who = null;
-            for (int i = 0; i < was.Length; i++) { if (!by.TryGetValue(was[i].name, out now[i])) throw new Exception($"the new fish has no bone {was[i].name}"); float off = Vector3.Distance(now[i].position, was[i].position); if (off > worst) { worst = off; who = was[i].name; } bind[i] = now[i].worldToLocalMatrix * was[i].localToWorldMatrix * bind[i]; }
-            if (worst > .03f) throw new Exception($"bone {who} moved {worst:0.000} body lengths: the two fish do not line up"); Debug.Log($"[LVN] {old.name}: put on the new skeleton, {who} differs most, {worst * 100:0.0}% of the body length");
-            var mesh = UnityEngine.Object.Instantiate(old.sharedMesh); mesh.name = old.name; mesh.bindposes = bind; string p = $"{folder}/{old.name}_eyes2.asset"; AssetDatabase.DeleteAsset(p); AssetDatabase.CreateAsset(mesh, p); old.sharedMesh = mesh; old.bones = now; old.rootBone = by["Root"]; old.transform.SetParent(root.transform, true);
+            var by = now.GetComponentsInChildren<Transform>().GroupBy(t => t.name).ToDictionary(g => g.Key, g => g.First()); float worst = 0, turned = 0; string who = null; foreach (var b in was.GetComponentsInChildren<SkinnedMeshRenderer>().SelectMany(r => r.bones).Distinct()) { if (!by.TryGetValue(b.name, out var n)) throw new Exception($"{now.name} has no bone {b.name}"); float off = Vector3.Distance(n.position, b.position); if (off > worst) { worst = off; who = b.name; } turned = Mathf.Max(turned, Quaternion.Angle(n.rotation, b.rotation)); }
+            if (worst > .02f || turned > 1f) throw new Exception($"{now.name}: bone {who} is {worst:0.000} body lengths away from its place, and a bone is turned by {turned:0} degrees"); Debug.Log($"[LVN] {now.name}: same skeleton as before, {who} differs most, {worst * 100:0.0}% of the body length");
         }
     }
 }
