@@ -31,9 +31,9 @@ namespace Leviathan.EditorTools
         static Material Mat(string item, string name)
         {
             if (mats.TryGetValue(name, out var had)) return had; string p = $"{Dir}/M_New{name}.mat"; var m = AssetDatabase.LoadAssetAtPath<Material>(p); if (m == null) { m = new Material(Shader.Find("HDRP/Lit")); AssetDatabase.CreateAsset(m, p); }
-            Texture2D T(string k) => AssetDatabase.LoadAssetAtPath<Texture2D>($"{Dir}/{item}/{name}_{k}.png"); bool lid = name.EndsWith("Eyelid"), clear = name.EndsWith("Cornea") || name is "LureLip" or "RigLine", fish = item is "RainbowTrout" or "SummerFlounder" or "SmoothDogfish" or "ClearnoseSkate" or "Bluefish" or "BlackSeaBass"; float wet = item switch { "SmoothDogfish" => .16f, "ClearnoseSkate" => .32f, "Bluefish" => .30f, "BlackSeaBass" => .35f, _ => .75f };
+            Texture2D T(string k) => AssetDatabase.LoadAssetAtPath<Texture2D>($"{Dir}/{item}/{name}_{k}.png"); bool lid = name.EndsWith("Eyelid"), clear = name.EndsWith("Cornea") || name is "LureLip" or "RigLine" or "BoatGlass", fish = item is "RainbowTrout" or "SummerFlounder" or "SmoothDogfish" or "ClearnoseSkate" or "Bluefish" or "BlackSeaBass"; float wet = item switch { "SmoothDogfish" => .16f, "ClearnoseSkate" => .32f, "Bluefish" => .30f, "BlackSeaBass" => .35f, _ => .75f };
             if (T("BaseColor") == null) throw new Exception($"no texture for {name} in {item}"); m.SetTexture("_BaseColorMap", T("BaseColor")); m.SetTexture("_NormalMap", T("Normal")); m.SetTexture("_MaskMap", T("Mask")); m.SetFloat("_NormalScale", 1); m.SetFloat("_Metallic", 1); m.SetFloat("_MetallicRemapMax", 1); m.SetFloat("_SmoothnessRemapMin", 0); m.SetFloat("_SmoothnessRemapMax", 1); m.SetColor("_BaseColor", Color.white);
-            if (clear) { HDMaterial.SetSurfaceType(m, true); m.SetColor("_BaseColor", new Color(1, 1, 1, name.EndsWith("Cornea") ? .03f : .38f)); m.SetFloat("_EnableBlendModePreserveSpecularLighting", 1); }
+            if (clear) { HDMaterial.SetSurfaceType(m, true); m.SetColor("_BaseColor", new Color(1, 1, 1, name.EndsWith("Cornea") ? .03f : name == "BoatGlass" ? .16f : .38f)); m.SetFloat("_EnableBlendModePreserveSpecularLighting", 1); }
             if (fish && name.EndsWith("Fins") && T("Clear") != null) return mats[name] = ClearFins(m, T("Clear"));
             if (fish && T("CoatNormal") != null) return mats[name] = WetSkin(m, item, lid, T("CoatNormal"), T("Thickness"));
             if (m.shader.name != "HDRP/Lit") m.shader = Shader.Find("HDRP/Lit"); if (lid) { HDMaterial.SetSurfaceType(m, false); EyeForge.LidMaterial(m, Dir); } if (fish && !clear) m.SetFloat("_CoatMask", name.EndsWith("Body") || lid ? wet : name.EndsWith("Eye") || name.EndsWith("Eye2") ? 1f : .5f); if (name.EndsWith("Fins") || name == "RigBait") m.SetFloat("_DoubleSidedEnable", 1);
@@ -109,6 +109,24 @@ namespace Leviathan.EditorTools
             levels(root, lod, new[] { .22f, .05f, .003f }); PrefabUtility.SaveAsPrefabAsset(root, $"{Dir}/New{item}.prefab"); UnityEngine.Object.DestroyImmediate(root);
         }
 
+        /// <summary>The new center console: hull, deck, helm and top as delivered, and the engine and its propeller twice. Places are those of its report. Props hang on their engine, so they tilt with it. Null without the files.</summary>
+        public static GameObject Boat => AssetDatabase.LoadAssetAtPath<GameObject>(Dir + "/NewCenterConsole.prefab");
+        static void CenterConsole(GameObject fbx, Action<GameObject, Func<Renderer, int>, float[]> levels, Func<Renderer, int> lod)
+        {
+            const string item = "CenterConsole"; var root = new GameObject("New" + item); var parts = fbx.GetComponentsInChildren<MeshFilter>(true).GroupBy(f => f.name[..Mathf.Max(0, f.name.IndexOf("_LOD"))]).ToDictionary(g => g.Key, g => g.ToArray());
+            // place is where the part's own origin goes. Null keeps it where the file has it.
+            Transform Part(string name, string call, Transform under, Vector3? place)
+            {
+                if (!parts.TryGetValue(name, out var from)) throw new Exception($"{item} has no part {name}, only {string.Join(", ", parts.Keys)}"); var hold = new GameObject(call).transform; hold.SetParent(under, false); hold.localPosition = place ?? from[0].transform.position;
+                foreach (var f in from) { var o = new GameObject(f.name); o.transform.SetParent(hold, false); o.transform.localRotation = f.transform.rotation; o.transform.localScale = f.transform.lossyScale; o.AddComponent<MeshFilter>().sharedMesh = f.sharedMesh; var r = o.AddComponent<MeshRenderer>(); r.sharedMaterials = f.GetComponent<MeshRenderer>().sharedMaterials.Select(m => Mat(item, m.name)).ToArray(); if (r.sharedMaterials.All(m => m.name.EndsWith("Glass"))) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; }
+                return hold;
+            }
+            foreach (var n in new[] { "BoatHull", "BoatDeck", "BoatHelm", "BoatTop", "BoatWheel" }) Part(n, n, root.transform, null);
+            Vector3 engine = new(.45f, .470f, -5.500f), prop = new(.45f, -.529f, -6.048f); foreach (int s in new[] { -1, 1 }) { var at = new Vector3(engine.x * s, engine.y, engine.z); var e = Part("BoatEngine", s < 0 ? "Engine0" : "Engine1", root.transform, at); Part("BoatProp", s < 0 ? "Prop0" : "Prop1", e, new Vector3(prop.x * s, prop.y, prop.z) - at); }
+            levels(root, lod, new[] { .30f, .07f, .002f }); var all = root.GetComponentsInChildren<Renderer>(); var box = all[0].bounds; foreach (var r in all) box.Encapsulate(r.bounds); if (box.size.z < 9 || box.size.z > 13 || box.size.x < 2.4f || box.size.x > 3.6f) throw new Exception($"{item} is {box.size} m. The axes or the size of the FBX are off.");
+            PrefabUtility.SaveAsPrefabAsset(root, $"{Dir}/New{item}.prefab"); UnityEngine.Object.DestroyImmediate(root); Debug.Log($"[LVN] items: the new boat, {box.size.x:0.00} x {box.size.y:0.00} x {box.size.z:0.00} m, from z {box.min.z:0.00} to {box.max.z:0.00}");
+        }
+
         public static GameObject[] Prefabs => Directory.Exists(Dir) ? AssetDatabase.FindAssets("t:Prefab", new[] { Dir }).Select(g => AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(g))).ToArray() : Array.Empty<GameObject>();
         public static Material Copper => AssetDatabase.LoadAssetAtPath<Material>(Dir + "/M_NewReelCopper.mat");
 
@@ -148,6 +166,7 @@ namespace Leviathan.EditorTools
                 Levels(root, Lod, new[] { .10f, .02f, .0015f }); PrefabUtility.SaveAsPrefabAsset(root, $"{Dir}/New{name}.prefab"); UnityEngine.Object.DestroyImmediate(root); made++;
             }
             if (Directory.Exists($"{Raw}/LandingNet")) { if (AssetImporter.GetAtPath($"{Dir}/LandingNet/LandingNet.fbx") is ModelImporter mi && !mi.isReadable) { mi.isReadable = true; mi.SaveAndReimport(); } LandingNet(Fbx("LandingNet"), Levels, Lod); made++; }
+            if (Directory.Exists($"{Raw}/CenterConsole")) { CenterConsole(Fbx("CenterConsole"), Levels, Lod); made++; }
             Tint("ReelBody", "NewReelCopper", new Color(1.0f, .52f, .30f)); AssetDatabase.SaveAssets(); Debug.Log($"[LVN] items: {made} prefabs, {mats.Count} materials, {copied} files copied");
         }
     }
