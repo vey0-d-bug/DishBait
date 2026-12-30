@@ -15,7 +15,7 @@ namespace Leviathan.Core
     [Serializable] public sealed class LeaderDef { public string Name; public float Length; public LineDef Line; public int Price; }
 
     /// <summary>Something soft for the hook of a Jersey rig. What it weighs, how it moves and how it smells is in Tackle/Baits.cs, in the same order.</summary>
-    [Serializable] public sealed class BaitDef { public string Name; public int Price; /** Name of the model, or null where there is nothing of its own to draw. */ public string Model; }
+    [Serializable] public sealed class BaitDef { public string Name; public int Price; /** Name of the model, or null where there is nothing of its own to draw. */ public string Model; /** Lies flat, so it ripples up and down instead of beating sideways. */ public bool Flat; }
 
     public static class TackleCatalog
     {
@@ -32,7 +32,7 @@ namespace Leviathan.Core
         };
         public static readonly BaitDef[] BaitColours = { new() { Name = "Pearl white" }, new() { Name = "Chartreuse" }, new() { Name = "Pink shine" }, new() { Name = "Old copper" } };
         public static readonly Color[] BaitTints = { new(0.90f, 0.90f, 0.86f), new(0.62f, 0.90f, 0.18f), new(0.94f, 0.48f, 0.62f), new(0.46f, 0.25f, 0.13f) };
-        public static readonly BaitDef[] NaturalBaits = { new() { Name = "No natural bait" }, new() { Name = "Squid strip", Price = 5, Model = "BaitSquidStrip" }, new() { Name = "Spearing", Price = 6, Model = "BaitSpearing" }, new() { Name = "Live killie", Price = 12, Model = "BaitKillie" } };
+        public static readonly BaitDef[] NaturalBaits = { new() { Name = "No natural bait" }, new() { Name = "Squid strip", Price = 5, Model = "BaitSquidStrip", Flat = true }, new() { Name = "Spearing", Price = 6, Model = "BaitSpearing" }, new() { Name = "Live killie", Price = 12, Model = "BaitKillie" } };
         public static readonly LeaderDef[] Leaders =
         {
             new() { Name = "No leader, tied direct" },

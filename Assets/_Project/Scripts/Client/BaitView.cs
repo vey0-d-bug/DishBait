@@ -11,18 +11,18 @@ namespace Leviathan.Client
     /// </summary>
     public sealed class BaitView : MonoBehaviour
     {
-        readonly List<Transform> bones = new(); readonly List<Quaternion> rest = new(); readonly List<Material> own = new(); static readonly int BaseColour = Shader.PropertyToID("_BaseColor");
+        readonly List<Transform> bones = new(); readonly List<Quaternion> rest = new(); readonly List<Material> own = new(); bool flat; static readonly int BaseColour = Shader.PropertyToID("_BaseColor");
         public static BaitView Spawn(GameAssets g, BaitDef def, Color? tint, Transform parent)
         {
-            var v = g.Spawn(def.Model, parent).AddComponent<BaitView>(); var all = v.GetComponentsInChildren<Transform>(true); for (int i = 0; ; i++) { Transform b = null; foreach (var t in all) if (t.name == "Bend" + i) { b = t; break; } if (b == null) break; v.bones.Add(b); v.rest.Add(b.localRotation); }
+            var v = g.Spawn(def.Model, parent).AddComponent<BaitView>(); v.flat = def.Flat; var all = v.GetComponentsInChildren<Transform>(true); for (int i = 0; ; i++) { Transform b = null; foreach (var t in all) if (t.name == "Bend" + i) { b = t; break; } if (b == null) break; v.bones.Add(b); v.rest.Add(b.localRotation); }
             if (tint is { } c) { var made = new Dictionary<Material, Material>(); foreach (var r in v.GetComponentsInChildren<Renderer>(true)) { var m = r.sharedMaterials; for (int i = 0; i < m.Length; i++) { if (m[i] == null || !m[i].HasProperty(BaseColour)) continue; if (!made.TryGetValue(m[i], out var mine)) { mine = made[m[i]] = new Material(m[i]); mine.SetColor(BaseColour, m[i].GetColor(BaseColour) * c); v.own.Add(mine); } m[i] = mine; } r.sharedMaterials = m; } } return v; // materials of its own: with a property block the card loses track of where a moving bait was and smears it
         }
         void OnDestroy() { foreach (var m in own) Destroy(m); }
         /// <summary>front is where its front end sits and back the way it leaves from there, up its upper side, trail the way its back end points, phase and swing the beat of the tail in radians.</summary>
         public void Pose(Vector3 front, Vector3 back, Vector3 up, Vector3 trail, float phase, float swing)
         {
-            for (int i = 0; i < bones.Count; i++) bones[i].localRotation = rest[i]; transform.SetPositionAndRotation(front, Quaternion.LookRotation(-back, up)); int n = bones.Count; if (n == 0) return; Vector3 axis = Vector3.Cross(back, trail); float turn = Vector3.Angle(back, trail) / n; axis = axis.sqrMagnitude > 1e-8f ? axis.normalized : up;
-            for (int i = 0; i < n; i++) { float along = (i + 1f) / n, wave = swing * Mathf.Rad2Deg * along * 2 / (n + 1f) * Mathf.Sin(phase - along * 3.5f); bones[i].rotation = Quaternion.AngleAxis(turn, axis) * Quaternion.AngleAxis(wave, transform.up) * bones[i].rotation; } // a bone carries the ones behind it, so the turns add up
+            for (int i = 0; i < bones.Count; i++) bones[i].localRotation = rest[i]; transform.SetPositionAndRotation(front, Quaternion.LookRotation(-back, up)); int n = bones.Count; if (n == 0) return; Vector3 axis = Vector3.Cross(back, trail); float turn = Vector3.Angle(back, trail) / n; axis = axis.sqrMagnitude > 1e-8f ? axis.normalized : up; Vector3 beat = flat ? transform.right : transform.up; // a tail on edge beats sideways, a strip lying flat ripples up and down
+            for (int i = 0; i < n; i++) { float along = (i + 1f) / n, wave = swing * Mathf.Rad2Deg * along * 2 / (n + 1f) * Mathf.Sin(phase - along * 3.5f); bones[i].rotation = Quaternion.AngleAxis(turn, axis) * Quaternion.AngleAxis(wave, beat) * bones[i].rotation; } // a bone carries the ones behind it, so the turns add up
         }
     }
 
