@@ -2,7 +2,7 @@
 
 Does the sand off New Jersey really look so boring? Partly: divers call the open bottom ["flat, sandy and desertlike"](https://dan.org/alert-diver/article/new-jersey-the-underwater-garden-state/). But it isn't bare, and it isn't one yellow sheet of ripples. This is what we put there, why, and what else in the game notices.
 
-**Nothing here has been compiled or seen in Unity yet.** The pictures are Blender renders of the game's own meshes and textures, with the light matched to the game's picture of the murky water. It was compared with 20 real photos of sandy sea floor and changed after that, see [Compared with real photos](#compared-with-real-photos).
+**Nothing here has been compiled or seen in Unity yet.** The pictures are Blender renders of the game's own meshes and textures, with the light matched to the game's picture of the murky water. It was compared with 20 real photos of this coast's sea floor and changed after that, see [Compared with real photos](#compared-with-real-photos).
 
 ## Where things are
 
@@ -34,7 +34,7 @@ Everything is made by us. Reports and surveys were used to decide what, how much
 | Hollows 0.5 to 1 m deep round sunken subway cars, wider on one side, with coarse, shelly floors | [Redbird reef thesis](https://scholars.unh.edu/cgi/viewcontent.cgi?article=2006&context=thesis) | A hollow round every wreck, deepest where it lies broadside to the swell |
 | Per 3,500 m of video: 225 skate egg cases, 190 sea robins, 22 hermit crabs, 21 sand collars, 17 moon snails, 8 sea stars. Sand dollars in beds. Burrowing anemones by the hundred in some places. | Atlantic Shores video, above | The same numbers for each square metre, more by the wrecks. **Sea robins, the most common fish there, are still missing in the game.** |
 | Horseshoe crabs: 31,219 in trawls from 5 to 27 m, spring to fall | [Able and others 2019](https://eaglehill.us/NENAonline/articles/NENA-26-2/14-Able.shtml), [Botton and Haskin 1984](https://spo.nmfs.noaa.gov/sites/default/files/pdf-content/fish-bull/botton_0.pdf) | 37 on the whole reef |
-| Ripples 8 to 15 cm apart with a crisp edge on one side, sand a quarter to a third as bright as the white shells on it and nearly grey, gravel grey and angular, old shells stained, half-buried and often full of sand, dark clumps of worm tubes at one site | [USGS sea floor photos, 2018](https://doi.org/10.5066/P9C3J33K), public domain, 20 of them; what the camera sees is 0.5 to 1.25 m wide ([notes on the photos](https://cmgds.marine.usgs.gov/catalog/whcmsc/SB_data_release/DR_P9C3J33K/2018-049-FA_photos_meta.faq.html)) | The small ripples in the sand texture, all four colours, the stones, the shells and two kinds of tube clumps |
+| Ripples 8 to 15 cm apart with a crisp edge on one side, sand a quarter to a third as bright as the white shells on it and nearly grey, gravel grey and angular, old shells stained, half-buried and often full of sand, dark clumps of worm tubes at one site | [USGS sea floor photos, October 2018](https://doi.org/10.5066/P9C3J33K), Little Egg Inlet and off southern Long Beach Island, public domain, 20 of them; what the camera sees is 0.5 to 1.25 m wide ([notes on the photos](https://cmgds.marine.usgs.gov/catalog/whcmsc/SB_data_release/DR_P9C3J33K/2018-049-FA_photos_meta.faq.html)) | The small ripples in the sand texture, all four colours, the stones, the shells and two kinds of tube clumps |
 | Knobbed whelk, the state shell, 5 to 9 inches | [Barnegat Bay Partnership](https://barnegatbaypartnership.org/species/knobbed-whelk/) | Shells and egg strings, a few by each wreck. How many is my guess. |
 | Flounder match sand and gravel in brightness and colour | [study of flatfish camouflage](https://pmc.ncbi.nlm.nih.gov/articles/PMC5383827/) | See below |
 
@@ -42,13 +42,13 @@ No weeds and no boulders: the surveys found plants at 4 of 121 stations. The 446
 
 ## Compared with real photos
 
-The first version was laid beside 20 public photos of the US Geological Survey (looking only: nothing of them is in the game). What held up: the kinds of bottom, the bare open sand, the spacing of the small ripples, shells and dark fluff in the troughs. What was wrong and is fixed:
+The first version was laid beside 20 public photos that the US Geological Survey took in October 2018 off Little Egg Inlet and southern Long Beach Island (looking only: nothing of them is in the game). What held up: the kinds of bottom, the bare open sand, the spacing of the small ripples, shells and dark fluff in the troughs. What was wrong and is fixed:
 
 | | First version | Photos | Now |
 |---|---|---|---|
-| Ripples | soft and lumpy | long rounded back, crisp edge, dark fluff behind it, low bridges between them | the same, 10.5 cm apart and 1.4 cm high |
+| Ripples | soft and lumpy | a long back, rounded or rising like a frozen wave, a crisp edge, a short steep front, dark fluff at the edge, low bridges between them | the same, 10.5 cm apart and 1 to 1.7 cm high |
 | Sand | a little too yellow | nearly grey | a quarter less yellow |
-| Gravel | orange, round, all one size | grey and brown, angular, 2 mm to 3 cm, half sunk in gritty sand | the same |
+| Gravel | orange, round, all one size | grey and brown, angular, 2 mm to 3 cm, half sunk in gritty sand, filmed with it | the same |
 | Shells | clean, white, on top of the sand | stained, filmed with silt, half-buried, many lying open and full of sand | the same |
 | Life | | clumps of soft worm tubes, 10 to 20 cm, in patches at one site | two kinds, in patches |
 
@@ -105,4 +105,4 @@ Not measured on the card. Worked out from the files: about 1.5 GB of textures on
 
 - Detail ends 100 m from the middle. Beyond that the same textures lie on a smooth floor without ripples in the mesh or things on it.
 - Rock crabs, spider crabs and sea stars don't move, because their legs can't.
-- The 20 photos are from sandy sea floor of the same kind, not from this reef, and show no wrecks and no sand dollars. Colours in them were measured against white shells, because a lamp and green water tint everything.
+- The 20 photos come from the same coast, not from a reef, and show no wrecks and no sand dollars. Colours in them were measured against white shells, because a lamp and green water tint everything.

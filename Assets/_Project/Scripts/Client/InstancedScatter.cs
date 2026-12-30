@@ -15,13 +15,16 @@ namespace Leviathan.Client
         [Tooltip("Speed while it walks, m/s. 0 lies still.")] public float Walk; [Tooltip("Widest circle it walks, metres.")] public float Reach = .5f; [Tooltip("One walk and the rest after it, seconds.")] public float Bout = 10; [Tooltip("Which way the model faces, degrees from +Z.")] public float Faces;
         /// <summary>The ground they walk on and the time. ReefPlay sets both. Without them everybody stays where it was put.</summary>
         public static Bathymetry Ground; public static double Clock;
-        sealed class Cell { public Bounds B; public readonly List<Matrix4x4[]> Batches = new(); public readonly List<int> Who = new(); } readonly List<Cell> cells = new(); readonly Plane[] planes = new Plane[6], more = new Plane[6];
+        sealed class Cell { public Bounds B; public readonly List<Matrix4x4[]> Batches = new(); public readonly List<int> Who = new(); Vector3 mid, half; public void Done() { mid = B.center; half = B.extents; }
+            /// <summary>Metres from a point to the box. The same as Bounds.SqrDistance, without a call into the engine: the Jersey floor alone asks 13,000 times a frame.</summary>
+            public float Gap(Vector3 p) { float x = Mathf.Max(0, Mathf.Abs(p.x - mid.x) - half.x), y = Mathf.Max(0, Mathf.Abs(p.y - mid.y) - half.y), z = Mathf.Max(0, Mathf.Abs(p.z - mid.z) - half.z); return Mathf.Sqrt(x * x + y * y + z * z); } }
+        readonly List<Cell> cells = new(); readonly Plane[] planes = new Plane[6], more = new Plane[6];
 
         void OnEnable()
         {
             cells.Clear(); if (Data == null) return; var map = new Dictionary<Vector2Int, List<Matrix4x4>>(); var who = new Dictionary<Vector2Int, List<int>>(); float r = Lods[0].bounds.size.magnitude;
             for (int i = 0; i < Data.Items.Length; i++) { Vector4 p = Data.Items[i]; if (ClearBox.z > 0 && new Vector2(p.x - ClearBox.x, p.z - ClearBox.y).magnitude < ClearBox.z) continue; var k = new Vector2Int(Mathf.FloorToInt(p.x / CellSize), Mathf.FloorToInt(p.z / CellSize)); if (!map.TryGetValue(k, out var l)) { map[k] = l = new List<Matrix4x4>(); who[k] = new List<int>(); } l.Add(Matrix4x4.TRS(p, Data.Rotations[i], Vector3.one * p.w)); who[k].Add(i); }
-            foreach (var (k, l) in map) { var c = new Cell { B = new Bounds(l[0].GetPosition(), Vector3.zero) }; c.Who.AddRange(who[k]); foreach (var m in l) { float s = r * m.lossyScale.x; c.B.Encapsulate(new Bounds(m.GetPosition() + Vector3.up * s * .4f, Vector3.one * s * 1.3f)); } for (int i = 0; i < l.Count; i += 500) c.Batches.Add(l.GetRange(i, Mathf.Min(500, l.Count - i)).ToArray()); if (Walk > 0) c.B.Expand(new Vector3(4 * Reach, .5f, 4 * Reach)); cells.Add(c); }
+            foreach (var (k, l) in map) { var c = new Cell { B = new Bounds(l[0].GetPosition(), Vector3.zero) }; c.Who.AddRange(who[k]); foreach (var m in l) { float s = r * m.lossyScale.x; c.B.Encapsulate(new Bounds(m.GetPosition() + Vector3.up * s * .4f, Vector3.one * s * 1.3f)); } for (int i = 0; i < l.Count; i += 500) c.Batches.Add(l.GetRange(i, Mathf.Min(500, l.Count - i)).ToArray()); if (Walk > 0) c.B.Expand(new Vector3(4 * Reach, .5f, 4 * Reach)); c.Done(); cells.Add(c); }
         }
 
         /// <summary>Where animal i is now. It starts from its own place in the list and comes back to it.</summary>
@@ -40,7 +43,7 @@ namespace Leviathan.Client
             if (!Views.TryCover(out var view)) return; Views.Sides(view, planes); Vector3 e = view.Position, e2 = default; bool two = Views.TryInset(out var small); if (two) { Views.Sides(small, more); e2 = small.Position; }
             foreach (var c in cells)
             {
-                float d = Mathf.Sqrt(c.B.SqrDistance(e)); bool extra = false; if (two) { float d2 = Mathf.Sqrt(c.B.SqrDistance(e2)); extra = d2 < Mathf.Min(MaxDistance, 40) && GeometryUtility.TestPlanesAABB(more, c.B); if (extra) d = Mathf.Min(d, d2); } if (d > MaxDistance) continue; bool seen = extra || GeometryUtility.TestPlanesAABB(planes, c.B); bool cast = Shadows && d < (CellSize > 50 ? 160 : 26); if (!seen && !(cast && d < 40)) continue; var mesh = Lods[Lods.Length > 1 && d > LodDistance ? 1 : 0];
+                float d = c.Gap(e); bool extra = false; if (two) { float d2 = c.Gap(e2); extra = d2 < Mathf.Min(MaxDistance, 40) && GeometryUtility.TestPlanesAABB(more, c.B); if (extra) d = Mathf.Min(d, d2); } if (d > MaxDistance) continue; bool seen = extra || GeometryUtility.TestPlanesAABB(planes, c.B); bool cast = Shadows && d < (CellSize > 50 ? 160 : 26); if (!seen && !(cast && d < 40)) continue; var mesh = Lods[Lods.Length > 1 && d > LodDistance ? 1 : 0];
                 if (Walk > 0 && Ground != null && d < 9) for (int q = 0; q < c.Who.Count; q++) c.Batches[q / 500][q % 500] = Pose(c.Who[q]);
                 foreach (var b in c.Batches) for (int s = 0; s < mesh.subMeshCount; s++) { if (mesh.subMeshCount > 1 && d > 420 && Materials[s].name == "M_Bark") continue; var rp = new RenderParams(Materials[s]) { worldBounds = c.B, shadowCastingMode = cast ? ShadowCastingMode.On : ShadowCastingMode.Off, receiveShadows = true, layer = gameObject.layer }; Graphics.RenderMeshInstanced(rp, mesh, s, b); }
             }
