@@ -77,6 +77,54 @@ namespace Leviathan.Contracts
             return b * (once * (1f - share) + again * share) * daylight * path / -sunY;
         }
 
+        /// <summary>
+        /// Added in version 6. How many times daylight has been scattered on its way down to this depth, on average, per band. The share that never was is exp(-this), and
+        /// WaterGpuConstants.SunShare times that is the part that still throws a sharp shadow. The rest still throws a soft one: one scattering turns light by only a few degrees.
+        /// For one ray towards the light: draw the number of scatterings n from a Poisson draw with this mean, turn the sun's ray by TurnCosine(ScatterG(phaseG, n), u), any angle around, and see
+        /// whether something is in the way. Start 1 - SunShare of the rays from the sky, evenly by level area over the 48.6 degree window. Leave out only rays from behind the surface itself.
+        /// In the water's glow no surface is there: keep every ray, those from below too, and see GlowTimes and GlowBehind.
+        /// Fitted to tests/shadow_sim.cpp, which follows every bounce past a boat and a wreck: within 0.1 of the light on a level surface.
+        /// </summary>
+        public static float3 Scatterings(float3 a, float3 b, float3 sunDirection, float depth)
+        {
+            float3 c = Beam(a, b), kd = Kd(a, b); float slant = -1f / SunInWater(sunDirection).y, d = Math.Max(0f, depth);
+            return new float3(Math.Max(0f, (c.x * slant - kd.x) * d), Math.Max(0f, (c.y * slant - kd.y) * d), Math.Max(0f, (c.z * slant - kd.z) * d));
+        }
+
+        /// <summary>
+        /// Added in version 6. Forwardness of one straight ray that stands in for a path with this many scatterings. Many turns add up to one with forwardness g to the power of their number;
+        /// 0.7 because a real path bends on its way and a ray doesn't; never below 0.42 because light that turned further has mostly been swallowed.
+        /// </summary>
+        public static float ScatterG(float phaseG, float times) => times <= 0f ? 1f : Math.Max(0.42f, (float)Math.Pow(phaseG, 0.7f * times));
+
+        /// <summary>Added in version 6. Cosine of a random turn with forwardness g (Henyey-Greenstein), for a random number u from 0 to 1.</summary>
+        public static float TurnCosine(float g, float u)
+        {
+            if (g > 0.9999f) return 1f; if (g < 1e-3f) return 2f * u - 1f;
+            float s = (1f - g * g) / (1f - g + 2f * g * u); return Math.Min(1f, Math.Max(-1f, (1f + g * g - s * s) / (2f * g)));
+        }
+
+        /// <summary>
+        /// Added in version 6. Which rays make shade in the water's glow. cosineToSun is that between the line of sight and the way to the sun under water: -dot(SunInWater, direction).
+        /// A share GlowBehind of the rays goes on along the line of sight, turned by TurnCosine(phaseG, u). The others are the rays of Scatterings, with GlowTimes as the mean of the draw, because light
+        /// that comes nearly straight from the sun to the eye has been scattered fewer times. Every ray counts the same, so one ray a pixel is right on average, and with nothing in the way Glow is unchanged.
+        /// Under a boat, typically within 0.06 of the followed light in clear and 0.12 in murky New Jersey water, at worst 0.23 and 0.30. The misses are on the bright side.
+        /// </summary>
+        public static float GlowTimes(float times, float cosineToSun) => times * (1f - 0.7f * (float)Math.Pow(Math.Max(0f, cosineToSun), 12));
+        /// <summary>Added in version 6. See GlowTimes. times is what Scatterings gives.</summary>
+        public static float GlowBehind(float times, float cosineToSun) => 0.72f / (1f + times / 12f) * Math.Min(1f, 2f * (1f - cosineToSun));
+
+        /// <summary>
+        /// Added in version 6. Share of a light pattern made at the surface, such as the dancing light under waves, that is left on a level surface at this depth, for the sun's part of the light.
+        /// size = metres from one bright line to the next. Fine patterns fade first. Within 0.11 of the same simulation up to 5 m in size, and too low for bigger ones below 12 m.
+        /// </summary>
+        public static float3 PatternLeft(float3 a, float3 b, float phaseG, float3 sunDirection, float depth, float size)
+        {
+            float3 m = Scatterings(a, b, sunDirection, depth); float path = Math.Max(0f, depth) / -SunInWater(sunDirection).y, q = 6.2831853f * (1f - phaseG) / (float)Math.Sqrt(phaseG) * path / Math.Max(1e-3f, size);
+            float still = path * (q < 1e-3f ? 1f - 0.5f * q : (1f - (float)Math.Exp(-q)) / q);
+            return new float3((float)Math.Exp(Math.Min(0f, b.x * still - m.x)), (float)Math.Exp(Math.Min(0f, b.y * still - m.y)), (float)Math.Exp(Math.Min(0f, b.z * still - m.z)));
+        }
+
         /// <summary>Smooth step from surface to deep temperature. Width is the thickness of the changing layer.</summary>
         public static float TemperatureC(float depth, float surfaceC, float deepC, float thermoclineDepth, float thermoclineWidth)
             => surfaceC + (deepC - surfaceC) / (1f + (float)Math.Exp(-(depth - thermoclineDepth) / (thermoclineWidth * 0.35f)));

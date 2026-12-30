@@ -6,7 +6,7 @@ namespace Leviathan.FishSim
     public struct NetHoop { public float3 Centre, Axis, Velocity; public float Radius, Depth; }
 
     /// <summary>What the net has of one fish. Inside: head, middle and tail.</summary>
-    public struct NetHold { public bool Head, Middle, Tail; public bool Bagged => Head && Middle; public bool Any => Head || Middle || Tail; }
+    public struct NetHold { public bool Head, Middle, Tail; /** The rim carries it: the middle and one end are in. */ public bool Bagged => Middle && (Head || Tail); public bool Any => Head || Middle || Tail; }
 
     /// <summary>
     /// The net only does what a net does. A part of the fish that swims in through the hoop is inside, the mesh keeps it there, and it is out again when it leaves through the hoop.
@@ -39,6 +39,21 @@ namespace Leviathan.FishSim
             // the hoop itself, a ring one can bump into from in front
             float3 rim = o - outward * n.Radius; float d = math.length(rim); if (d < 0.5f * room) touched = true; return None;
         }
+        /// <summary>With the middle of a fish in the bag, whether an end below the hoop has to be in too: it is within the hoop, or the body is too short to hang out over the rim to where it is.</summary>
+        public static bool MustBeIn(in NetHoop n, float3 middle, float3 end)
+        {
+            float3 o = end - n.Centre, m = middle - n.Centre; float along = math.dot(o, n.Axis), deep = math.dot(m, n.Axis); if (along <= 0f || deep <= 0f) return false; float r = math.length(o - n.Axis * along); if (r < n.Radius) return along < n.Depth;
+            float inner = n.Radius - math.length(m - n.Axis * deep); return math.sqrt(deep * deep + inner * inner) + along > 1.2f * math.distance(o, m);
+        }
+        /// <summary>
+        /// How hard the hoop knocks on the hook, N: when the rim runs into the line within a metre of the mouth, or into the head itself. A net swept fast at a fish tears the hook out; one held still does nothing.
+        /// </summary>
+        public static float Knock(in NetHoop n, float3 mouth, float3 mouthVelocity, float3 line, bool headTouched)
+        {
+            bool hit = headTouched; for (int k = 0; k < 24 && !hit; k++) { float3 o = mouth + line * (0.04f * k) - n.Centre; float along = math.dot(o, n.Axis), r = math.length(o - n.Axis * along) - n.Radius; hit = along * along + r * r < 0.02f * 0.02f; }
+            return hit ? math.min(80f, NewtonsPerSpeed * math.length(n.Velocity - mouthVelocity)) : 0f;
+        }
+        const float NewtonsPerSpeed = 45f; // the mass of net and the water in it, stopped by a hook within a twentieth of a second [E]
         public static readonly float4 None = new float4(0, 0, 0, FarAway);
         static float4 Plane(float3 normal, float3 at, float distance) => new float4(normal.x, normal.y, normal.z, distance - math.dot(normal, at));
         public static float Gap(float4 plane, float3 at) => plane.x * at.x + plane.y * at.y + plane.z * at.z + plane.w;

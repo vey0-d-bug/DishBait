@@ -32,7 +32,7 @@ namespace Leviathan.Landing
         public static NetInput Mate(in HookedView fish, in LandingNetBody net, float3 feet, float3 right, float3 ahead, float surface, NetInput was)
         {
             float3 to = fish.Middle + fish.Velocity * 0.25f - feet; float side = math.dot(to, right), away = math.dot(to, ahead); float slack = was.Held ? 0.5f : 0f; bool near = math.abs(side) < LandingNetBody.MostSide + 0.2f + slack && away > 0.2f - slack && away < LandingNetBody.MostOut + 0.4f + slack && fish.Middle.y > surface - 1.3f - slack;
-            var w = new NetInput { Held = near && (was.Held || !fish.Running) || was.Held && fish.Hold.Any, Side = math.clamp(side, -LandingNetBody.MostSide, LandingNetBody.MostSide), Out = math.clamp(away, LandingNetBody.LeastOut, LandingNetBody.MostOut) }; if (!w.Held) return w; if (fish.Running && !fish.Hold.Any) { w.Lift = 0.75f; return w; }
+            var w = new NetInput { Held = near && (was.Held || !fish.Running) || was.Held && fish.Hold.Any, Side = math.clamp(side, -LandingNetBody.MostSide, LandingNetBody.MostSide), Out = math.clamp(away, LandingNetBody.LeastOut, LandingNetBody.MostOut) }; if (!w.Held) return w; if (fish.Hold.Bagged) { w.Side = was.Side; w.Out = was.Out; w.Lift = 1f; return w; } if (fish.Running && !fish.Hold.Any) { w.Lift = 0.75f; return w; }
             float3 gap = fish.Middle - net.Position; bool over = math.length(gap.xz) < 0.6f * LandingNetBody.Radius && math.min(fish.Mouth.y, fish.Middle.y) > net.Position.y; w.Lift = fish.Hold.Bagged || over || was.Lift > 0f && fish.Hold.Any ? 1f : 0f; return w;
         }
     }

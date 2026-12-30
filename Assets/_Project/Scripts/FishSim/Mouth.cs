@@ -11,7 +11,7 @@ namespace Leviathan.FishSim
     {
         // How the hook goes in. No measured values for fish jaws were found, so all of these are [E].
         public const float HookAt = 0.67f;         // the hook sits a third of the way from the bait's front end, and fish take it from the back
-        const float PointN = 2f, PerMm = 2.5f, BarbMm = 4f, FullMm = 9f, SpeedPerN = 0.025f; // force to start, extra per mm, depth where the barb holds, deepest, mm per N and millisecond
+        const float Working = 0.04f; const float PointN = 2f, PerMm = 2.5f, BarbMm = 4f, FullMm = 9f, SpeedPerN = 0.025f; // force to start, extra per mm, depth where the barb holds, deepest, mm per N and millisecond
 
         /// <summary>Seconds to get a whole bait down, from how long it is next to the fish. Fitted through the fastest and slowest of Staudinger's squid trials (0.10 s at 0.26, 42 s at 0.51).</summary>
         public static float SwallowSeconds(float ratio) => math.clamp(0.10f * math.exp(24.2f * (ratio - 0.26f)), 0.06f, 60f);
@@ -55,7 +55,7 @@ namespace Leviathan.FishSim
             }
             if (f.Contact != HookContact.Hooked) return false;
             { float force = math.max(pull.HookPointForceN, tension), spare = force - (PointN + PerMm * f.Depth); if (spare > 0) f.Depth = math.min(FullMm, f.Depth + spare * SpeedPerN * 0.2f * dt * 1000f); }
-            float load = tension / Strength(s, f); f.Tear += dt * (0.004f * load * load + math.max(0f, load - 1f) * 1.5f);                // the hole widens, slowly at first
+            float load = tension / Strength(s, f); f.Tear += dt * (0.004f * load * load + math.max(0f, load - 1f) * 1.5f + Working * load * math.min(3f, math.abs(shake))); // the hole widens: slowly under a steady pull, faster while the head swings to and fro on a tight line
             if (pull.SlackSeconds > 0.25f) { f.Depth -= dt * (0.25f + 5f * math.abs(shake)) * (1f + 6f * f.Tear) * (f.Deep != 0 ? 0.15f : 1f); }                    // nothing holds the hook in but its barb
             if (f.Depth <= 0.5f || f.Tear >= 1f) { why = TraceReason.HookThrown; signal = f.Tear >= 1f ? tension : pull.SlackSeconds; threshold = f.Tear >= 1f ? Strength(s, f) : 0.25f; return Off(ref f, HookContact.Thrown, 0.6f, pull.Time); }
             return false;
