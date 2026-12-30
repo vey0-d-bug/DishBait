@@ -40,6 +40,26 @@ One hand holds the net, so the reel stands still while it is out. Reel the fish 
 
 `FishingSession.Fight` still lands lake, river and fjord fish by itself, as today. Those species have no numbers for the new fish code yet. When one gets them and moves over, the net works for it without changes here.
 
+## The model
+
+![A flounder of 3 kg in the net](screenshots/12_landing_net_flounder.png)
+![The wet yoke](screenshots/13_landing_net_yoke.png)
+
+`Tools/blender/landing_net.py` builds everything from scratch, to the sizes in the code: hoop 0.64 m across, handle 2.3 m from hoop to grip, bag 0.75 m deep. No bought parts. It also runs without Blender installed, with `pip install bpy`.
+
+```
+python3 Tools/blender/landing_net.py -- GeneratedRaw/items/LandingNet      maps and model, about 10 minutes on 4 cores
+python3 Tools/blender/landing_net_look.py <maps> <poses> <out.png> whole|yoke|grip|knots|fish
+```
+
+- **Parts:** hoop with the twine lashed round it, cast yoke with bolts, dented handle with a worn inch scale, foam grip, and a bag of diamond mesh where every knot is modelled, with one mended patch.
+- **Maps:** 4096 x 4096 for each of the five materials, dry and wet: `NetHandle`, `NetFrame`, `NetGrip`, `NetTwine`, `NetCard`.
+- **Detail levels:** 738,000, 176,000 and 5,400 triangles. In the last one the mesh is a cut-out picture.
+- **Bones:** `Root` for hoop and handle, and `Bag_1_0` to `Bag_6_11`, one for each knot of `BagCloth`.
+- **Getting it into the game:** `ItemForge` makes the prefab `NewLandingNet` from `GeneratedRaw/items/LandingNet`. It stops with a message if a bone isn't where `BagCloth` expects it, so wrong axes can't slip through. Fetch the built files from the project's shared folder, `landing-net/`, or run the script.
+- **Drawing it:** `LandingNetModel` is on the prefab. Call `Show` once per drawn frame with the `NetView`, the fish from `TryGetCatch` while `Hold.Any`, the height of the water and the current; call `Hide` when the net is put away. It moves the bag and swaps dry for wet materials: wet from the first dip until 90 s after the last.
+- **The drawn bag is only for the eye.** The fish feels the mesh in `LandingNet`. `BagCloth` hangs, trails in the current, and is pushed out wherever a part of the fish would stick through. With a fish in it, one net takes 0.4 ms a frame on one cloud core without Burst, 0.15 ms empty.
+
 ## For rumble and sound (05)
 
 `Raised` reports, per angler: NetOut, NetAway, Splash, LastRun, Touched, InTheBag, SlippedOut, Lost, Landed, Knock (hoop against hull). `LandingNetState.LoadN` is the weight in the net.
@@ -75,13 +95,13 @@ Found on the way, and since fixed in `fish-senses` d06ed6e: `SpineTests.cs` woul
 
 ## Estimates to tune in play
 
-Net size, reach (3 m from the shoulder), hand strength, hand speed and water drag; how fast a swinging head widens the hole (0.04) and how hard a hoop knocks (45 N per m/s); the last reserve (0.45) and how it shrinks; mouse and stick speed; 0.4 s at the rail. A tired 1.4 kg flounder pulls 11 to 16 N, so on a drag of 26 N it takes no line and thrashes within reach. A lighter drag lets it go. That is a choice to make while playing.
+Net size, reach (3 m from the shoulder), hand strength, hand speed and water drag; how fast a swinging head widens the hole (0.04; the fish thread checked it over whole fights, where the hole ends at 0.02 to 0.12, so watch the loss rate in the first fights in Unity) and how hard a hoop knocks (45 N per m/s); the last reserve (0.45) and how it shrinks; mouse and stick speed; 0.4 s at the rail. A tired 1.4 kg flounder pulls 11 to 16 N, so on a drag of 26 N it takes no line and thrashes within reach. A lighter drag lets it go. That is a choice to make while playing.
 
 ## To check in Unity
 
 1. It compiles, all assemblies resolve, and the `.meta` files import without clashes.
 2. The tests in `Tests/Landing` pass in the editor, with Burst on and off. Those fights are long chains, so rounding may change how one ends.
-3. **Net model:** the bag should hang and bulge with the fish, wet and dry.
+3. **Net model:** `ItemForge` runs through; the bag hangs and bulges with the fish; wet and dry; the picture-mesh of the last level doesn't flicker; what 738,000 skinned triangles cost up close.
 4. **Hand animation:** the free hand on the grip point, the other on the rod, the body leaning as the hoop goes out.
 5. The net against the real hull. A fish can still pass under and through it.
 6. How it feels with a mouse and a gamepad, and whether the camera shows fish and hoop together.

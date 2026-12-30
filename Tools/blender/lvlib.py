@@ -1,6 +1,7 @@
 """Mesh and noise toolkit for the asset forge. Runs on the numpy and openvdb that ship with Blender."""
 import numpy as np, struct, os, math
-import openvdb as vdb
+try: import openvdb as vdb
+except ImportError: vdb = None  # Blender as a Python module comes without it; only surface() needs it
 
 OUT = None  # set by build.py
 F = np.float32
