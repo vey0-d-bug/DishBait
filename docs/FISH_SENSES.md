@@ -91,6 +91,60 @@ The 53 older fish tests print the same results as before for flounder.
 - They don't school or follow each other. They gather because they like the same places.
 - The flounder's tail grips the water less than it should when it pulls on the spot, so a flounder on a short line pulls weakly. Left alone here so that its results don't change.
 
+## Atlantic salmon
+
+Added 30 December 2026 on `sea-bass` 0d84866 joined with `fight-pace` 6b17b64, for the pool below Big Falls. `FishSpecies.AtlanticSalmon`, id 9; its own rules are in `River.cs`. It has no model yet. There is no random number in any decision: the same situation gives the same answer.
+
+- **Urge, not hunger.** A salmon in the river doesn't feed. It snaps at a fly that crosses in front of it at the right pace, size and distance. Fish fresh from the sea do it most. Each pass winds it up a little and wears the same fly out, so a second pass can work, a tenth does nothing new, and a different fly wakes it up. Dusk helps; noon sun, warm water and cold water hurt.
+- **The take.** It closes its mouth and turns away over about 0.9 s. Lifting the rod at once pulls the fly out.
+- **Lies.** It rests near the bottom in a gentle current, nose upstream, close to a stone and apart from the others.
+- **Leaping.** It leaps at spots the map gives. The height follows from the speed at which it leaves the water. Nothing it can swim clears a 3 m fall; a ladder with low steps can be climbed.
+- **Fight.** Runs, leaps, head shakes and sulking on the bottom, until its fast muscle is empty. A tight line during a leap tears the hook hole; lowering the rod avoids that. Last runs at the net use the sizes from `fight-pace` (`TrophyKg` 9).
+
+### What the game has to do
+
+1. Fill the pool with `Populate(FishSpecies.AtlanticSalmon, count, centre, radius, kg, least, most, seed, days)`. `days` is the time since they left the sea; leave it out for a mix.
+2. Call `SetLeaps` with the falls and each step of the ladder, and again after every world change, because `Clear` forgets them. `Rise` and `Gap` are in metres.
+3. Call `TryTakeSurfaceBreak` in a loop each tick for splash and sound. `Out` says whether it left or entered the water. A fish that climbs is taken out of the pool, so nothing swims above the lip.
+4. The river module must give depth, current and turbulence at any height, with the pool level near y = 0. White water hides noise through `Turbulence`.
+5. Add id 9 to `Core/Species.cs` for its price and name. This branch doesn't.
+6. The packet mark is now FSH5. Every PC needs the same build.
+
+### Where its numbers come from
+
+| Measured | Source |
+|---|---|
+| Length and weight, 0.01023 g/cm^3.03 | [FishBase](https://fishbase.se/summary/236) |
+| Hearing | [Marine Scotland](https://gov.scot/publications/measurement-hearing-atlantic-salmon-salmo-salar/pages/2) |
+| Colours, 518 and 578 nm, salmonid cones | [PMC9309310](https://pmc.ncbi.nlm.nih.gov/articles/PMC9309310) |
+| Catches fall with days in the river and are best below 16 C | [PMC5606871](https://pmc.ncbi.nlm.nih.gov/articles/PMC5606871) |
+| Newfoundland catches fall as the river warms; mean time to land 4 minutes, mean length 54 cm | [Hook and release study](https://www.gov.nl.ca/ffa/files/FINAL-Complete-Study-Newfoundland-and-Labrador-Altantic-Salmon-Hook-and-Release-Scientific-Manuscript.pdf) |
+| Lies about 1.3 m deep, 0.2 m/s, within a metre of a boulder | [bioRxiv 2021.04.19.440497](https://www.biorxiv.org/content/10.1101/2021.04.19.440497.full.pdf) |
+| Burst speed 4.1 m/s | [Colavecchia 1998](https://www.umesc.usgs.gov/data_library/fisheries/fish_passage/colavecchia.html) |
+
+Estimates: strength of the urge and how fast it grows and wears out, best pace and size of a fly, reach, jaw strength, muscle force and endurance, how it chooses between running, leaping and sulking. Fight length is a choice for the game: a real fish the size of the small ones takes about 4 minutes.
+
+### Results in the test river
+
+| Test | Result |
+|---|---|
+| Fly swung past, of 40 fish that took it | fresh 31, a week in the pool 9, three weeks 1; a week at dusk 21, at noon 8 |
+| Fresh fish, wrong water or fly, of 40 | 20 C 0, 4 C 0, too slow 0, too fast 0, drifting with the current 0, 12 cm long 0, 4.5 m too far upstream 0 |
+| The same fly again and again | fresh 31 then 34; a week 9 then 15, and no more. A larger fly at cast 7 brings it to 21 |
+| Lift after the take, of 8 hooked | 0.1 s 0, 0.3 s 0, 0.9 s 7, 1.5 s 7, 4 s 0 |
+| Noise 7 m away, of 20 fresh fish that still took | none 15, a mild knock (158 dB) 15, a hard bang (188 dB) 0, the same bang by white water 15. The levels are test inputs, not measured wading |
+| 60 salmon for 15 minutes | 142 leaps, 77 at the falls. 11 went up the ladder, none over the 3 m fall |
+| Hook to landed, rod lowered on leaps, 8 fish of each size, all landed | 1.5 kg 38 to 45 s, 2 kg 40 to 51 s, 2.5 kg 45 to 54 s, 4 kg 76 to 112 s, 6 kg 157 to 192 s, 10 kg 204 to 246 s |
+| The same with a tight line on every leap | up to 2.5 kg all landed, 4 kg 5 of 8 lost, 6 and 10 kg all lost |
+| Time | 60 salmon and 4 flies about 0.13 ms a tick, 0.36 while every other test ran beside it; .NET, without Burst, test river included |
+
+### Known limits
+
+- The fights were timed with a scripted angler and a stand-in line, not with the real fly rod, and not on the real river. Time them again when both are in. `TackleAssist.StopForNet` stops the reel at 1.3 rod lengths of line, which may be too much with a fly rod.
+- A 4 kg fish takes about a minute and a half, less than the 2 minutes meant for big fish.
+- Never compiled in Unity or with Burst.
+- The explanation after the cast has no words of its own for "seen this fly too often", "settled in", "too bright" and "too far from its lie", so it uses the nearest existing reason. A leaping fish has no `FishActivity` of its own either.
+
 ## Where the numbers come from
 
 [M] measured in summer flounder, [R] measured in a related or stand-in fish, [E] our estimate. Every number in `FishSpecies.cs` carries its mark.

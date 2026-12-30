@@ -78,7 +78,7 @@ namespace Leviathan.FishSim
         /// What a hooked salmon tries. It runs, leaps, shakes, sulks nose to the current, and once it is tired it lets the river carry it down and out of the pool.
         /// Which of these comes next follows from its strength, the pull it feels and the water it is in.
         /// </summary>
-        public static Leviathan.FishSim.Fight.Wish Fight(FishSpecies s, ref FishCore f, in TackleToFish pull, in SpineOutput body, in WaterColumnSample here, float depthM, float dt, bool scared, bool bagged)
+        public static Leviathan.FishSim.Fight.Wish Fight(FishSpecies s, ref FishCore f, in TackleToFish pull, in SpineOutput body, in WaterColumnSample here, float depthM, float dt, bool scared, bool bagged, bool jabbed = false)
         {
             float air = math.saturate((here.DissolvedOxygenMgL - s.MinOxygen) / 4f) * math.saturate(body.Wet * 2f), hard = math.saturate(body.MusclePower / f.Kg / 12f), lasts = Lasts(s, f.Kg); // as Fight.Step
             f.White = math.saturate(f.White - dt * hard / lasts + dt * air * (1f - hard) / s.RecoverSeconds); f.Red = math.saturate(f.Red - dt * hard * 0.25f / lasts + dt * air * (1f - hard) / 120f);
@@ -87,7 +87,7 @@ namespace Leviathan.FishSim
             float unit = 6f * math.pow(f.Kg, 2f / 3f), feel = pull.LineTensionN / unit, jerk = pull.LineTensionN - f.LastPull; f.LastPull += jerk * math.min(1f, dt * 4f); jerk /= unit; float top = s.BurstFor(f.Length) * (0.45f + 0.55f * f.White) / f.Length;
             if (bagged) { w.Toward = f.Forward; w.Speed = 0.3f; w.Shake = 0.35f + 0.65f * f.White; f.Running = 0; f.Effort = w.Shake; return w; }
             float3 away = -math.normalizesafe(pull.LineDirection, new float3(0, 1, 0)); away.y = 0; away = math.normalizesafe(away, f.Forward); float3 side = math.cross(new float3(0, 1, 0), away) * f.Hand;
-            if (scared && f.LastRuns < Leviathan.FishSim.Fight.MostLastRuns) { f.White = math.max(f.White, Leviathan.FishSim.Fight.LastReserve / (1f + 0.5f * f.LastRuns)); f.LastRuns++; f.Running = 1; f.Held = 0; }
+            if (scared && f.LastRuns < (jabbed ? math.min(Leviathan.FishSim.Fight.JabRuns, s.LastRuns(f.Kg) + 1) : s.LastRuns(f.Kg))) { f.White = math.max(f.White, s.LastReserve(f.Kg) / (1f + 0.5f * f.LastRuns)); f.LastRuns++; f.Running = 1; f.Held = 0; }
             bool spent = f.White <= 0.2f; if (f.Running == 0 && f.White > 0.2f && (jerk > 0.35f || feel > s.RunsAt || f.Held > 6f + 5f * (1f - f.White) || f.HookedAt + 1.0 > pull.Time)) { f.Running = 1; f.Held = 0; }
             if (f.Running == 1 && (f.Held > 1.5f + 5f * f.White || f.White < 0.05f)) { f.Hand = -f.Hand; f.ShakeCount++; f.Held = 0; f.Running = (byte)(f.White > (f.ShakeCount % 2 == 1 ? 0.25f : 0.6f) && depthM < 4f ? 3 : 2); f.ShakeTimer = 0.4f + 0.8f * f.White; } // a run ends in a leap while it has the strength, else in a shake of the head
             else if (f.Running == 3 && (body.Wet < 0.2f && body.Velocity.y < 0f || f.Held > 2.2f)) { f.Running = 2; f.ShakeTimer = 0.4f + 0.8f * f.White; }

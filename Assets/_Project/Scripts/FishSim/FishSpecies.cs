@@ -79,6 +79,17 @@ namespace Leviathan.FishSim
         public float RunsAt = 1.1f;               // how hard a steady pull sets off the next run, as a share of 6 N per kg^(2/3)
         public float WhiteSeconds;                // full effort until the fast muscle is empty
         public float RecoverSeconds;              // to refill it in water with plenty of oxygen
+        public float TrophyKg;                    // a fish worth telling about. How long a hooked fish lasts goes by this, see Stamina
+
+        // On the hook only. A small fish is beaten soon, a big one lasts: fast muscle grows with the body faster than the push it needs does. A free fish keeps WhiteSeconds, so bites don't change. [E]
+        /// <summary>How long the muscles of a hooked fish last, as a share of WhiteSeconds.</summary>
+        public float Stamina(float kg) => math.clamp(kg / (0.6f * TrophyKg), 0.35f, 1.9f);
+        /// <summary>0 for a small fish, 1 for a trophy.</summary>
+        public float Grown(float kg) => math.saturate((kg / TrophyKg - 0.3f) / 0.65f);
+        /// <summary>How often it still runs from the boat or the net when it looks beaten: once if it is small, four times for a trophy.</summary>
+        public int LastRuns(float kg) => 1 + (int)(3.01f * Grown(kg));
+        /// <summary>What it has left for the first of those runs, as a share of its fast muscle.</summary>
+        public float LastReserve(float kg) => math.lerp(0.25f, 0.6f, Grown(kg));
 
         // Outline for the skeleton, nose to tail tip: how high and how thick, as shares of length. Null = the outline of the sea bass, or of the flounder for a flat one.
         public double[] HighAt, High, ThickAt, Thick;
@@ -112,7 +123,7 @@ namespace Leviathan.FishSim
             BestPrey = 0.25f, LargestPrey = 0.50f,                                   // [M] Staudinger 2010: 0.25 in choice trials, 0.51 was the largest it got down
             MealShare = 0.045f, DigestHours = 16f, Wariness = 0.35f,                 // [E]
             GapeShare = 0.11f, GrabRadius = 0.07f, JawN = 22f,                       // [E]
-            ThrustN = 14f, WhiteSeconds = 28f, RecoverSeconds = 900f,                // [E]
+            ThrustN = 14f, WhiteSeconds = 28f, RecoverSeconds = 900f, TrophyKg = 4.5f, // [E]; New Jersey anglers call 10 lb a doormat
         };
 
         public const ushort BlackSeaBassId = 8;    // the same number as SpeciesId.BlackSeaBass in the game
@@ -134,7 +145,7 @@ namespace Leviathan.FishSim
             BestPrey = 0.24f, LargestPrey = 0.45f,                                   // [E], for a large mouth: crabs, shrimp, small fish and squid [M] McMahan 2020
             MealShare = 0.045f, DigestHours = 14f, Wariness = 0.22f, Curious = 0.5f, LineShy = 0.4f, // [E]; that adults pick food off the bottom [M] Florida Museum
             GapeShare = 0.17f, GrabRadius = 0.08f, JawN = 27f,                       // [E]: a large mouth, and firmer jaws than a flounder's papery lip
-            ThrustN = 16f, WhiteSeconds = 22f, RecoverSeconds = 800f, RunsAt = 0.3f, // [E]: it answers every steady pull with another dig
+            ThrustN = 16f, WhiteSeconds = 22f, RecoverSeconds = 800f, TrophyKg = 2.3f, RunsAt = 0.3f, // [E]: it answers every steady pull with another dig
         };
 
         public const ushort AtlanticSalmonId = 9;  // the next free number in SpeciesId in the game
@@ -154,11 +165,11 @@ namespace Leviathan.FishSim
             SmellFed = 4.4e-4f, SmellStarved = 4.4e-4f,                              // [E]: with no appetite nothing sharpens its nose for food
             Crawl = 0.15f, Shamble = 1.3f, Glide = 1.0f, Strike = 1.7f, StrikeRange = 0.30f, // [E]
             Burst = 4.1f, BurstGrows = 0.5f,                                         // [M] Colavecchia 1998: 4.13 m/s was the fastest of wild fish of about 50 cm; growth with length [E]
-            TempOpt = 12f, TempWidth = 5.5f, MinOxygen = 3.5f,                         // [E], so that the urge falls from 16 C on and is mostly gone at 20: rod catches in Ireland were best below 16 C, and in Newfoundland fell as the river warmed [M]
+            TempOpt = 12f, TempWidth = 5.5f, MinOxygen = 3.5f,                         // [E], so that the urge falls from 16 C on and is mostly gone at 20: rod catches were best below 16 C in one river study, and in Newfoundland fell as the river warmed [M]
             BestPrey = 0.06f, LargestPrey = 0.3f, MealShare = 0f, DigestHours = 1f, Wariness = 0.3f, LineShy = 0.6f, // [E]
-            Urge = 0.44f, Reach = 1.6f, FlyPace = 0.6f, FreshDays = 5f, LieFlow = 0.3f, TurnSeconds = 0.9f, KeepsFly = 2.2f, // [E]; it lies in about 0.2 m/s, 1.3 m deep and within a metre of a boulder [M] in the Miramichi basin
+            Urge = 0.44f, Reach = 1.6f, FlyPace = 0.6f, FreshDays = 5f, LieFlow = 0.3f, TurnSeconds = 0.9f, KeepsFly = 2.2f, // [E]; it lies in about 0.2 m/s, 1.3 m deep and within a metre of a boulder [M]
             GapeShare = 0.12f, GrabRadius = 0.08f, JawN = 38f, Quick = 2.2f, Power = 2f,                      // [E]
-            ThrustN = 26f, WhiteSeconds = 24f, RecoverSeconds = 700f,                // [E]
+            ThrustN = 26f, WhiteSeconds = 24f, RecoverSeconds = 700f, TrophyKg = 9f,                // [E]
         };
 
         public static FishSpecies Get(ushort id) => id == SummerFlounderId ? SummerFlounder : id == BlackSeaBassId ? BlackSeaBass : id == AtlanticSalmonId ? AtlanticSalmon : null;

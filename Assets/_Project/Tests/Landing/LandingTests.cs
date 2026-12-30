@@ -52,7 +52,7 @@ namespace Leviathan.Tests.Landing
         {
             float Speed()
             {
-                using var s = Beside(); s.Hook(); s.BringUp(); s.Run(60, () => !s.On || s.Told.Contains(LandingEvent.LastRun), s.Lead);
+                using var s = Beside(); s.Hook(); s.Run(120, () => !s.On || s.Told.Contains(LandingEvent.LastRun), s.Fight); // a small fish has one, often before it is beside the boat
                 Assert.IsTrue(s.On && s.Told.Contains(LandingEvent.LastRun), Tell(s)); Assert.IsTrue(s.Lab.Heard(TraceReason.SpookedByBoat) || s.Lab.Heard(TraceReason.SpookedByShadow)); float fast = 0; bool ran = false; s.Run(3, () => !s.On, () => { s.Lead(); fast = math.max(fast, math.length(s.Look().Velocity)); ran |= s.Look().Running; }); Assert.IsTrue(ran); return fast;
             }
             Assert.Greater(Speed(), 0.8f);
@@ -88,7 +88,7 @@ namespace Leviathan.Tests.Landing
             var sizes = new[] { 0.6f, 1.4f, 3f }; var swells = new[] { 3.5f, 5f }; int landed = 0, lost = 0; var said = new string[6];
             System.Threading.Tasks.Parallel.For(0, 6, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 3 }, i =>
             {
-                using var s = Beside(1, 0.35f); s.Period = swells[i % 2]; s.Hook(sizes[i / 2], true); s.BringUp(); double up = s.Now;
+                using var s = Beside(1, 0.35f); s.Period = swells[i % 2]; s.Hook(sizes[i / 2], true); if (how == "haul") s.Rod.Assist &= ~TackleAssist.StopForNet; s.BringUp(); double up = s.Now; // with the help on, the reel won't haul a fish out of the water
                 s.Run(120, () => s.Caught.Count > 0 || !s.On, () =>
                 {
                     s.Lead(); if (how == "haul") { s.Drag = 1; s.Crank = 70; s.Raise = 80; }
@@ -101,7 +101,8 @@ namespace Leviathan.Tests.Landing
 
         [TestCase(false)] [TestCase(true)] public void A_fish_in_the_bag_stays_there_when_the_line_goes(bool recast)
         {
-            using var s = Beside(1.4f, 0.35f); uint id = s.Hook(); s.BringUp(); s.Net.Mate(1, true); s.Run(150, () => s.Told.Contains(LandingEvent.InTheBag) || !s.On, s.Lead); Assert.IsTrue(s.On, Tell(s));
+            // This is about what comes after the bag. In a 4 s swell this very fish gets off before it: about 1 in 24 does.
+            using var s = Beside(1.4f, 0.35f); s.Period = 5; uint id = s.Hook(); s.BringUp(); s.Net.Mate(1, true); s.Run(150, () => s.Told.Contains(LandingEvent.InTheBag) || !s.On, s.Lead); Assert.IsTrue(s.On, Tell(s));
             s.Rod.ResetLine(); if (recast) { s.Raise = 20; s.FreeSpool = true; } s.Run(0.1); Assert.IsFalse(s.Fish.TryGetHookedFish(1, out _), "the rod has nothing on"); Assert.IsTrue(s.On, "the net has"); if (recast) Assert.IsTrue(s.Rod.State != RigState.AtRod);
             s.Run(5, () => s.Caught.Count > 0); Assert.AreEqual(1, s.Caught.Count, Tell(s)); Assert.AreEqual(id, s.Caught[0].FishId); Assert.AreEqual(0, s.Fish.Count); if (recast) Assert.IsTrue(s.Rod.State != RigState.AtRod, "landing it doesn't pull in the next cast");
         }
@@ -116,7 +117,7 @@ namespace Leviathan.Tests.Landing
             var nets = new LandingNetState[1];
             void Check() { if (s.Net.CopyNets(new Span<LandingNetState>(nets)) == 0 || nets[0].InHand == 0) return; var v = nets[0]; for (int k = 0; k < 24; k++) { float a = k * math.PI / 12; var body = v.HoopPosition + SpaceFormulas.Turn(v.HoopRotation, 0.32f * new float3(math.sin(a), 0, math.cos(a))); deepest = math.max(deepest, math.length(s.Hull.Value.WayOut(SpaceFormulas.Out(s.Seat.BodyPosition, s.Seat.BodyRotation, body)))); } }
             s.Run(150, () => s.Caught.Count > 0 || !s.On, () => { s.Lead(); Check(); }); Assert.AreEqual(1, s.Caught.Count, Tell(s)); s.Net.Mate(1, false); int t = 0;
-            s.Run(12, null, () => { t++; s.Want = new NetInput { Held = true, Side = 1.4f * math.sin(t * 0.05f), Out = 0.6f, Lift = 0.5f + 0.5f * math.sin(t * 0.031f) }; Check(); }); Console.WriteLine($"hoop at most {deepest * 1000:F0} mm into the hull"); Assert.Less(deepest, 0.02f); Assert.IsTrue(s.Told.Contains(LandingEvent.Knock));
+            s.Run(12, null, () => { t++; s.Want = new NetInput { Held = true, Side = 1.4f * math.sin(t * 0.05f), Out = 0.85f + 0.5f * math.sin(t * 0.07f), Lift = 0.5f + 0.5f * math.sin(t * 0.031f) }; Check(); }); Console.WriteLine($"hoop at most {deepest * 1000:F0} mm into the hull"); Assert.Less(deepest, 0.02f); Assert.IsTrue(s.Told.Contains(LandingEvent.Knock));
         }
 
         [Test] public void Tells_the_others_where_the_net_is()
