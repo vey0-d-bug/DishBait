@@ -34,7 +34,7 @@ namespace Leviathan.EditorTools
         public static void LidMaps(string item, string fish)
         {
             string d = $"{Raw}/{item}/{fish}"; if (Stale(d + "Eyelid_Mask.png", d + "Body_Mask.png")) { var m = Read(d + "Body_Mask.png"); var px = m.GetPixels32(); for (int k = 0; k < px.Length; k++) px[k].b = 255; /* blue switches the ramp on */ Write(d + "Eyelid_Mask.png", m.width, m.height, px); UnityEngine.Object.DestroyImmediate(m); }
-            foreach (var k in new[] { "BaseColor", "Normal" }) File.Copy($"{d}Body_{k}.png", $"{d}Eyelid_{k}.png", true);
+            foreach (var k in new[] { "BaseColor", "Normal", "CoatNormal" }) if (File.Exists($"{d}Body_{k}.png")) File.Copy($"{d}Body_{k}.png", $"{d}Eyelid_{k}.png", true);
         }
         static Texture2D ramp;
         /// <summary>Darker at the eye, untouched from about half way out. HDRP squares the detail twice, which is undone here.</summary>

@@ -1,0 +1,71 @@
+# python Tools/shadergraph/fishskin.py   Writes Assets/_Project/Shaders/FishSkin.shadergraph: skin with a wet film on top that has its own normal map.
+# It starts from the StackLit sample in Unity's HDRP package, keeps its outputs and settings, and puts one node with our maps in front of them.
+import glob, json, os, uuid
+root = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
+src = glob.glob(os.path.join(root, 'Library/PackageCache/com.unity.render-pipelines.high-definition@*/Samples~/MaterialSamples/Materials/Stacklit/CoatedCarbonFiber_Stacklit.shadergraph'))[0]
+text = open(src, encoding='utf8').read(); dec = json.JSONDecoder(); i = 0; objs = []
+while i < len(text):
+    while i < len(text) and text[i].isspace(): i += 1
+    if i >= len(text): break
+    o, i = dec.raw_decode(text, i); objs.append(o)
+by = {o['m_ObjectId']: o for o in objs}; graph = objs[0]; SG = 'UnityEditor.ShaderGraph.'
+name = uuid.UUID('6f1c1c1e-5b0f-4f43-9d0a-0f1a4c5e7d21'); count = 0
+def new():
+    global count; count += 1; return uuid.uuid5(name, str(count)).hex
+kind = lambda o: o['m_Type'].split('.')[-1]
+# Keep the outputs, the target and its settings.
+drop = {'SurfaceDescription.Anisotropy'}; blocks = {o['m_Name']: o for o in objs if kind(o) == 'BlockNode' and o['m_Name'] not in drop}
+keep = [graph] + [o for o in objs if kind(o) == 'HDTarget' or 'Rendering.HighDefinition.ShaderGraph' in o['m_Type'] and kind(o) != 'HDTarget'] + list(blocks.values()) + [by[s['m_Id']] for b in blocks.values() for s in b['m_Slots']]
+for o in keep:
+    if kind(o) == 'StackLitData': o['m_Anisotropy'] = False; o['m_RecomputeStackPerLight'] = False
+    if kind(o) == 'LightingData': o['m_SpecularAA'] = True
+used = {o['m_ObjectId'] for o in keep}; target = next(o for o in keep if kind(o) == 'HDTarget'); target['m_Datas'] = [d for d in target['m_Datas'] if d['m_Id'] in used]
+
+def value(o, out, id_, what, side, val=None, label=None):
+    v = {'Vector1': 0.0, 'Vector2': {'x': 0.0, 'y': 0.0}, 'Vector3': {'x': 0.0, 'y': 0.0, 'z': 0.0}, 'Vector4': {'x': 0.0, 'y': 0.0, 'z': 0.0, 'w': 0.0}}[what]
+    return {'m_SGVersion': 0, 'm_Type': SG + what + 'MaterialSlot', 'm_ObjectId': new(), 'm_Id': id_, 'm_DisplayName': label or out, 'm_SlotType': side, 'm_Hidden': False, 'm_ShaderOutputName': out, 'm_StageCapability': 3, 'm_Value': v, 'm_DefaultValue': v, 'm_Labels': []}
+def node(type_, title, slots, x, y, **more):
+    return {'m_SGVersion': 0, 'm_Type': SG + type_, 'm_ObjectId': new(), 'm_Group': {'m_Id': ''}, 'm_Name': title, 'm_DrawState': {'m_Expanded': True, 'm_Position': {'serializedVersion': '2', 'x': x, 'y': y, 'width': 200.0, 'height': 34.0}}, 'm_Slots': [{'m_Id': s['m_ObjectId']} for s in slots], 'synonyms': [], 'm_Precision': 0, 'm_PreviewExpanded': False, 'm_DismissedVersion': 0, 'm_PreviewMode': 0, 'm_CustomColors': {'m_SerializableColors': []}, **more}
+def prop(ref, title, type_, **more):
+    return {'m_SGVersion': 1 if type_ == 'Vector1' else 0, 'm_Type': SG + 'Internal.' + type_ + 'ShaderProperty', 'm_ObjectId': new(), 'm_Guid': {'m_GuidSerialized': str(uuid.UUID(new()))}, 'm_Name': title, 'm_DefaultRefNameVersion': 1, 'm_RefNameGeneratedByDisplayName': title, 'm_DefaultReferenceName': ref, 'm_OverrideReferenceName': ref, 'm_GeneratePropertyBlock': True, 'm_UseCustomSlotLabel': False, 'm_CustomSlotLabel': '', 'm_DismissedVersion': 0, 'm_Precision': 0, 'overrideHLSLDeclaration': False, 'hlslDeclarationOverride': 0, 'm_Hidden': False, 'm_PerRendererData': False, 'm_customAttributes': [], **more}
+tex = lambda ref, title, kind_: prop(ref, title, 'Texture2D', m_Value={'m_SerializedTexture': '', 'm_Guid': ''}, isMainTexture=ref == '_BaseColorMap', useTilingAndOffset=False, useTexelSize=True, m_Modifiable=True, m_DefaultType=kind_)
+num = lambda ref, title, v, lo=0.0, hi=1.0: prop(ref, title, 'Vector1', m_Value=v, m_FloatType=1, m_RangeValues={'x': lo, 'y': hi}, m_SliderType=0, m_SliderPower=3.0, m_EnumType=0, m_CSharpEnumString='', m_EnumNames=['Default'], m_EnumValues=[0])
+
+props = [('BaseMap', tex('_BaseColorMap', 'Skin colour', 0)), ('NormalMap', tex('_NormalMap', 'Scales', 3)), ('MaskMap', tex('_MaskMap', 'Metal, occlusion, smoothness', 0)), ('FilmMap', tex('_CoatNormalMap', 'Wet film', 3)),
+    ('ScaleDepth', num('_NormalScale', 'Scale depth', 1.0, 0, 2)), ('FilmDepth', num('_CoatNormalScale', 'Film depth', 1.0, 0, 2)), ('FilmShare', num('_CoatMask', 'Film strength', .3)), ('FilmSmooth', num('_CoatSmoothness', 'Film smoothness', .9)), ('FilmIor', num('_CoatIor', 'Film index of refraction', 1.34, 1, 2)), ('Lid', num('_LidFade', 'Eyelid', 0.0))]
+outs = [('Base', 'Vector3', 'BaseColor'), ('Normal', 'Vector3', 'NormalTS'), ('Metal', 'Vector1', 'Metallic'), ('Occl', 'Vector1', 'Occlusion'), ('Smooth', 'Vector1', 'Smoothness'), ('Film', 'Vector3', 'CoatNormalTS'), ('Share', 'Vector1', 'CoatMask'), ('Gloss', 'Vector1', 'CoatSmoothness'), ('Ior', 'Vector1', 'CoatIor')]
+body = '''float4 c = SAMPLE_TEXTURE2D(BaseMap.tex, BaseMap.samplerstate, UV.xy), m = SAMPLE_TEXTURE2D(MaskMap.tex, MaskMap.samplerstate, UV.xy);
+// An eyelid gets darker towards the eye. Its second coordinates say how close that is: 0 at the eye.
+float dark = lerp(0.42, 1.0, smoothstep(0.0, 0.55, UV1.x));
+Base = c.rgb * lerp(1.0, dark, Lid); Metal = m.r; Occl = m.g; Smooth = m.a;
+Normal = UnpackNormalScale(SAMPLE_TEXTURE2D(NormalMap.tex, NormalMap.samplerstate, UV.xy), ScaleDepth);
+Film = UnpackNormalScale(SAMPLE_TEXTURE2D(FilmMap.tex, FilmMap.samplerstate, UV.xy), FilmDepth);
+Share = FilmShare; Gloss = FilmSmooth; Ior = FilmIor;'''
+made = []; edges = []; fslots = []; link = lambda a, ai, b, bi: edges.append({'m_OutputSlot': {'m_Node': {'m_Id': a}, 'm_SlotId': ai}, 'm_InputSlot': {'m_Node': {'m_Id': b}, 'm_SlotId': bi}})
+pending = []; sid = 0
+for k in range(2):
+    s = value(None, 'UV' if k == 0 else 'UV1', sid, 'Vector4', 0); fslots.append(s); o = value(None, 'Out', 0, 'Vector4', 1); u = node('UVNode', 'UV', [o], -900.0, -200.0 + 130 * k, m_OutputChannel=k); made += [o, u]; pending.append((u['m_ObjectId'], sid)); sid += 1
+for n, (arg, p) in enumerate(props):
+    texture = p['m_Type'].endswith('Texture2DShaderProperty')
+    s = {'m_SGVersion': 0, 'm_Type': SG + 'Texture2DInputMaterialSlot', 'm_ObjectId': new(), 'm_Id': sid, 'm_DisplayName': arg, 'm_SlotType': 0, 'm_Hidden': False, 'm_ShaderOutputName': arg, 'm_StageCapability': 3, 'm_BareResource': False, 'm_Texture': {'m_SerializedTexture': '', 'm_Guid': ''}, 'm_DefaultType': 0} if texture else value(None, arg, sid, 'Vector1', 0)
+    o = {'m_SGVersion': 0, 'm_Type': SG + 'Texture2DMaterialSlot', 'm_ObjectId': new(), 'm_Id': 0, 'm_DisplayName': p['m_Name'], 'm_SlotType': 1, 'm_Hidden': False, 'm_ShaderOutputName': 'Out', 'm_StageCapability': 3, 'm_BareResource': False} if texture else value(None, 'Out', 0, 'Vector1', 1, label=p['m_Name'])
+    q = node('PropertyNode', 'Property', [o], -900.0, 80.0 + 45 * n, m_Property={'m_Id': p['m_ObjectId']}); fslots.append(s); made += [p, o, q]; pending.append((q['m_ObjectId'], sid)); sid += 1
+first = sid
+for k, (out, what, _) in enumerate(outs): fslots.append(value(None, out, first + k, what, 1))
+f = node('CustomFunctionNode', 'FishSkin (Custom Function)', fslots, -480.0, 60.0, m_SourceType=1, m_FunctionName='FishSkin', m_FunctionSource='', m_FunctionSourceUsePragmas=True, m_FunctionBody=body); f['m_SGVersion'] = 1; f['synonyms'] = ['code', 'HLSL']; made += fslots + [f]
+for a, s in pending: link(a, 0, f['m_ObjectId'], s)
+for k, (_, _, block) in enumerate(outs): link(f['m_ObjectId'], first + k, blocks['SurfaceDescription.' + block]['m_ObjectId'], 0)
+
+category = {'m_SGVersion': 0, 'm_Type': SG + 'CategoryData', 'm_ObjectId': new(), 'm_Name': '', 'm_ChildObjectList': [{'m_Id': p['m_ObjectId']} for _, p in props]}; ids = {o['m_ObjectId'] for o in blocks.values()}
+graph.update(m_Properties=[{'m_Id': p['m_ObjectId']} for _, p in props], m_Keywords=[], m_Dropdowns=[], m_CategoryData=[{'m_Id': category['m_ObjectId']}], m_GroupDatas=[], m_StickyNoteDatas=[], m_Edges=edges, m_SubDatas=[], m_Path='Leviathan', m_Nodes=[{'m_Id': o['m_ObjectId']} for o in list(blocks.values()) + [x for x in made if x['m_Type'].endswith('Node')]])
+for c in ('m_VertexContext', 'm_FragmentContext'): graph[c]['m_Blocks'] = [b for b in graph[c]['m_Blocks'] if b['m_Id'] in ids]
+every = keep + made + [category]; have = {o['m_ObjectId'] for o in every}; assert len(have) == len(every), 'an id was used twice'
+def check(x):
+    if isinstance(x, dict):
+        if list(x) == ['m_Id'] and x['m_Id'] and x['m_Id'] not in have: raise SystemExit('missing object ' + x['m_Id'])
+        for v in x.values(): check(v)
+    elif isinstance(x, list):
+        for v in x: check(v)
+for o in every: check(o)
+out = os.path.join(root, 'Assets/_Project/Shaders/FishSkin.shadergraph') if 'FISHSKIN_OUT' not in os.environ else os.environ['FISHSKIN_OUT']
+open(out, 'w', encoding='utf8', newline='\n').write('\n\n'.join(json.dumps(o, indent=4) for o in every) + '\n'); print(len(every), 'objects,', len(edges), 'links ->', os.path.basename(out))

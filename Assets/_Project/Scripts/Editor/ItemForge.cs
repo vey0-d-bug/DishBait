@@ -31,9 +31,20 @@ namespace Leviathan.EditorTools
             Texture2D T(string k) => AssetDatabase.LoadAssetAtPath<Texture2D>($"{Dir}/{item}/{name}_{k}.png"); bool lid = name.EndsWith("Eyelid"), clear = name.EndsWith("Cornea") || name is "LureLip" or "RigLine", fish = item is "RainbowTrout" or "SummerFlounder";
             if (T("BaseColor") == null) throw new Exception($"no texture for {name} in {item}"); m.SetTexture("_BaseColorMap", T("BaseColor")); m.SetTexture("_NormalMap", T("Normal")); m.SetTexture("_MaskMap", T("Mask")); m.SetFloat("_NormalScale", 1); m.SetFloat("_Metallic", 1); m.SetFloat("_MetallicRemapMax", 1); m.SetFloat("_SmoothnessRemapMin", 0); m.SetFloat("_SmoothnessRemapMax", 1); m.SetColor("_BaseColor", Color.white);
             if (clear) { HDMaterial.SetSurfaceType(m, true); m.SetColor("_BaseColor", new Color(1, 1, 1, name.EndsWith("Cornea") ? .03f : .38f)); m.SetFloat("_EnableBlendModePreserveSpecularLighting", 1); }
-            if (lid) { HDMaterial.SetSurfaceType(m, false); EyeForge.LidMaterial(m, Dir); } if (fish && !clear) m.SetFloat("_CoatMask", name.EndsWith("Body") || lid ? .75f : name.EndsWith("Eye") || name.EndsWith("Eye2") ? 1f : .5f); if (name.EndsWith("Fins") || name == "RigBait") m.SetFloat("_DoubleSidedEnable", 1);
+            if (fish && T("CoatNormal") != null) return mats[name] = WetSkin(m, item, lid, T("CoatNormal"));
+            if (m.shader.name != "HDRP/Lit") m.shader = Shader.Find("HDRP/Lit"); if (lid) { HDMaterial.SetSurfaceType(m, false); EyeForge.LidMaterial(m, Dir); } if (fish && !clear) m.SetFloat("_CoatMask", name.EndsWith("Body") || lid ? .75f : name.EndsWith("Eye") || name.EndsWith("Eye2") ? 1f : .5f); if (name.EndsWith("Fins") || name == "RigBait") m.SetFloat("_DoubleSidedEnable", 1);
             if (name.StartsWith("NetCard")) { HDMaterial.SetAlphaClipping(m, true); HDMaterial.SetAlphaCutoff(m, .4f); m.SetFloat("_DoubleSidedEnable", 1); } // the mesh of the farthest detail level is a picture of twine
             m.enableInstancing = true; HDMaterial.ValidateMaterial(m); EditorUtility.SetDirty(m); return mats[name] = m;
+        }
+        /// <summary>
+        /// Fish with the second skin: scales below, and a film of slime on top that has wrinkles of its own. Plain Lit gives its coat no normal map, so this is StackLit, made by Tools/shadergraph/fishskin.py.
+        /// The lids get the same material, or they would shine differently from the head around them.
+        /// </summary>
+        static Material WetSkin(Material m, string item, bool lid, Texture2D film)
+        {
+            var shader = AssetDatabase.LoadAssetAtPath<Shader>("Assets/_Project/Shaders/FishSkin.shadergraph"); if (shader == null) throw new Exception("FishSkin.shadergraph did not import"); Texture c = m.GetTexture("_BaseColorMap"), n = m.GetTexture("_NormalMap"), k = m.GetTexture("_MaskMap"); bool trout = item == "RainbowTrout";
+            m.shader = shader; m.SetTexture("_BaseColorMap", c); m.SetTexture("_NormalMap", n); m.SetTexture("_MaskMap", k); m.SetTexture("_CoatNormalMap", film); m.SetFloat("_NormalScale", 1); m.SetFloat("_CoatNormalScale", trout ? 1 : .8f); m.SetFloat("_CoatMask", trout ? .30f : .55f); m.SetFloat("_CoatSmoothness", trout ? .90f : .87f); m.SetFloat("_CoatIor", 1.34f); m.SetFloat("_LidFade", lid ? 1 : 0);
+            m.enableInstancing = true; HDMaterial.ValidateMaterial(m); EditorUtility.SetDirty(m); return m;
         }
         /// <summary>A recolored copy. Made once and then updated in place: deleting and remaking it would leave every earlier user without a material.</summary>
         static Material Tint(string from, string name, Color c) { if (mats.TryGetValue(name, out var had)) return had; string p = $"{Dir}/M_{name}.mat"; var m = AssetDatabase.LoadAssetAtPath<Material>(p); if (m == null) { m = new Material(mats[from]); AssetDatabase.CreateAsset(m, p); } else m.CopyPropertiesFromMaterial(mats[from]); m.SetColor("_BaseColor", c); HDMaterial.ValidateMaterial(m); EditorUtility.SetDirty(m); return mats[name] = m; }
