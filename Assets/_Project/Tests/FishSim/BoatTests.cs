@@ -11,7 +11,28 @@ namespace Leviathan.Tests.FishSim
     /// <summary>A boat overhead, in the reef's own water. Nothing hides the boat from the fish: what counts is whether it makes it out, and whether what it sees is sudden.</summary>
     public class BoatTests
     {
-        static readonly FishSpecies F = FishSpecies.SummerFlounder; public const float ClearDay = 1.5f, MurkyDay = 3.3f, Glass = 0; // Glass: the test sea's own water, in which a landing test first saw flounder flee at 9 m
+        static readonly FishSpecies F = FishSpecies.SummerFlounder; public const float ClearDay = 1.1f, MurkyDay = 3.3f, Glass = 0; // ClearDay: WaterLayers.DryNtu of workstream 01, 1.5 until 30 December 2026. Glass: the test sea's own water, in which a landing test first saw flounder flee at 9 m
+
+        /// <summary>40 different sea bass, one at a time, beside a block as big as a subway car. The rig comes past it at a distance from its side, under a boat or under nothing.</summary>
+        static (int took, int spooked, float seen) DriftBass(float depth, float ntu, bool boat, float off = 1.5f, float speed = 0.3f)
+        {
+            var B = FishSpecies.BlackSeaBass; int took = 0, spooked = 0; float most = 0;
+            for (uint i = 0; i < 40; i++)
+            {
+                var w = new FishLab { DepthM = depth, JerseyNtu = ntu, Tide = 0.15f }; w.Wrecks.Add((new float3(0, -depth + 1.35f, 0), new float3(1.33f, 1.38f, 7.8f))); w.Fish.Add(B, 0.4f + 0.04f * i, new float3(2.4f, -depth + 0.6f + 0.04f * i, 0), 1000 + i * 17); float x = 1.33f + off;
+                w.Baits.Add(new Bait { Rig = Bait.Squid(), Path = t => new float3(x, -depth + 0.3f, -8 + speed * (float)t), Wobble = 1.2f, LineSeen = 0.15f, Smells = true }); w.Lines[1] = new FishLab.Line { RodTip = new float3(x, 2, 0) };
+                void Move() { float z = -8 + speed * (float)w.Now, heave = 0.2f * math.sin((float)w.Now * 1.5f); var v = new float3(0, 0.3f * math.cos((float)w.Now * 1.5f), speed); w.Boats.Clear(); w.People.Clear(); w.Boats.Add(new BoatState { Position = new float3(x, heave, z), Velocity = v }); w.People.Add(new AnglerPresence { HeadPosition = new float3(x + 0.8f, 2.4f + heave, z), Velocity = v, ShadowPoint = new float3(x + 0.7f, 0, z + 1.3f), OnBoat = 1 }); }
+                if (boat) Move(); w.Run(18 / speed, () => { if (boat) Move(); return w.Heard(TraceReason.Took); });
+                if (w.Heard(TraceReason.Took)) took++; var fright = w.Said.All.Where(s => s.Reason == TraceReason.SpookedByBoat || s.Reason == TraceReason.SpookedByShadow).ToList(); if (fright.Count > 0) { spooked++; most = math.max(most, fright.Max(s => s.Signal)); }
+            }
+            return (took, spooked, most);
+        }
+        [Test] public void SeaBassBiteUnderADriftingBoat()
+        {
+            var cells = new List<(float depth, float ntu, bool boat)>(); foreach (float ntu in new[] { ClearDay, MurkyDay }) foreach (float depth in new[] { 12f, 15f, 20f }) foreach (bool boat in new[] { false, true }) cells.Add((depth, ntu, boat));
+            var got = new (int took, int spooked, float seen)[cells.Count]; System.Threading.Tasks.Parallel.For(0, cells.Count, i => got[i] = DriftBass(cells[i].depth, cells[i].ntu, cells[i].boat));
+            for (int i = 0; i < cells.Count; i += 2) { TestContext.WriteLine($"sea bass, {cells[i].ntu} NTU, {cells[i].depth} m: no boat {got[i].took,2} of 40, under a boat {got[i + 1].took,2}, frightened {got[i + 1].spooked,2} (boat up to {got[i + 1].seen:F1} times what it needs to see)"); Assert.Greater(got[i + 1].took, 20); Assert.GreaterOrEqual(got[i + 1].took, got[i].took - 2); }
+        }
 
         /// <summary>40 different flounder, one at a time. A boat drifts over each with a squid strip straight below it, an angler standing on deck.</summary>
         static (int took, int spooked, float seen) Drift(float depth, float ntu, bool boat, float speed = 0.3f, int fish = 40)
