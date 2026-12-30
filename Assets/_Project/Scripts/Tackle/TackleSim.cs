@@ -7,7 +7,7 @@ namespace Leviathan.Tackle
 {
     public enum RigState : byte { /** Hanging under the rod tip. */ AtRod, /** Let go and not back yet. */ Out, /** The line parted and the rig is gone. */ Lost }
     public enum TackleEvent : byte { LetGo, Splash, Bottom, Snagged, Freed, SinkerLost, RigLost, RodBroke, Tangled, TangleCleared, Back, Reset }
-    [Flags] public enum TackleAssist : byte { None = 0, /** An expert thumb: the spool never outruns the line. */ NoTangles = 1, /** The angler feels the sinker leave the bottom and gives a little line, as the game does today. */ KeepBottom = 2 }
+    [Flags] public enum TackleAssist : byte { None = 0, /** An expert thumb: the spool never outruns the line. */ NoTangles = 1, /** The angler feels the sinker leave the bottom and gives a little line, as the game does today. */ KeepBottom = 2, /** With a fish on, the hand stops winding while there is still enough line out to lead the fish to the net. */ StopForNet = 4 }
 
     /// <summary>
     /// One angler's rod, reel, line and rig. Runs on the PC of the player who holds the rod; AI anglers run on the host with Light detail, which is the same physics on fewer nodes.
@@ -16,7 +16,7 @@ namespace Leviathan.Tackle
     public sealed unsafe class TackleSim : IDisposable
     {
         const double Far = -1e6, PinStiff = 1e8, SnagStiff = 4000, TopSpeed = 0.35;
-        public readonly uint AnglerId; public readonly bool Light; public TackleSetup Setup { get; private set; } public TackleAssist Assist = TackleAssist.KeepBottom;
+        public readonly uint AnglerId; public readonly bool Light; public TackleSetup Setup { get; private set; } public TackleAssist Assist = TackleAssist.KeepBottom | TackleAssist.StopForNet;
         IntPtr block; CoreData* c; readonly double[] wear = new double[CoreData.MaxNodes], strength = new double[CoreData.MaxNodes]; readonly double[] held = new double[4]; readonly double3[] opens = new double3[4]; readonly double[] freeFor = new double[4];
         readonly float3[] ask = new float3[CoreData.MaxNodes * 2 + 2]; readonly SolidSample[] solidTold = new SolidSample[CoreData.MaxNodes * 2 + 2]; SubstrateId solidKind = SubstrateId.ArtificialReef; readonly WaterColumnSample[] told = new WaterColumnSample[CoreData.MaxNodes + 16];
         readonly double[] bedY = new double[CoreData.MaxNodes]; readonly double2[] bedSlope = new double2[CoreData.MaxNodes], bedAt = new double2[CoreData.MaxNodes];
@@ -226,6 +226,8 @@ namespace Leviathan.Tackle
             Readings(time, h, input, mouth, sinkerWas, sounds, touch);
         }
 
+        /// <summary>Line left beyond the tip for the net, in rod lengths. With less, a raised rod lifts the fish out of the water and a lowered one holds it out of the net's reach. [E]</summary>
+        public const double NetLine = 1.3;
         /// <summary>Spool, clutch and handle. Decides whether the spool turns, then solves the step.</summary>
         void Reel(in AnglerControlInput input, double h)
         {
@@ -235,7 +237,7 @@ namespace Leviathan.Tackle
             double kinetic = (free ? reel.BearingTorque + math.saturate(input.BrakeDial) * reel.BrakeTorque : washers) / r + thumb / r, still = kinetic * (free ? 1.05 : reel.StaticOverKinetic);
 
             // The handle. A hand slows as the load grows, and eases off before the swivel reaches the tip.
-            double shortest = c->PathLength + 0.15, room = c->Top == CoreData.Swivel ? c->S - shortest : LineOut - 0.15; double wish = free ? 0 : math.max(0, input.CrankRpm) / 60 * reel.GearRatio * 2 * math.PI_DBL * r;
+            double shortest = c->PathLength + 0.15, room = c->Top == CoreData.Swivel ? c->S - shortest : LineOut - 0.15; if (HasFish && (Assist & TackleAssist.StopForNet) != 0) room = math.min(room, LineOut - NetLine * Setup.Rod.Length); double wish = free ? 0 : math.max(0, input.CrankRpm) / 60 * reel.GearRatio * 2 * math.PI_DBL * r;
             wish *= math.saturate(1.15 * (1 - c->ReelTension * r * reel.GearRatio / reel.GearEfficiency / reel.HandTorque)); wish = math.min(wish, math.sqrt(math.max(0, 2 * 2.5 * room))); gearSpeed += math.clamp(wish - gearSpeed, -60 * h, 25 * h); double gear = -math.min(gearSpeed, math.max(0, room) / h);
             if (TangleTurns > 0) { TangleTurns -= h * 2.5; if (TangleTurns <= 0) { TangleTurns = 0; loose = 0; Raise(TackleEvent.TangleCleared); } }
             blocked = TangleTurns > 0 || outNow >= reel.Capacity; double floor = free ? 0 : gear;

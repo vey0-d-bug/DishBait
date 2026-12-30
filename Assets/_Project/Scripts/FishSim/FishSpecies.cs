@@ -68,6 +68,17 @@ namespace Leviathan.FishSim
         public float RunsAt = 1.1f;               // how hard a steady pull sets off the next run, as a share of 6 N per kg^(2/3)
         public float WhiteSeconds;                // full effort until the fast muscle is empty
         public float RecoverSeconds;              // to refill it in water with plenty of oxygen
+        public float TrophyKg;                    // a fish worth telling about. How long a hooked fish lasts goes by this, see Stamina
+
+        // On the hook only. A small fish is beaten soon, a big one lasts: fast muscle grows with the body faster than the push it needs does. A free fish keeps WhiteSeconds, so bites don't change. [E]
+        /// <summary>How long the muscles of a hooked fish last, as a share of WhiteSeconds.</summary>
+        public float Stamina(float kg) => math.clamp(kg / (0.6f * TrophyKg), 0.35f, 1.9f);
+        /// <summary>0 for a small fish, 1 for a trophy.</summary>
+        public float Grown(float kg) => math.saturate((kg / TrophyKg - 0.3f) / 0.65f);
+        /// <summary>How often it still runs from the boat or the net when it looks beaten: once if it is small, four times for a trophy.</summary>
+        public int LastRuns(float kg) => 1 + (int)(3.01f * Grown(kg));
+        /// <summary>What it has left for the first of those runs, as a share of its fast muscle.</summary>
+        public float LastReserve(float kg) => math.lerp(0.25f, 0.6f, Grown(kg));
 
         public float LengthFor(float kg) => math.pow(kg / LengthCoeff, 1f / 3f);
         float3 bandsA, bandsB;
@@ -95,7 +106,7 @@ namespace Leviathan.FishSim
             BestPrey = 0.25f, LargestPrey = 0.50f,                                   // [M] Staudinger 2010: 0.25 in choice trials, 0.51 was the largest it got down
             MealShare = 0.045f, DigestHours = 16f, Wariness = 0.35f,                 // [E]
             GapeShare = 0.11f, GrabRadius = 0.07f, JawN = 22f,                       // [E]
-            ThrustN = 14f, WhiteSeconds = 28f, RecoverSeconds = 900f,                // [E]
+            ThrustN = 14f, WhiteSeconds = 28f, RecoverSeconds = 900f, TrophyKg = 4.5f, // [E]; New Jersey anglers call 10 lb a doormat
         };
 
         public const ushort BlackSeaBassId = 8;    // the same number as SpeciesId.BlackSeaBass in the game
@@ -117,7 +128,7 @@ namespace Leviathan.FishSim
             BestPrey = 0.24f, LargestPrey = 0.45f,                                   // [E], for a large mouth: crabs, shrimp, small fish and squid [M] McMahan 2020
             MealShare = 0.045f, DigestHours = 14f, Wariness = 0.22f, Curious = 0.5f, LineShy = 0.4f, // [E]; that adults pick food off the bottom [M] Florida Museum
             GapeShare = 0.17f, GrabRadius = 0.08f, JawN = 27f,                       // [E]: a large mouth, and firmer jaws than a flounder's papery lip
-            ThrustN = 16f, WhiteSeconds = 22f, RecoverSeconds = 800f, RunsAt = 0.3f, // [E]: it answers every steady pull with another dig
+            ThrustN = 16f, WhiteSeconds = 22f, RecoverSeconds = 800f, TrophyKg = 2.3f, RunsAt = 0.3f, // [E]: it answers every steady pull with another dig
         };
 
         public static FishSpecies Get(ushort id) => id == SummerFlounderId ? SummerFlounder : id == BlackSeaBassId ? BlackSeaBass : null;

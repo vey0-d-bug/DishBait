@@ -211,14 +211,14 @@ namespace Leviathan.FishSim
         {
             ref var f = ref a.F; var s = a.Kind; if (!a.HasBones) return new FishToTackle { Time = pull.Time, FishId = f.Id, AnglerId = f.AnglerId, MouthPosition = f.Pos + f.Forward * (0.47f * f.Length), MouthVelocity = f.Vel, MassKg = f.Kg, Contact = f.Contact };
             if (a.Micro++ % SimRates.MicroPerMeso == 0) a.Here = world.Water.Sample(f.Pos); float side = a.Last.HeadSideSpeed;
-            TraceReason why = default; float signal = 0, threshold = 0; bool bagged = a.HasNet && a.Hold.Bagged, scared = Scare(a, pull.Time);
+            TraceReason why = default; float signal = 0, threshold = 0; bool bagged = a.HasNet && a.Hold.Bagged, scared = Scare(a, pull.Time, out bool jabbed);
             var felt = pull; felt.LineTensionN += a.Knocked; a.Knocked = 0; bool changed = !bagged && Mouth.Step(s, ref f, felt, side, dt, out why, out signal, out threshold, a.Last.Wet); // in the bag it no longer matters whether the hook holds
             if (changed)
             {
                 Tell(a, new Verdict { Reason = why, Sense = why == TraceReason.Spat && threshold == signal ? SenseChannel.Taste : SenseChannel.Touch, Signal = signal, Threshold = threshold, Token = f.BaitToken }, pull.Time);
                 if (f.Contact == HookContact.Hooked) { f.Activity = FishActivity.Hooked; f.Held = 0; f.Running = 0; world.Odors.Post(new OdorPuffEmit { Time = pull.Time, Origin = a.Last.Mouth, Concentration = 0.2f, DecayRate = 0.02f, Compound = CompoundProfile.AlarmSubstance }); }
             }
-            bool on = OnHook(f.Contact); var wish = Fight.Step(s, ref f, pull, a.Last.MusclePower, a.Here.DissolvedOxygenMgL, math.max(0f, -f.Pos.y), dt, scared, bagged);
+            bool on = OnHook(f.Contact); var wish = Fight.Step(s, ref f, pull, a.Last.MusclePower, a.Here.DissolvedOxygenMgL, math.max(0f, -f.Pos.y), dt, scared, bagged, jabbed);
             var input = new SpineInput { LineN = on ? math.normalizesafe(pull.LineDirection) * math.clamp(pull.LineTensionN, 0f, 1.5f * Mouth.Strength(s, f)) : default, Flow = a.Here.Flow, Toward = wish.Toward, Speed = wish.Speed, Strength = wish.Strength * f.Vigour, Shake = wish.Shake, SurfaceY = world.Surface.Sample(f.Pos.x, f.Pos.z, pull.Time).Height, BottomY = -a.Here.Depth };
             Walls(a, ref input); if (a.HasNet) Net(a, ref input, pull, dt);
             var was = a.Last; a.Last = Spine.Step(ref a.Bones, a.Shape, input, dt); if (!math.isfinite(math.csum(a.Last.Centre) + math.csum(a.Last.Velocity)) || math.length(a.Last.Velocity) > 25f) { a.Bones = SpineState.At(was.Mouth, was.Forward, was.Up, default, !s.Flat); a.Last = was; a.Last.Velocity = default; Resets++; }
@@ -252,17 +252,19 @@ namespace Leviathan.FishSim
         /// What frightens a tired fish into one more run: the shape of the boat or of a person overhead, as soon as its eyes make it out within a few metres, and the touch of the net.
         /// Told once for each. A fish that isn't tired yet runs anyway, so the sight of the boat counts from when it is. Looking is done 20 times a second.
         /// </summary>
-        bool Scare(Agent a, double time)
+        bool Scare(Agent a, double time, out bool jabbed)
         {
+            jabbed = false;
             ref var f = ref a.F; if (f.Contact != HookContact.Hooked || time < f.HookedAt + 1.0) return false;
-            if (a.NetTouch) { a.NetTouch = false; if (!a.TouchTold) { a.TouchTold = true; return true; } } else if (a.TouchTold && f.Running != 1) a.TouchTold = false; // once per touch, and again only after that run is over
-            if (a.SawBoat || f.White > Fight.LastReserve || a.Micro % (SimRates.MicroHz / SimRates.FishBrainMaxHz) != 0 || f.Pos.y < -SeeBoatFrom) return false;
+            if (a.NetTouch) { a.NetTouch = false; if (!a.TouchTold) { a.TouchTold = true; jabbed = true; return true; } } else if (a.TouchTold && f.Running != 1) a.TouchTold = false; // once per touch, and again only after that run is over
+            if (a.SawBoat && f.Running != 1 && f.Pos.y < -SeeBoatAgain) a.SawBoat = false; // it got away from the boat, and is led back to it
+            if (a.SawBoat || f.White > a.Kind.LastReserve(f.Kg) || a.Micro % (SimRates.MicroHz / SimRates.FishBrainMaxHz) != 0 || f.Pos.y < -SeeBoatFrom) return false;
             float3 eye = f.Pos + f.Forward * (0.40f * f.Length); float best = 0; bool boat = false;
             for (int i = 0; i < boatCount; i++) { float3 hull = boats[i].Position + new float3(0, -0.35f, 0); float r = math.distance(hull, eye); if (r > SeeBoatFrom * 1.5f) continue; float v = Senses.Silhouette(a.Kind, world.Optics.Query(hull, eye), r, HullArea, false); if (v > best) { best = v; boat = true; } }
             for (int i = 0; i < anglerCount; i++) { float3 head = anglers[i].HeadPosition; float r = math.distance(head, eye); if (r > SeeBoatFrom * 1.5f) continue; float v = Senses.Silhouette(a.Kind, world.Optics.Query(head, eye), r, PersonArea, true); if (v > best) { best = v; boat = false; } }
             if (best <= 1f) return false; a.SawBoat = true; Tell(a, new Verdict { Reason = boat ? TraceReason.SpookedByBoat : TraceReason.SpookedByShadow, Sense = SenseChannel.Sight, Signal = best, Threshold = 1f, Token = f.BaitToken }, time); return true;
         }
-        const float SeeBoatFrom = 4f; // m. A fish that fights deeper has other worries [E]
+        const float SeeBoatAgain = 2.5f, SeeBoatFrom = 4f; // m. A fish that fights deeper has other worries [E]
 
         /// <summary>Mesh is a wall like steel, only that it moves and has an opening. Where both are near, the closer one counts.</summary>
         void Net(Agent a, ref SpineInput input, in TackleToFish pull, float dt)
