@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Leviathan.Contracts;
 using Leviathan.Core;
 using Leviathan.Tackle;
@@ -61,7 +62,7 @@ namespace Leviathan.Client
         // ---- flatfish ----
         // Average colour of the sands (Tools/blender/seasand.py) and of a flounder's upper side as it is painted, all linear. A summer flounder takes on how bright and how brown the bottom is.
         static readonly Vector3 OnSand = new(.215f, .186f, .136f), OnGravel = new(.235f, .198f, .146f), OnSilt = new(.112f, .100f, .074f), Skin = new(.197f, .139f, .077f);
-        static readonly int Tint = Shader.PropertyToID("_BaseColor"); Vector3 dress = Vector3.one; bool dressed; Renderer[] skins; MaterialPropertyBlock block;
+        static readonly int Tint = Shader.PropertyToID("_BaseColor"); Vector3 dress = Vector3.one; bool dressed; List<(Renderer r, int slot, Color own)> skin; MaterialPropertyBlock block;
 
         /// <summary>
         /// A flatfish on the bottom lies on the sand as it is: tilted with the ripple under it, not flat across the crests. And its skin slowly takes on the shade of the ground.
@@ -79,8 +80,12 @@ namespace Leviathan.Client
             if (Species != SpeciesId.SummerFlounder) return;
             var kind = ground.At(at.x, at.z); Vector3 floor = kind == SubstrateId.Silt ? OnSilt : kind == SubstrateId.Gravel ? OnGravel : OnSand; float M(float a, float b) => Mathf.Clamp(a / b, .4f, 1.8f);
             Vector3 want = Vector3.Lerp(new Vector3(M(floor.x, Skin.x), M(floor.y, Skin.y), M(floor.z, Skin.z)), Vector3.one, (off - .3f) / .9f); dress = dressed ? Vector3.Lerp(dress, want, 1 - Mathf.Exp(-dt / (off > .3f ? 8f : 40f))) : want; dressed = true;
-            skins ??= Array.FindAll(GetComponentsInChildren<Renderer>(true), r => !r.name.Contains("ball") && !r.name.Contains("Eye")); block ??= new MaterialPropertyBlock();
-            foreach (var r in skins) { r.GetPropertyBlock(block); block.SetColor(Tint, new Color(dress.x, dress.y, dress.z).gamma); r.SetPropertyBlock(block); }
+            if (skin == null)
+            {   // body and fins, not the eyes and the mouth
+                skin = new List<(Renderer, int, Color)>(); block = new MaterialPropertyBlock();
+                foreach (var r in GetComponentsInChildren<Renderer>(true)) { var m = r.sharedMaterials; for (int i = 0; i < m.Length; i++) if (m[i] != null && m[i].HasProperty(Tint) && (m[i].name.Contains("Body") || m[i].name.Contains("Fin") || m[i].name.Contains("FishFlounder"))) skin.Add((r, i, m[i].GetColor(Tint).linear)); }
+            }
+            foreach (var (r, slot, own) in skin) { r.GetPropertyBlock(block, slot); block.SetColor(Tint, new Color(own.r * dress.x, own.g * dress.y, own.b * dress.z, own.a).gamma); r.SetPropertyBlock(block, slot); }
         }
 
         /// <summary>The simulation has fewer joints than the model or more, so each bone takes its share of the joints that lie along it. The whole bend stays the same.</summary>
