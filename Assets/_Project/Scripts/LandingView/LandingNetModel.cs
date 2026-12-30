@@ -23,6 +23,7 @@ namespace Leviathan.Landing
         public void Show(in NetView net, bool hasFish, in HookedView fish, float surface, float3 flow, float dt)
         {
             if (bag == null) bag = new BagCloth(); if (!gameObject.activeSelf) gameObject.SetActive(true); bag.Step(net, hasFish, fish, surface, flow, dt);
+            transform.position = net.Hoop; // the levels of detail go by this place, and by the origin the net would be out of sight
             Root.SetPositionAndRotation(net.Hoop, (Quaternion)net.Rotation * RootRest);
             for (int r = 1; r < BagCloth.Rows; r++) for (int c = 0; c < BagCloth.Columns; c++) { int i = (r - 1) * BagCloth.Columns + c; bag.Bone(r, c, out var at, out var turn); Bones[i].SetPositionAndRotation(at, (Quaternion)turn * Rest[i]); }
             wetFor = net.Hoop.y < surface ? DriesIn : Mathf.Max(0f, wetFor - dt); if (wetFor > 0f != wet) Soak(!wet);

@@ -74,10 +74,13 @@ namespace Leviathan.Client
         public Vector3 RodButt { get; private set; } public Quaternion RodTurn { get; private set; } = Quaternion.identity;
         const float LowRod = 15, HighRod = 78, RestLift = .45f; float reefLift = RestLift, liftSpeed;
 
-        /// <summary>The right button raises the rod and Ctrl lowers it, for as long as they are held. A quick press is a jig, or a strike. The rod does not follow the view up and down.</summary>
+        /// <summary>
+        /// The right button raises the rod and Ctrl lowers it, for as long as they are held. A quick press is a jig, or a strike. The rod does not follow the view up and down.
+        /// With a fish beside the boat it stays where it is left and moves slowly, so that the head can be led over the net. With the rig hanging at the tip it goes up gently, or the sinker would swing itself off.
+        /// </summary>
         void HoldReefRod(float dt, in PlayerControls c)
         {
-            float want = c.Pump ? 1 : c.Lower ? 0 : RestLift; reefLift = Mathf.SmoothDamp(reefLift, want, ref liftSpeed, want > reefLift ? .075f : .16f, 9, dt); Quaternion flat = Quaternion.Euler(0, Yaw + rodTurn.x, 0); RodTurn = flat * Quaternion.Euler(-Mathf.Lerp(LowRod, HighRod, reefLift), 0, 0); RodButt = Shoulders + flat * GripPos;
+            float want = c.Pump ? 1 : c.Lower ? 0 : RestLift; if (app.Reef.FishBeside) { reefLift = Mathf.Clamp01(reefLift + ((c.Pump ? 1 : 0) - (c.Lower ? 1 : 0)) * .48f * dt); liftSpeed = 0; } else reefLift = Mathf.SmoothDamp(reefLift, want, ref liftSpeed, app.Reef.Rod.State != RigState.Out ? .30f : want > reefLift ? .075f : .16f, 9, dt); Quaternion flat = Quaternion.Euler(0, Yaw + rodTurn.x, 0); RodTurn = flat * Quaternion.Euler(-Mathf.Lerp(LowRod, HighRod, reefLift), 0, 0); RodButt = Shoulders + flat * GripPos;
         }
 
         /// <summary>Draws hands, rod and line after the simulation has moved.</summary>

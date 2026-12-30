@@ -36,6 +36,8 @@ namespace Leviathan.Client
         public FishState? Caught => caught != null ? shown : null;
         /// <summary>The player holds the landing net: the mouse moves the hoop, not the view.</summary>
         public bool NetInHand => On && netHands.Now.Held;
+        /// <summary>A hooked fish is close enough to lead it over the net.</summary>
+        public bool FishBeside => hooked && Rod.State == RigState.Out && Rod.LineOut < 5;
         /// <summary>Where the hands want the net to be.</summary>
         public NetInput NetWish => netHands.Now;
         public TackleSim Rod => Sim.Rods.Find(me);
@@ -49,7 +51,7 @@ namespace Leviathan.Client
             Replay = new ReplayView(Sim.Feel, a.Hud.Root, "[Y] What happened?"); Panel = new FeelPanel(devices); a.Hud.AddReef(this); Sim.Net.Raised += OnNet; Sim.Net.Landed += OnLanded; Wrecks(); Stock();
         }
 
-        static int Helpers { get { var a = Environment.GetCommandLineArgs(); int i = Array.IndexOf(a, "-rodhelpers"); return i >= 0 && i + 1 < a.Length && int.TryParse(a[i + 1], out int n) ? Mathf.Clamp(n, 0, 8) : 3; } }
+        static int Helpers { get { var a = Environment.GetCommandLineArgs(); int i = Array.IndexOf(a, "-rodhelpers"); return i >= 0 && i + 1 < a.Length && int.TryParse(a[i + 1], out int n) ? Mathf.Clamp(n, 0, 8) : 0; /* 17 rods take 1.15 ms a tick on one thread, within the limit of 1.5 */ } }
 
         // ---- when it runs --------------------------------------------------------------------------------------------------
 
@@ -77,11 +79,11 @@ namespace Leviathan.Client
         }
         void Stop()
         {
-            On = false; ReefHaze.NoWater(); open = hooked = false; netHands.Read(default, 0); Sim.SetNet(me, default); Rod?.ResetLine(); foreach (var id2 in new List<uint>(others.Keys)) Leave(id2); if (net != null) net.Hide(); foreach (var f in drawn.Values) UnityEngine.Object.Destroy(f.gameObject); drawn.Clear(); app.Player.LineOff(); uint id = me; app.Server?.Run(w => { if (w.Players.TryGetValue(id, out var p)) p.Session.RunElsewhere(false); });
+            On = false; ReefHaze.NoWater(); open = hooked = false; netHands.Read(default, 0); Sim.SetNet(me, default); Rod?.ResetLine(); foreach (var id2 in new List<uint>(others.Keys)) Leave(id2); if (net != null) net.Hide(); foreach (var f in drawn.Values) UnityEngine.Object.Destroy(f.gameObject); drawn.Clear(); if (app.Player != null) app.Player.LineOff(); uint id = me; app.Server?.Run(w => { if (w.Players.TryGetValue(id, out var p)) p.Session.RunElsewhere(false); });
         }
         public void Dispose()
         {
-            if (On) Stop(); app.Hud.RemoveReef(this); gpu.Dispose(); sea.Dispose(); if (devices != null) UnityEngine.Object.Destroy(devices.gameObject); Sim.Dispose(); UnityEngine.Object.Destroy(root.gameObject);
+            if (On) Stop(); if (app.Hud != null) app.Hud.RemoveReef(this); gpu.Dispose(); sea.Dispose(); if (devices != null) UnityEngine.Object.Destroy(devices.gameObject); Sim.Dispose(); UnityEngine.Object.Destroy(root.gameObject);
         }
 
         /// <summary>The kinds of fish that have the new senses. Another kind is one more line here and in FishSpecies.</summary>
