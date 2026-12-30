@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Runs the game's own sonar code, C# and shader, on any computer without Unity or a graphics card. See README.md. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework><LangVersion>9.0</LangVersion><AllowUnsafeBlocks>true</AllowUnsafeBlocks><Nullable>disable</Nullable><ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems><IsPackable>false</IsPackable><NoWarn>CS0649;CS0169;CS0414</NoWarn><DefineConstants>$(DefineConstants);OUTSIDE_UNITY</DefineConstants>
+    <BaseIntermediateOutputPath>/tmp/sonar-obj/</BaseIntermediateOutputPath><OutputPath>/tmp/sonar-bin/</OutputPath><AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" /><Compile Include="../../Assets/_Project/Scripts/Contracts/*.cs" /><Compile Include="../../Assets/_Project/Scripts/Electronics/*.cs" Exclude="../../Assets/_Project/Scripts/Electronics/SonarScreen.cs;../../Assets/_Project/Scripts/Electronics/SonarPanel.cs" /><Compile Include="../../Assets/_Project/Tests/Electronics/*.cs" />
+    <PackageReference Include="Silk.NET.Vulkan" Version="2.22.0" /><PackageReference Include="Vortice.Dxc" Version="3.8.3" />
+    <PackageReference Include="NUnit" Version="3.14.0" /><PackageReference Include="NUnit3TestAdapter" Version="4.6.0" /><PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+  </ItemGroup>
+</Project>
