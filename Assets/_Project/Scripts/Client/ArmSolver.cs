@@ -139,11 +139,20 @@ namespace Leviathan.Client
             {
                 var at = hand; for (int j = 0; j < 3; j++)
                 {
-                    float3 p = ArmData.Joints[d * 4 + j]; quaternion q; if (d == 0) q = j == 0 ? mul(mul(Turn(ArmData.ThumbOut, f[1]), Turn(ArmData.ThumbAcross, f[0])), Turn(ArmData.ThumbRoll, f[2])) : Turn(ArmData.ThumbBend, f[2 + j]);
-                    else { int i = 5 + (d - 1) * 4; q = Turn(ArmData.Bend[d - 1], f[i + 1 + j]); if (j == 0) q = mul(Turn(ArmData.Spread, f[i]), q); }
+                    float3 p = ArmData.Joints[d * 4 + j]; quaternion q = Joint(d, j, f);
                     if (Right) { q = Mirror(q); p = Mirror(p); } at = mul(at, new RigidTransform(q, p - rotate(q, p))); Pose[Fingers + d * 3 + j] = at;
                 }
             }
+        }
+
+        /// <summary>The joints and the tip of one finger, 0 for the thumb, on a resting left hand.</summary>
+        public static void Finger(int d, float[] f, float3[] points)
+        {
+            var at = new RigidTransform(Quat.identity, default); for (int j = 0; j < 3; j++) { float3 p = ArmData.Joints[d * 4 + j]; points[j] = transform(at, p); quaternion q = Joint(d, j, f); at = mul(at, new RigidTransform(q, p - rotate(q, p))); } points[3] = transform(at, ArmData.Joints[d * 4 + 3]);
+        }
+        static quaternion Joint(int d, int j, float[] f)
+        {
+            if (d == 0) return j == 0 ? mul(mul(Turn(ArmData.ThumbOut, f[1]), Turn(ArmData.ThumbAcross, f[0])), Turn(ArmData.ThumbRoll, f[2])) : Turn(ArmData.ThumbBend, f[2 + j]); int i = 5 + (d - 1) * 4; var q = Turn(ArmData.Bend[d - 1], f[i + 1 + j]); return j == 0 ? mul(Turn(ArmData.Spread, f[i]), q) : q;
         }
 
         /// <summary>The grip for a bar of this thickness, between the two that were worked out nearest to it. fingers has room for 21 angles.</summary>

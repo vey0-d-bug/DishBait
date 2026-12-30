@@ -15,8 +15,10 @@ def lie(P):
     e=quat(P['humerus'][0].T@P['ulna'][0]); t=quat(P['ulna'][0].T@P['radius'][0]); turn=2*np.arctan2(t[1:]@nrm(PA),t[0]); turn=(turn+np.pi)%(2*np.pi)-np.pi; turn-=2*np.pi*(turn>0); return np.array([2*np.arccos(min(1,abs(e[0]))),turn,np.arcsin((P['humerus'][0]@nrm(E-S))[1])])
 LIE={k:lie(p) for k,p in P_.items()}
 G5=pickle.load(open('grips5.pkl','rb')); lnn=lambda a:np.linalg.norm(a,axis=-1)
-SLEEVES=['L_rod15','L_rod29','L_rod43','L_rod60','L_rod78','L_cradle','L_cradlebig','R_knob43_0','R_knob43_90','R_knob43_180','R_knob78_180','R_netfar','R_netlift']
-HANDS={'Bar':('L_rod43',('bar',.016)),'Knob':('R_knob43_0',('knob',)),'Cradle':('L_cradle',('cradle',.035))}
+SLEEVES=['L_rod15','L_rod29','L_rod43','L_rod60','L_rod78','L_cradle','L_cradlebig','R_knob43_0','R_knob43_90','R_knob43_180','R_knob78_180','R_owndeep','R_ownup','R_ownaside']
+HANDS={'Bar':('L_rod43',('bar',.016)),'Knob':('R_knob43_0',('knob',)),'Belly':('L_8_43',('belly',)),'Tail':('R_8_43',('tail',)),'Flat':('L_7_56',('flat',))}
+_c={l.split()[0]:list(map(float,l.split()[1:])) for l in open('poses.txt.fingers')}
+for _k,_n in (('belly','L_8_43'),('tail','R_8_43'),('flat','L_7_56')): _f=_c[_n]; G5[_k,]=(None,{1:tuple(_f[:5]),**{d:tuple(_f[5+(d-2)*4:9+(d-2)*4]) for d in range(2,6)}})
 def four(W): i=np.argsort(-W,1)[:,:4]; w=np.take_along_axis(W,i,1); return i,w/w.sum(1,keepdims=True)
 def blend(P,idx,w): Q=np.stack([P[n][0] for n in NAMES]); t=np.stack([P[n][1] for n in NAMES]); return np.einsum('nk,nkab->nab',w,Q[idx]),np.einsum('nk,nka->na',w,t[idx])
 def back(P,idx,w,X,N_):
@@ -46,7 +48,7 @@ def hand():
     sh={}
     for k,(p,g_) in HANDS.items(): X,n=target(P_[p],G5[g_][1]); v,nn=back(P_[p],idx,w4,X,n); sh[k]=(v-V,nn-N_); print(k,'largest correction mm',(lnn(v-V).max()*1000).round(1))
     # how far off the shapes are for grips they were not made for
-    for p,g_,s in (('R_netfar',('bar',.020),'Bar'),('L_rod15',('bar',.016),'Bar'),('L_rod78',('bar',.016),'Bar'),('R_knob43_180',('knob',),'Knob')):
+    for p,g_,s in (('R_ownaside',('bar',.020),'Bar'),('L_rod15',('bar',.016),'Bar'),('L_rod78',('bar',.016),'Bar'),('R_knob43_180',('knob',),'Knob')):
         X,n=target(P_[p],G5[g_][1]); PP=dict(P_[p]); C_=chain(G5[g_][1]); Q,t=PP['hand']
         for nm in NAMES[4:19]: A=C_[nm]; r=R_@A[:3,:3]@R_.T; tt=R_@(A[:3,:3]@K0+A[:3,3]-K0); PP[nm]=(Q@r,Q@tt+t)
         A,t=blend(PP,idx,w4); Y=np.einsum('nab,nb->na',A,V+sh[s][0])+t; e=lnn(X-Y)*1000; print('  check',p,'mean %.2f worst %.2f mm'%(e.mean(),e.max()))
@@ -60,6 +62,13 @@ def nailmesh():
         v.append(rest(X_)); n.append(nn@R_.T); u.append(uv); t.append(np.r_[T,s]+off); ix.append(np.full(len(X_),BONE[f'dp{k}'])); off+=len(X_)
     v,n,u,t,ix=map(np.concatenate,(v,n,u,t,ix)); idx=np.zeros((len(v),4),int); idx[:,0]=ix; w=np.zeros((len(v),4)); w[:,0]=1; return v,n,u,t,idx,w,{}
 nrm_=lambda a:a/lnn(a)[:,None]
+CAP=20
+def shoulder(X,joint):
+    """The shirt from the end of the sleeve over the shoulder, closed behind the player's eye. X is a sleeve, joint its shoulder joint. Without this the player looks into an open sleeve when they look far down."""
+    g=X.reshape(-1,NA2,3).copy(); c=40; soft=gaussian_filter1d(gaussian_filter1d(g,15,axis=1,mode='wrap'),7,axis=0,mode='nearest'); k=np.clip((c+40-np.arange(len(g)))/36,0,1); k=(k*k*(3-2*k))[:,None,None]; g=g*(1-k)+soft*k   # the pinned end of the cloth is crumpled: calm it, and start a little below it
+    a=g[c]; go=nrm_(gaussian_filter1d(a-g[c+14],9,axis=0,mode='wrap')); at=joint-np.array([-.168,-.19,-.085]); m=a.mean(0); u=a-m; an=np.arctan2(u[:,2],-u[:,0])   # 0 on the outside of the arm, a quarter turn at the front
+    end=np.stack([-.075-.006*np.cos(an),-.205+.012*np.cos(an),-.17+.012*np.sin(an)],1)+at; t=np.linspace(0,1,CAP+c+1)[1:,None,None]; far=lnn(end-a)[:,None]
+    h=(2*t**3-3*t**2+1)*a+(t**3-2*t**2+t)*go*far*.45+(-2*t**3+3*t**2)*end+(t**3-t**2)*np.array([.5,0,-.6])*far*.5; return np.r_[h[::-1],g[c:]].reshape(-1,3)
 NA2,NL2=cl.NA*2,cl.NL*2-1
 def calm(X,n=14):
     """Takes the zigzag of single threads out of a simulated sleeve and leaves its folds (Taubin's filter), then doubles the rows both ways with smooth curves."""
@@ -77,17 +86,19 @@ def sleeve(H):
     band=np.clip((f-.90)/.045,0,1); band=(band*band*(3-2*band))[:,None]; near=np.nonzero(f>.72)[0]
     def settle(P,X,name):
         A,t=blend(P,idx,w); Y=np.einsum('nab,nb->na',A,R0)+t if False else None; G,M=scanM(P); wt=W.copy(); wt[:,SEG.index('radius')]+=wt[:,SEG.index('hand')]; wt[:,SEG.index('hand')]=0; Y=skin(v,wt,G,M); X=X*(1-band)+Y*band
-        A,t=blend(P,hi,hw); k='Bar' if name[2:5] in('rod','net') else 'Knob' if 'knob' in name else 'Cradle' if 'cradle' in name else 'Bar'; Hx=np.einsum('nab,nb->na',A,hv+hs[k][0])+t; Hn=nrm_(np.einsum('nab,nb->na',A,hn+hs[k][1])); tree=cKDTree(Hx)
+        A,t=blend(P,hi,hw); k='Bar' if name[2:5] in('rod','own') else 'Knob' if 'knob' in name else 'Belly' if 'cradle' in name else 'Bar'; Hx=np.einsum('nab,nb->na',A,hv+hs[k][0])+t; Hn=nrm_(np.einsum('nab,nb->na',A,hn+hs[k][1])); tree=cKDTree(Hx)
         # only the last stretch can touch the hand's own skin: lift the cloth there as one smooth swelling, not point by point
         low=np.nonzero(f>.88)[0]; r_=X.reshape(NL,NA,3); u=r_-r_.mean(1,keepdims=True); u=(u/lnn(u)[...,None]).reshape(-1,3); lift=np.zeros(NL*NA)
         for _ in range(6):
             Y_=X[low]+u[low]*lift[low,None]; d,q=tree.query(Y_); gap=((Y_-Hx[q])*Hn[q]).sum(1); need=np.zeros(NL*NA); need[low]=np.where(d<.02,np.clip(.0034-gap,0,.012),0); need=maximum_filter(need.reshape(NL,NA),(7,9),mode=('nearest','wrap')); need=gaussian_filter1d(gaussian_filter1d(need,5,axis=0,mode='nearest'),6,axis=1,mode='wrap'); lift=np.minimum(lift+need.ravel(),.017)
         X=X+u*lift[:,None]; near=low
         d,q=tree.query(X[near]); c=((X[near]-Hx[q])*Hn[q]).sum(1); print('  ',name,'clear of skin mm',(c[d<.02].min()*1000).round(1),'lifted at most',(lift.max()*1000).round(1)); return X
+    done={k:shoulder(settle(P_[k],calm(np.load(f'sl6_{k}.npz')['v'].astype(float)),k),P_[k]['chest'][1]+(S-Wr)*S0) for k in SLEEVES}
+    R0=shoulder(R0,(S-Wr)*S0); more=CAP*NA; NL+=CAP; f=np.r_[np.zeros(more),f]; idx=np.r_[np.full((more,4),BONE['chest']),idx]; w=np.r_[np.tile([1.,0,0,0],(more,1)),w]; F=np.array([(i*NA+j,i*NA+(j+1)%NA,(i+1)*NA+(j+1)%NA,(i+1)*NA+j) for i in range(NL-1) for j in range(NA)]); n0=qn(R0,F)
     sh={}; Rn=n0*fl
-    for k in SLEEVES: X=settle(P_[k],calm(np.load(f'sl6_{k}.npz')['v'].astype(float)),k); a,b=back(P_[k],idx,w,X,qn(X,F)*fl); sh[k]=(a-R0,b-Rn); print(k,'correction mm, by quarter',[round(lnn(a-R0)[(f>=x)&(f<=x+.25)].max()*1000) for x in(.0,.25,.5,.75)])
+    for k in SLEEVES: X=done[k]; a,b=back(P_[k],idx,w,X,qn(X,F)*fl); sh[k]=(a-R0,b-Rn); print(k,'correction mm, by quarter',[round(lnn(a-R0)[(f>=x)&(f<=x+.25)].max()*1000) for x in(.0,.25,.5,.75)])
     # the seam runs along the body side; the inside of the cuff folds back 5 cm
-    ring=R0.reshape(NL,NA,3); jj=int(((ring-ring.mean(1,keepdims=True))[:,:,0]).mean(0).argmax()); col=(np.arange(NA+1)+jj)%NA; full=(np.arange(NL)[:,None]*NA+col[None]); circ=lnn(np.diff(ring[:,np.r_[np.arange(NA),0]],axis=1)).sum(1); circ=__import__('scipy.ndimage',fromlist=['x']).gaussian_filter1d(circ,6,mode='nearest'); ax=ring.mean(1); run=np.r_[0,np.cumsum(lnn(np.diff(ax,axis=0)))]
+    ring=R0.reshape(NL,NA,3); jj=int(((ring-ring.mean(1,keepdims=True))[:,:,0]).mean(0).argmax()); col=(np.arange(NA+1)+jj)%NA; full=(np.arange(NL)[:,None]*NA+col[None]); circ=lnn(np.diff(ring[:,np.r_[np.arange(NA),0]],axis=1)).sum(1); circ=__import__('scipy.ndimage',fromlist=['x']).gaussian_filter1d(circ,6,mode='nearest'); ax=ring.mean(1); step=lnn(np.diff(ax,axis=0)); k_=CAP+40; step[:k_]=lnn(np.diff(ring[:k_+1],axis=0)).mean(1); run=np.r_[0,np.cumsum(step)]
     uo=np.stack([np.broadcast_to(np.linspace(-.5,.5,NA+1),full.shape)*circ[:,None],np.broadcast_to(run[:,None],full.shape)],-1)/.12
     rows=[(i,0.,0.) for i in range(NL)]+[(NL-1,a_,b_) for a_,b_ in((.00023,.0003),(.0008,.00055),(.00137,.0003))]+[(i,.0016,0) for i in range(NL-1,NL-15,-1)]
     def lay(Q,Qn):

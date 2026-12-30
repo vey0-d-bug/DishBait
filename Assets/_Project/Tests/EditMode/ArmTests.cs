@@ -13,7 +13,7 @@ namespace Leviathan.Tests
         static quaternion Rod(float lift) => Quat.RotateX(-radians(lift));
         static float3 Knob(float lift, float crank) => ArmHold.Butt(lift) + rotate(Rod(lift), new float3(.0375f, .04f, .3605f) + rotate(Quat.RotateX(radians(crank)), new float3(.0405f, -.061f, 0))); // the crank of the drift reel
         static ArmGoal Handle(float lift, float[] f) { float3 way = rotate(Rod(lift), ahead); return ArmHold.Bar(ArmData.Bars, ArmHold.DriftRadius, ArmHold.Butt(lift) + way * ArmHold.DriftGrip, way, false, f); }
-        static ArmGoal Net(float3 hoop, float[] f) { float3 grip = new(0, -.53f, 0), way = normalize(hoop - grip); return ArmHold.Bar(ArmData.Bars, ArmHold.NetRadius, grip + way * .42f, way, false, f); }
+        static ArmGoal Net(float3 hoop, float[] f) { float3 grip = new(0, -.53f, 0), way = normalize(hoop - grip); return ArmHold.Bar(ArmData.Bars, ArmHold.NetRadius, grip + way * ArmHold.NetGrip, way, false, f); }
         static float3 M(float3 v, bool on) => on ? new float3(-v.x, v.y, v.z) : v;
         static float3 Held(ArmSolver a, in ArmGoal g) => transform(a.Pose[ArmSolver.Hand], M(g.At, a.Right));
         static void Person(ArmSolver a, string what) { Assert.That(a.ElbowBend, Is.InRange(0f, 145f), what + ", elbow"); Assert.That(a.Twist, Is.InRange(-85f, 85f), what + ", forearm"); Assert.That(a.Flex, Is.InRange(-70f, 80f), what + ", wrist"); Assert.That(a.Tilt, Is.InRange(-22f, 35f), what + ", wrist sideways"); }
@@ -26,10 +26,20 @@ namespace Leviathan.Tests
         {
             var f = new float[21]; var a = new ArmSolver(true); foreach (float lift in new[] { 15f, 43, 78 }) { a.Restart(); for (int c = 0; c < 720; c += 12) { var g = ArmHold.Knob(Knob(lift, c), right, f); a.Solve(g); Assert.Less(distance(Held(a, g), g.Point), .001f); Assert.Less(a.Lean, .001f); Person(a, $"crank at {c}, rod at {lift}"); } }
         }
-        [Test] public void The_net_and_the_landed_fish_are_in_reach()
+        [Test] public void The_net_is_in_reach_from_the_rail_to_deep_in_the_water()
         {
-            var f = new float[21]; var a = new ArmSolver(true); foreach (var hoop in new[] { new float3(.5f, -1.2f, 2f), new float3(1.2f, -1.4f, .9f), new float3(.4f, -.7f, 1.3f) }) { a.Restart(); var g = Net(hoop, f); a.Solve(g); Assert.Less(distance(Held(a, g), g.Point), .001f); Assert.Less(a.Lean, .01f); Person(a, "net at " + hoop); }
-            var l = new ArmSolver(false); foreach (float size in new[] { .3f, .55f, 1.05f }) { float3 up = new(0, 1, 0), at = rotate(Quat.RotateX(radians(14)), new float3(0, -.10f, .48f + .06f * size)); l.Restart(); l.Solve(ArmHold.Under(at + new float3(-.10f, -.112f, 0) * size, right, .10f * size, up, f)); Person(l, "under a fish of " + size); Assert.Less(l.Lean, .02f); Assert.Greater(dot(rotate(l.HandTurn, ArmData.Palm), up), .7f, "the palm lies below the fish"); a.Restart(); var g = ArmHold.Tail(at + new float3(.385f * size, 0, 0), right, clamp(.04f * size, .012f, .026f), up, f); a.Solve(g); Person(a, "tail of " + size); Assert.Less(a.Lean, .03f); Assert.Less(distance(Held(a, g), g.Point), .001f); }
+            var f = new float[21]; var a = new ArmSolver(true); foreach (var hoop in new[] { new float3(.4f, -2.85f, 1.5f), new float3(.4f, -2.7f, 2.1f), new float3(1.2f, -2.7f, 1.4f), new float3(.4f, -1.2f, 1.5f), new float3(1.2f, -1.4f, .9f), new float3(.4f, -.7f, 1.3f) }) { a.Restart(); var g = Net(hoop, f); a.Solve(g); Assert.Less(distance(Held(a, g), g.Point), .001f); Assert.Less(a.Lean, .01f, "net at " + hoop); Person(a, "net at " + hoop); }
+        }
+        [Test] public void Both_hands_touch_every_landed_fish_and_no_finger_goes_into_it([Values(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)] int species, [Values(.25f, .55f, 1.05f)] float size)
+        {
+            var f = new float[21]; quaternion view = Quat.RotateX(radians(14)), turn = mul(view, mul(Quat.LookRotation(-right, new float3(0, 1, 0)), Quat.RotateX(radians(-4)))); var h = ArmHold.Fish(species); h.Places(rotate(view, new float3(0, -.10f, .48f + .06f * clamp(size, .3f, 1.05f))), turn, size, out var belly, out var tail);
+            Assert.Greater(distance(belly.At, tail.At), .10f, "room for two hands");
+            foreach (bool r in new[] { false, true })
+            {
+                var p = r ? tail : belly; var a = new ArmSolver(r); var g = r ? h.Right(p, f) : h.Left(p, f); a.Solve(g); ArmHold.Wrap(a, p, f); a.Close(f); string what = $"{(r ? "right" : "left")} hand, species {species}, {size} m"; Person(a, what); Assert.Less(a.Lean, .01f, what); Assert.Less(distance(Held(a, g), g.Point), .001f, what); Assert.Greater(dot(rotate(a.HandTurn, ArmData.Palm) * (r ? new float3(-1, 1, 1) : 1), p.Up), .7f, what + ": the palm lies below the fish");
+                int near = 0; for (int d = 0; d < 5; d++) { float3 tip = transform(a.Pose[ArmSolver.Fingers + d * 3 + 2], M(ArmData.Joints[d * 4 + 3], r)) - p.At - p.Up * p.High; float u = dot(tip, normalize(cross(p.Along, p.Up))) / p.Wide, v = dot(tip, p.Up) / p.High; Assert.Greater(u * u + v * v, 1, what + ", finger " + d); if ((sqrt(u * u + v * v) - 1) * min(p.Wide, p.High) < .03f) near++; }
+                Assert.GreaterOrEqual(near, 3, what + ": fingers at the skin");
+            }
         }
         [Test] public void Bones_keep_their_length_and_meet_at_the_joints()
         {

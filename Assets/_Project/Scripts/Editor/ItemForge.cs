@@ -61,6 +61,14 @@ namespace Leviathan.EditorTools
             }
         }
 
+        /// <summary>A copy of the net's frame whose handle can slide out and in. It runs along -z from the hoop.</summary>
+        static Mesh Sliding(SkinnedMeshRenderer s, string path)
+        {
+            var m = UnityEngine.Object.Instantiate(s.sharedMesh); var v = m.vertices; var w = m.boneWeights; var bind = m.bindposes; var bones = s.bones; if (v.Length == 0 || w.Length != v.Length) throw new Exception($"{s.name} can't be read"); var to = bones.Select((b, i) => b.localToWorldMatrix * bind[i]).ToArray(); var back = to.Select(x => x.inverse).ToArray(); int moved = 0;
+            void Shape(string name, float by) { var d = new Vector3[v.Length]; for (int i = 0; i < v.Length; i++) { int b = w[i].boneIndex0; if (-to[b].MultiplyPoint3x4(v[i]).z < Leviathan.Landing.LandingNetModel.SlidesFrom) continue; d[i] = back[b].MultiplyVector(Vector3.back * by); moved++; } m.AddBlendShapeFrame(name, 100, d, null, null); }
+            Shape(Leviathan.Landing.LandingNetModel.LongShape, Leviathan.Landing.LandingNetModel.Longer); Shape(Leviathan.Landing.LandingNetModel.ShortShape, -Leviathan.Landing.LandingNetModel.Shorter); if (moved == 0) throw new Exception($"{s.name}: no handle found behind the hoop"); if (AssetDatabase.LoadAssetAtPath<Mesh>(path) != null) AssetDatabase.DeleteAsset(path); AssetDatabase.CreateAsset(m, path); return m;
+        }
+
         /// <summary>The landing net: one skeleton for hoop and bag, three detail levels, and every material dry and wet. Its bones have to sit where BagCloth puts the knots.</summary>
         static void LandingNet(GameObject fbx, Action<GameObject, Func<Renderer, int>, float[]> levels, Func<Renderer, int> lod)
         {
@@ -72,6 +80,7 @@ namespace Leviathan.EditorTools
             {
                 int i = (r - 1) * columns + c; var b = Bone(Leviathan.Landing.LandingNetModel.BoneName(r, c)); Vector3 rest = Leviathan.Landing.BagCloth.Rest(r, c); if (Vector3.Distance(b.position, rest) > .005f) throw new Exception($"{item}: {b.name} is at {b.position}, not at {rest}. The axes or the size of the FBX are off."); model.Bones[i] = b; model.Rest[i] = b.rotation;
             }
+            model.Frames = skins.Where(s => s.name.StartsWith("NetFrame")).ToArray(); if (model.Frames.Length == 0) throw new Exception($"{item} has no NetFrame"); foreach (var f in model.Frames) f.sharedMesh = Sliding(f, $"{Dir}/{item}/{f.name}_sliding.asset");
             model.Materials = skins.SelectMany(s => s.sharedMaterials).Distinct().Select(d => new Leviathan.Landing.LandingNetModel.Pair { Dry = d, Wet = Mat(item, d.name["M_New".Length..] + "Wet") }).ToArray();
             levels(root, lod, new[] { .22f, .05f, .003f }); PrefabUtility.SaveAsPrefabAsset(root, $"{Dir}/New{item}.prefab"); UnityEngine.Object.DestroyImmediate(root);
         }
@@ -114,7 +123,7 @@ namespace Leviathan.EditorTools
                 int chain = 0; while (root.GetComponentsInChildren<Transform>(true).Any(t => t.name == "Bend" + chain)) chain++; if (bones && chain < 6) throw new Exception($"{name} has {chain} bones named Bend0, Bend1 and so on, and needs 6 or more");
                 Levels(root, Lod, new[] { .10f, .02f, .0015f }); PrefabUtility.SaveAsPrefabAsset(root, $"{Dir}/New{name}.prefab"); UnityEngine.Object.DestroyImmediate(root); made++;
             }
-            if (Directory.Exists($"{Raw}/LandingNet")) { LandingNet(Fbx("LandingNet"), Levels, Lod); made++; }
+            if (Directory.Exists($"{Raw}/LandingNet")) { if (AssetImporter.GetAtPath($"{Dir}/LandingNet/LandingNet.fbx") is ModelImporter mi && !mi.isReadable) { mi.isReadable = true; mi.SaveAndReimport(); } LandingNet(Fbx("LandingNet"), Levels, Lod); made++; }
             Tint("ReelBody", "NewReelCopper", new Color(1.0f, .52f, .30f)); AssetDatabase.SaveAssets(); Debug.Log($"[LVN] items: {made} prefabs, {mats.Count} materials, {copied} files copied");
         }
     }
