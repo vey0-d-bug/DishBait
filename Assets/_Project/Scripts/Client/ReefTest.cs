@@ -63,6 +63,43 @@ namespace Leviathan.Client
             Debug.Log($"[LVN] reef test done: {n} flounder"); Application.Quit();
         }
 
+        /// <summary>A quick series of pictures. They are kept in memory and saved at the end: saving each at once would hold up the very movement that is being filmed.</summary>
+        IEnumerator Film(string n, int count, float every)
+        {
+            var kept = new List<Texture2D>(); for (int i = 0; i < count; i++)
+            {
+                float next = Time.time + every; yield return new WaitForEndOfFrame(); var old = RenderTexture.active; var small = RenderTexture.GetTemporary(1280, 720, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB); Graphics.Blit(app.Final, small); RenderTexture.active = small;
+                var t = new Texture2D(1280, 720, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, 1280, 720), 0, 0); RenderTexture.active = old; RenderTexture.ReleaseTemporary(small); kept.Add(t); while (Time.time < next) yield return null;
+            }
+            System.IO.Directory.CreateDirectory(dir); for (int i = 0; i < kept.Count; i++) { System.IO.File.WriteAllBytes($"{dir}/{n}_{i:00}.png", kept[i].EncodeToPNG()); Destroy(kept[i]); yield return null; }
+        }
+        /// <summary>-swimlook: films flounder that cross the sand, one that crawls, and one that is startled by a bang beside it.</summary>
+        IEnumerator SwimLook()
+        {
+            app.HudOn = false; Hands(true, false); Hands(false, false); yield return new WaitForSecondsRealtime(3); Hands(true, false); Hands(false, false); yield return Until(() => Rod.OnBottom, 40); int k = 0; Vector3 bait = Rod.Bait; FishAgentState Find(uint id) { for (int i = 0; i < k; i++) if (agents[i].FishId == id) return agents[i]; return default; }
+            for (int i = 0; i < 5; i++) R.Sim.Fish.Add(FishSpecies.SummerFlounder, 1 + .3f * i, new float3(bait.x + 3 * Mathf.Cos(i * 1.26f), bait.y, bait.z + 3 * Mathf.Sin(i * 1.26f)), (uint)(7000 + i));
+            FishView Near(System.Func<FishAgentState, float> score, out FishAgentState who)
+            {
+                k = R.Sim.Fish.CopyAgents(agents); float best = 0; who = default; FishView v = null; foreach (var f in FindObjectsByType<FishView>(FindObjectsSortMode.None)) if (f.Species == SpeciesId.SummerFlounder && f.transform.position.y < -8) for (int i = 0; i < k; i++) if (((Vector3)agents[i].Position - f.transform.position).sqrMagnitude < .04f) { float s = score(agents[i]); if (s > best) { best = s; who = agents[i]; v = f; } } return v;
+            }
+            for (int take = 0; take < 2; take++)
+            {   // the fastest one, then one that only just moves
+                float low = take == 0 ? .25f : .03f, high = take == 0 ? 9 : .2f, end = Time.time + 45; FishView v = null; FishAgentState a = default; while (v == null && Time.time < end) { v = Near(x => { float s = math.length(x.Velocity); return s > low && s < high ? s : 0; }, out a); yield return null; }
+                if (v == null) { Debug.Log($"[LVN] reef: no flounder at {low} to {high} m/s to film"); continue; } watched = v.transform; from = watched.right * .75f + Vector3.up * .5f; Debug.Log($"[LVN] reef: filming flounder {a.FishId}, {a.Activity}, {math.length(a.Velocity):0.00} m/s"); yield return Film(take == 0 ? "swim" : "crawl", 16, .1f); watched = null;
+            }
+            {
+                FishView v = null; FishAgentState a = default; float end = Time.time + 30; while (v == null && Time.time < end) { v = Near(x => math.length(x.Velocity) < .02f ? 1 : 0, out a); yield return null; }
+                if (v != null)
+                {
+                    watched = null; Vector3 at = v.transform.position; var eye = new GameObject("Bang camera").transform; eye.position = at; watched = eye; from = v.transform.right * .9f + Vector3.up * .55f; yield return new WaitForSecondsRealtime(.6f); uint id = a.FishId;
+                    ((IElectronicsContext)R.Sim).Sounds.Post(new AcousticImpulseEvent { Time = R.Sim.Time, Origin = a.Position + new float3(1.5f, .5f, 0), FreqHzBand = new float2(30, 400), SplDb = 185, DurationSeconds = .1f }); float t0 = Time.time, fast = 0, low = 9; StartCoroutine(Film("startle", 18, .05f));
+                    while (Time.time - t0 < 1.4f) { k = R.Sim.Fish.CopyAgents(agents); fast = Mathf.Max(fast, math.length(Find(id).Velocity)); if (v != null) low = Mathf.Min(low, v.transform.position.y - R.Sim.Sea.Bed.SandAt(v.transform.position.x, v.transform.position.z)); yield return null; }
+                    Check($"a bang startles flounder {id}: up to {fast:0.0} m/s, middle never less than {low * 100:0} cm above the sand", fast > .5f && low > -.03f); yield return new WaitForSecondsRealtime(3); watched = null;
+                }
+            }
+            Debug.Log("[LVN] reef test done: swimming"); Application.Quit();
+        }
+
         // One line per bite: who, how long it held the bait, what the line did at the strike, and why it ended.
         long read; readonly FishDiagnosticTrace[] said = new FishDiagnosticTrace[256]; readonly Dictionary<uint, (TraceReason why, double at)> why = new(); uint biter; float since, struckAt, pull, most, held; bool watch, listen; int bite; string kind = "";
         void Update()
@@ -86,6 +123,7 @@ namespace Leviathan.Client
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-reefperf") >= 0) { yield return new WaitForSecondsRealtime(45); yield return Frames("everybody fishing", 65); Debug.Log("[LVN] reef test done: only the costs"); Application.Quit(); yield break; }
             { var a = System.Environment.GetCommandLineArgs(); int i = System.Array.IndexOf(a, "-armlook"); if (i >= 0) { yield return Arms(a[i + 1]); yield break; } }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-fishlook") >= 0) { yield return FishLook(); yield break; }
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-swimlook") >= 0) { yield return SwimLook(); yield break; }
             Check("the new fishing runs", on); if (!on) { Debug.Log($"[LVN] reef test done: {passed} passed, {failed} failed, {errors} errors, {first}"); Application.Quit(); yield break; }
             void Face(float deck) { P.Yaw = P.Heading = P.Boat.transform.eulerAngles.y + deck; } Face(90); P.Pitch = 8; yield return new WaitForSecondsRealtime(1); for (int i = 0; i < 6; i++) { Face(i % 2 == 0 ? -60 : 90); yield return new WaitForSecondsRealtime(.45f); } Check("a quick turn does not fling the rig off", !Rod.SinkerGone && Rod.State == RigState.AtRod); yield return new WaitForSecondsRealtime(1); yield return Picture("reef_rest"); Hands(false, true); yield return new WaitForSecondsRealtime(1); yield return Picture("reef_raised"); float high = P.RodTurn.eulerAngles.x; Hands(false, false); Hold(Key.LeftCtrl, true); yield return new WaitForSecondsRealtime(1); yield return Picture("reef_lowered"); Hold(Key.LeftCtrl, false); float low = P.RodTurn.eulerAngles.x; P.Pitch = 34; yield return new WaitForSecondsRealtime(.6f); yield return Picture("reef_lookdown"); P.Pitch = 8; Check($"the rod goes from {360 - low:0} to {360 - high:0} degrees", 360 - high > 70 && 360 - low < 20);
             yield return Frames("on deck, rig at the rod", 8);
