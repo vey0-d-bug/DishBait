@@ -72,7 +72,7 @@ namespace Leviathan.Client
     {
         /// <summary>The end of the rod's handle and the way the rod points, held by the hands. The reef simulation bends the rod from here.</summary>
         public Vector3 RodButt { get; private set; } public Quaternion RodTurn { get; private set; } = Quaternion.identity;
-        const float LowRod = 15, HighRod = 78, RestLift = .45f; float reefLift = RestLift, liftSpeed;
+        const float LowRod = 15, HighRod = 78, RestLift = .45f; float reefLift = RestLift, liftSpeed, rodYaw, rodYawSpeed, turnedAt = -9;
 
         /// <summary>
         /// The right button raises the rod and Ctrl lowers it, for as long as they are held. A quick press is a jig, or a strike. The rod does not follow the view up and down.
@@ -80,7 +80,8 @@ namespace Leviathan.Client
         /// </summary>
         void HoldReefRod(float dt, in PlayerControls c)
         {
-            float want = c.Pump ? 1 : c.Lower ? 0 : RestLift; if (app.Reef.FishBeside) { reefLift = Mathf.Clamp01(reefLift + ((c.Pump ? 1 : 0) - (c.Lower ? 1 : 0)) * .48f * dt); liftSpeed = 0; } else reefLift = Mathf.SmoothDamp(reefLift, want, ref liftSpeed, app.Reef.Rod.State != RigState.Out ? .30f : want > reefLift ? .075f : .16f, 9, dt); Quaternion flat = Quaternion.Euler(0, Yaw + rodTurn.x, 0); RodTurn = flat * Quaternion.Euler(-Mathf.Lerp(LowRod, HighRod, reefLift), 0, 0); RodButt = Shoulders + flat * GripPos;
+            float want = c.Pump ? 1 : c.Lower ? 0 : RestLift; if (app.Reef.FishBeside) { reefLift = Mathf.Clamp01(reefLift + ((c.Pump ? 1 : 0) - (c.Lower ? 1 : 0)) * .48f * dt); liftSpeed = 0; } else reefLift = Mathf.SmoothDamp(reefLift, want, ref liftSpeed, app.Reef.Rod.State != RigState.Out ? .30f : want > reefLift ? .075f : .16f, 9, dt); // A person turns with the rod, and not as fast as a mouse flicks. A rig that hangs at the tip would be flung off.
+            float side = Yaw + rodTurn.x; if (Time.time - turnedAt > .5f) { rodYaw = side; rodYawSpeed = 0; } turnedAt = Time.time; rodYaw = Mathf.SmoothDampAngle(rodYaw, side, ref rodYawSpeed, .07f, app.Reef.Rod.State == RigState.Out ? 420 : 200, Mathf.Max(dt, 1e-4f)); Quaternion flat = Quaternion.Euler(0, rodYaw, 0); RodTurn = flat * Quaternion.Euler(-Mathf.Lerp(LowRod, HighRod, reefLift), 0, 0); RodButt = Shoulders + flat * GripPos;
         }
 
         /// <summary>Draws hands, rod and line after the simulation has moved.</summary>
@@ -89,7 +90,7 @@ namespace Leviathan.Client
             var sim = app.Reef.Rod; bool on = !ThirdPerson && !LureCam && app.Reef.Caught == null && FpBlend > .5f && !Body.Swimming && !Mover.Climbing; rod.gameObject.SetActive(on || LureCam); rod.Build(app.Assets, me.Gear); handL.gameObject.SetActive(on); handR.gameObject.SetActive(on && !app.Reef.NetInHand);
             if (!on) UpperArms(false); Reeling = Controls.Reel && !app.Reef.NetInHand && sim.State == RigState.Out; float turns = Mathf.Abs((float)(sim.SpoolRpm / sim.Setup.Reel.GearRatio)); var tip = app.Reef.Sim.Feel.Tip; float shake = Feel.FeelSettings.TipShake; rod.HideLure = app.Reef.Caught != null; rod.PoseFrom(sim, RodButt, RodTurn, Reeling ? Mathf.Clamp(turns, 20, 420) : 0, new Vector2(tip.Across, tip.Up) * shake, dt); if (!on && !LureCam) return; rod.LineFrom(sim, app.Cam.transform.position); if (!on) return;
             // The hands keep their grip while the rod goes up and down: the pose that fits the resting rod is turned along with it.
-            Quaternion rest = Quaternion.Euler(0, Yaw + rodTurn.x, 0) * Quaternion.Euler(-Mathf.Lerp(LowRod, HighRod, RestLift), 0, 0) * Quaternion.Inverse(Quaternion.LookRotation(GripDir, GripUp)), view = RodTurn * Quaternion.Inverse(Quaternion.LookRotation(GripDir, GripUp)), lr = Quaternion.Slerp(rest, view, RodTurn.eulerAngles.x > 180 && 360 - RodTurn.eulerAngles.x > Mathf.Lerp(LowRod, HighRod, RestLift) ? .8f : .35f) * Quaternion.LookRotation(HandLFwd, HandLUp), rr = Quaternion.Slerp(rest, view, .30f) * Quaternion.LookRotation(HandRFwd, HandRUp); /* the winding arm comes from the same elbow however high the rod is, so it turns only a little */ Transform h = rod.Handle; handL.SetPositionAndRotation(h.TransformPoint(0, 0, RodView.Seat(me.Gear) + .035f) - lr * GripCentre, lr); handR.SetPositionAndRotation(rod.CrankKnob.position - rr * PinchCentre, rr); UpperArms(true);
+            Quaternion rest = Quaternion.Euler(0, rodYaw, 0) * Quaternion.Euler(-Mathf.Lerp(LowRod, HighRod, RestLift), 0, 0) * Quaternion.Inverse(Quaternion.LookRotation(GripDir, GripUp)), view = RodTurn * Quaternion.Inverse(Quaternion.LookRotation(GripDir, GripUp)), lr = Quaternion.Slerp(rest, view, RodTurn.eulerAngles.x > 180 && 360 - RodTurn.eulerAngles.x > Mathf.Lerp(LowRod, HighRod, RestLift) ? .8f : .35f) * Quaternion.LookRotation(HandLFwd, HandLUp), rr = Quaternion.Slerp(rest, view, .30f) * Quaternion.LookRotation(HandRFwd, HandRUp); /* the winding arm comes from the same elbow however high the rod is, so it turns only a little */ Transform h = rod.Handle; handL.SetPositionAndRotation(h.TransformPoint(0, 0, RodView.Seat(me.Gear) + .035f) - lr * GripCentre, lr); handR.SetPositionAndRotation(rod.CrankKnob.position - rr * PinchCentre, rr); UpperArms(true);
         }
         /// <summary>The mouse moves the net now, so the eyes follow it down to the water by themselves.</summary>
         void WatchNet(ReefPlay reef, float dt) { if (!reef.Sim.Net.TryGetNet(app.Net.Id, out var n)) return; Vector3 to = (Vector3)n.Hoop - (Pos + Vector3.up * PersonBody.Eye); float down = Mathf.Atan2(-to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg; Pitch = Mathf.Lerp(Pitch, Mathf.Clamp(down - 9, 10, 48), 1 - Mathf.Exp(-dt * 3)); }
@@ -99,7 +100,7 @@ namespace Leviathan.Client
         /// <summary>The hand models end at the elbow. From there a sleeve goes on to the shoulder, so that no open end shows when one looks down or moves the rod.</summary>
         void UpperArms(bool on)
         {
-            if (sleeves == null) { if (!on) return; sleeves = new[] { Measure(handL, GripCentre, -1), Measure(handR, PinchCentre, 1) }; } Quaternion flat = Quaternion.Euler(0, Yaw, 0);
+            if (sleeves == null) { if (!on) return; sleeves = new[] { Measure(handL, GripCentre, -1), Measure(handR, PinchCentre, 1) }; } Quaternion flat = Quaternion.Euler(0, rodYaw, 0);
             foreach (var s in sleeves)
             {
                 if (s == null) continue; bool show = on && s.Hand.gameObject.activeSelf; if (s.Shown.activeSelf != show) s.Shown.SetActive(show); if (!show) continue; Vector3 elbow = s.Hand.TransformPoint(s.End), into = (s.Hand.TransformPoint(s.In) - elbow).normalized, shoulder = Shoulders + flat * new Vector3(s.Side * .20f, -.24f, -.10f), a = elbow + into * .05f, bend = elbow - into * .09f;

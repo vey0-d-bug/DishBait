@@ -63,7 +63,7 @@ namespace Leviathan.Feel
         {
             TraceReason.TooFast => "Turned away: the bait moved too fast", TraceReason.TooSlow => "Turned away: the bait moved too slowly", TraceReason.TooLarge => "Turned away: the bait was too large", TraceReason.OffBottom => "Turned away: the bait was too far off the bottom",
             TraceReason.LineSeen => "Turned away: it saw the line", TraceReason.KnownLure => "Turned away: it remembered being hooked on this", TraceReason.WaterTooCold => "Wouldn't feed: the water is too cold for it", TraceReason.WaterTooWarm => "Wouldn't feed: the water is too warm for it", TraceReason.LowOxygen => "Wouldn't feed: too little oxygen in the water",
-            TraceReason.NotHungry => "Wasn't hungry", TraceReason.Tired => "Was too tired to chase", TraceReason.SpookedByBoat => "Fled from the boat", TraceReason.SpookedByShadow => "Fled from a shadow", TraceReason.SpookedByNoise => "Fled from a noise", _ => $"Left. Reason {(byte)t.Reason} has no words yet",
+            TraceReason.NotHungry => "Wasn't hungry", TraceReason.TooFarFromHome => "Turned back: too far from its place", TraceReason.SeenTooOften => "Turned away: it had seen this too often", TraceReason.SettledIn => "Stayed put: it had settled in", TraceReason.TooBright => "Didn't come up: it was too bright", TraceReason.Tired => "Was too tired to chase", TraceReason.SpookedByBoat => "Fled from the boat", TraceReason.SpookedByShadow => "Fled from a shadow", TraceReason.SpookedByNoise => "Fled from a noise", _ => $"Left. Reason {(byte)t.Reason} has no words yet",
         };
         static string Step(in TraceRecord r, float share, bool feet)
         {
@@ -75,7 +75,7 @@ namespace Leviathan.Feel
         static string Advice(TraceReason r) => r switch
         {
             TraceReason.TooFast => "Try a slower drift or retrieve", TraceReason.TooSlow => "Try moving the bait more", TraceReason.TooLarge => "Try a smaller bait", TraceReason.OffBottom => "Try more sinker or more line out", TraceReason.LineSeen => "Try a thinner or longer leader",
-            TraceReason.KnownLure => "Try a different bait", TraceReason.SpookedByBoat => "Try a longer drift away from the boat", TraceReason.SpookedByShadow => "Try keeping the sun in front of you", TraceReason.SpookedByNoise => "Try less motor and lighter steps", TraceReason.Spat => "Try setting the hook sooner", _ => "",
+            TraceReason.KnownLure => "Try a different bait", TraceReason.SeenTooOften => "Rest this spot, or try a different bait", TraceReason.TooFarFromHome => "Try a drift closer to the wreck", TraceReason.TooBright => "Try early or late in the day", TraceReason.SpookedByBoat => "Try a longer drift away from the boat", TraceReason.SpookedByShadow => "Try keeping the sun in front of you", TraceReason.SpookedByNoise => "Try less motor and lighter steps", TraceReason.Spat => "Try setting the hook sooner", _ => "",
         };
 
         public static string Name(SenseChannel s) => s switch { SenseChannel.Sight => "Sight", SenseChannel.LateralLine => "Side line", SenseChannel.Hearing => "Hearing", SenseChannel.Smell => "Smell", SenseChannel.Taste => "Taste", SenseChannel.Touch => "Touch", _ => "No sense named" };

@@ -57,7 +57,7 @@ namespace UnityEngine.Rendering
     public struct NativeView<T> where T : unmanaged { readonly byte[] d; public NativeView(byte[] a) { d = a; } public T this[int i] => MemoryMarshal.Cast<byte, T>(d)[i]; public T[] ToArray() => MemoryMarshal.Cast<byte, T>(d).ToArray(); }
     public struct AsyncGPUReadbackRequest { internal byte[] Data; public bool hasError => false; public NativeView<T> GetData<T>() where T : unmanaged => new NativeView<T>(Data); public void WaitForCompletion() { } }
     public static class AsyncGPUReadback
-    {
+    { public static void WaitAllRequests() { }
         public static AsyncGPUReadbackRequest Request(GraphicsBuffer b, Action<AsyncGPUReadbackRequest> done) { var r = new AsyncGPUReadbackRequest { Data = b.Buffer.Map().ToArray() }; done(r); return r; }
         public static AsyncGPUReadbackRequest Request(Texture t, int mip, TextureFormat f = TextureFormat.RFloat) => new AsyncGPUReadbackRequest { Data = t.Image.Read() };
     }

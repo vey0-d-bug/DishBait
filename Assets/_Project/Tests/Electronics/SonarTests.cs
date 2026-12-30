@@ -39,7 +39,7 @@ namespace Leviathan.Tests
         /// <summary>Puts the transducer over x = z = 0, so tests can think from there.</summary>
         public void Centre() => BoatAt = new float3(-SonarModule.Mount.x, 0, -SonarModule.Mount.z);
         public void Only(SonarView v) { Sonar.SetView(SonarView.Chirp2D, v == SonarView.Chirp2D); Sonar.SetView(SonarView.DownScan, v == SonarView.DownScan); }
-        public void Run(int pings, Action<int> each = null) { uint end = Sonar.Pings + (uint)pings; int k = 0; for (int guard = 0; Sonar.Pings < end; guard++) { if (guard > pings * 60) throw new Exception("the sonar never pinged"); uint was = Sonar.Pings; each?.Invoke(k); Sonar.Step(SimLoops.Sonar, Time, 1f / 30); if (Sonar.Pings != was) k++; Time += 1.0 / 30; } }
+        public void Run(int pings, Action<int> each = null) { uint end = Sonar.Pings + (uint)pings; int k = 0; for (int guard = 0; Sonar.Pings < end; guard++) { if (guard > pings * 60) throw new Exception("the sonar never pinged"); uint was = Sonar.Pings; each?.Invoke(k); Sonar.Step(SimLoops.Sonar, Time, 1f / 30); AsyncGPUReadback.WaitAllRequests(); /* a test has no frames in which the answer could arrive */ if (Sonar.Pings != was) k++; Time += 1.0 / 30; } }
 
         /// <summary>The newest ping, or an earlier one: target strength per row, linear, with distance and water loss taken out.</summary>
         public double[] Echo(SonarView v, int back = 0) => Echoes(v, back, 1)[0]; public float RowM;
