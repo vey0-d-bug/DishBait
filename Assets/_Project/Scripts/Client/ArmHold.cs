@@ -37,8 +37,15 @@ namespace Leviathan.Client
 
         /// <summary>The lower jaw between thumb and index finger, the thumb in the mouth. Along points from the fingers to the thumb, Up along the jaw to its tip, Wide is half the thickness.</summary>
         public static ArmGoal Jaw(in FishPlace p, float[] fingers) { ArmSolver.Between(ArmData.Jaws, p.Wide, fingers, out var at, out var way, out var up); return new ArmGoal { At = at, Way = way, Side = up, Point = p.At, Along = p.Along, Palm = p.Up, Firm = .4f }; }
-        /// <summary>Whether this fish is held up by the mouth, and where its lower jaw is taken then: on the model with the mouth shut, in fish lengths. A flatfish's mouth opens to the side.</summary>
-        public static bool ByTheMouth(int species, out FishPlace jaw) { jaw = new FishPlace { At = new float3(-.0285f, .018f, .455f), Along = normalize(new float3(.82f, 0, -.57f)), Up = normalize(new float3(.57f, 0, .82f)), Wide = .0074f, High = .017f }; return species == 7; }
+        /// <summary>
+        /// Whether this fish is held up by the mouth, and where its lower jaw is taken then: on the model with the mouth shut, in fish lengths. Along points into the mouth, Up along the jaw to its tip.
+        /// upright: it swims with its back up, so its left side looks at the player while it hangs. A flatfish shows its upper side.
+        /// </summary>
+        public static bool ByTheMouth(int species, out FishPlace jaw, out bool upright)
+        {
+            upright = species == 8; jaw = upright ? new FishPlace { At = new float3(-.007f, -.0485f, .487f), Along = normalize(new float3(0, .88f, -.47f)), Up = normalize(new float3(0, .47f, .88f)), Wide = .0073f, High = .020f } // black sea bass
+                : new FishPlace { At = new float3(-.0285f, .018f, .455f), Along = normalize(new float3(.82f, 0, -.57f)), Up = normalize(new float3(.57f, 0, .82f)), Wide = .0074f, High = .017f }; return species == 7 || upright; // summer flounder
+        }
 
         /// <summary>
         /// A hand below a fish, its palm against the lowest point of the skin there. The fingers come after ArmSolver.Solve, from Wrap.
