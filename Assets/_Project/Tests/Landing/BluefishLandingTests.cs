@@ -6,7 +6,7 @@ using NUnit.Framework;
 namespace Leviathan.Tests.Landing
 {
     /// <summary>Bluefish on the real rod and the 0.5 mm fluorocarbon leader: struck quickly the leader lasts, a swallowed hook puts it across the teeth.</summary>
-    [Parallelizable(ParallelScope.All)]
+    [Parallelizable(ParallelScope.Self | ParallelScope.Children)]
     public sealed class BluefishLandingTests
     {
         [Test] public void A_quick_strike_saves_the_leader()

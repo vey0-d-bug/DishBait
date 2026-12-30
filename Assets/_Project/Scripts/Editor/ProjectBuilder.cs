@@ -50,9 +50,11 @@ namespace Leviathan.EditorTools
         }
 
         [MenuItem("Leviathan/2 Build textures")] public static void Textures() { TextureForge.Build(false); MaterialForge.BuildSplats(); AssetDatabase.Refresh(); }
+        /// <summary>Lets go of everything that is saved and no longer used. Without it one run holds every texture and mesh it has touched, more than 26 GB.</summary>
+        static void Free(string after) { AssetDatabase.SaveAssets(); EditorUtility.UnloadUnusedAssetsImmediate(); GC.Collect(); Debug.Log($"[LVN] memory after {after}: {UnityEngine.Profiling.Profiler.GetTotalReservedMemoryLong() / 1073741824f:0.0} GB held by Unity"); }
         [MenuItem("Leviathan/3 Build materials, meshes, audio")] public static void Assets()
         {
-            string w = "Assets/StreamingAssets/World"; Directory.CreateDirectory(w); foreach (var f in Directory.GetFiles("GeneratedRaw/world", "*.lvh")) File.Copy(f, Path.Combine(w, Path.GetFileName(f)), true); Directory.CreateDirectory("Assets/StreamingAssets/Talk"); File.Copy("Assets/_Project/Scripts/Client/Talk/lines.txt", "Assets/StreamingAssets/Talk/lines.txt", true); MaterialForge.Build(); ExtraMaterials(); MeshForge.Build(); ItemForge.Build(); AudioForge.Build(); ExtraMeshes(); AssetDatabase.SaveAssets();
+            string w = "Assets/StreamingAssets/World"; Directory.CreateDirectory(w); foreach (var f in Directory.GetFiles("GeneratedRaw/world", "*.lvh")) File.Copy(f, Path.Combine(w, Path.GetFileName(f)), true); Directory.CreateDirectory("Assets/StreamingAssets/Talk"); File.Copy("Assets/_Project/Scripts/Client/Talk/lines.txt", "Assets/StreamingAssets/Talk/lines.txt", true); MaterialForge.Build(); ExtraMaterials(); Free("materials"); MeshForge.Build(); Free("meshes"); ItemForge.Build(); Free("items"); AudioForge.Build(); ExtraMeshes(); AssetDatabase.SaveAssets();
         }
 
         static Material Mat(string n, string shader, Action<Material> set) { string p = $"{MaterialForge.Dir}/M_{n}.mat"; var m = AssetDatabase.LoadAssetAtPath<Material>(p); var sh = Shader.Find(shader) ?? throw new Exception("no shader " + shader); if (m == null) { m = new Material(sh); AssetDatabase.CreateAsset(m, p); } else m.shader = sh; set(m); HDMaterial.ValidateMaterial(m); EditorUtility.SetDirty(m); return m; }

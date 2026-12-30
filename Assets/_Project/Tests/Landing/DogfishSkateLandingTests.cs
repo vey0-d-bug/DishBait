@@ -7,7 +7,7 @@ using NUnit.Framework;
 namespace Leviathan.Tests.Landing
 {
     /// <summary>Smooth dogfish and clearnose skate on the real rod: hooked, brought up and netted.</summary>
-    [Parallelizable(ParallelScope.All)]
+    [Parallelizable(ParallelScope.Self | ParallelScope.Children)]
     public sealed class DogfishSkateLandingTests
     {
         [Test] public void Patient_hands_land_dogfish_and_skates()
