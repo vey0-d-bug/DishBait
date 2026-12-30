@@ -79,8 +79,8 @@ namespace Leviathan.Tackle
         {
             int n = 0; foreach (var r in rods)
             {
-                if (r.Lure.InWater == 0) continue; var g = r.Setup.Rig; if (n + 3 > into.Length) break; float t = (float)g.SinkerThickness, bait = (float)g.BaitLength;
-                if (!r.SinkerGone) { r.SinkerPose(false, out var at, out var turn); into[n++] = new AcousticSceneProxy { MeshId = ProxyShape.Ellipsoid, Position = at, Rotation = turn, Scale = new float3(t, t, (float)g.SinkerLength), ImpedanceMRayl = 24.5f, Roughness = 0.1f }; }
+                if (r.Lure.InWater == 0) continue; var g = r.Setup.Rig; if (n + 3 > into.Length) break; float t = (float)(g.IsJig ? g.Head.Thickness : g.SinkerThickness), bait = (float)g.BaitLength;
+                if (!r.SinkerGone) { r.SinkerPose(false, out var at, out var turn); into[n++] = new AcousticSceneProxy { MeshId = ProxyShape.Ellipsoid, Position = at, Rotation = turn, Scale = new float3(t, t, (float)(g.IsJig ? g.Head.Length : g.SinkerLength)), ImpedanceMRayl = 24.5f, Roughness = 0.1f }; }
                 r.HookPose(false, out var h, out var hq); into[n++] = new AcousticSceneProxy { MeshId = ProxyShape.Ellipsoid, Position = h, Rotation = hq, Scale = new float3(0.0015f, 0.015f, 0.04f), ImpedanceMRayl = 46, Roughness = 0.1f };
                 into[n++] = new AcousticSceneProxy { MeshId = ProxyShape.Ellipsoid, Position = r.Lure.Position, Rotation = hq, Scale = new float3((float)g.BaitWidth, (float)g.BaitThickness, bait), ImpedanceMRayl = 1.6f, Roughness = 0.6f };
             }

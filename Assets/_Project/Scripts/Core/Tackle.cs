@@ -14,8 +14,25 @@ namespace Leviathan.Core
     /// <summary>A length of other line between the main line and the hook. An empty Line means the lure is tied straight on.</summary>
     [Serializable] public sealed class LeaderDef { public string Name; public float Length; public LineDef Line; public int Price; }
 
+    /// <summary>Something soft for the hook of a Jersey rig. What it weighs, how it moves and how it smells is in Tackle/Baits.cs, in the same order.</summary>
+    [Serializable] public sealed class BaitDef { public string Name; public int Price; /** Name of the model, or null where there is nothing of its own to draw. */ public string Model; }
+
     public static class TackleCatalog
     {
+        /// <summary>Lures that can carry a soft bait and a natural bait: bucktail, high-low rig and jighead. On the two jigs the weight is the lead head itself.</summary>
+        public const int Bucktail = 7, HiLo = 8, Jighead = 9;
+        public static bool TakesBait(int lure) => lure is Bucktail or HiLo or Jighead; public static bool IsJig(int lure) => lure is Bucktail or Jighead;
+        /// <summary>Models that this build has, told by the client when it starts. A bait or head without one isn't sold, lent or given to an AI angler, so nobody fishes with something that can't be seen.</summary>
+        public static readonly System.Collections.Generic.HashSet<string> Models = new();
+        public static bool Offered(int slot, int i) => slot switch { 3 => i != Jighead || Models.Contains("LureJighead"), 6 => SoftBaits[i].Model == null || Models.Contains(SoftBaits[i].Model), 8 => NaturalBaits[i].Model == null || Models.Contains(NaturalBaits[i].Model), _ => true };
+        public static readonly BaitDef[] SoftBaits =
+        {
+            new() { Name = "No soft bait" }, new() { Name = "Brinekick swimming mullet 4 in", Price = 9, Model = "BaitMullet4" }, new() { Name = "Brinekick swimming mullet 5 in", Price = 10, Model = "BaitMullet5" },
+            new() { Name = "Brinekick jerk shad 4 in", Price = 9, Model = "BaitJerkShad4" }, new() { Name = "Brinekick jerk shad 5 in", Price = 10, Model = "BaitJerkShad5" }, new() { Name = "Brinekick grub 6 in", Price = 10, Model = "BaitGrub6" },
+        };
+        public static readonly BaitDef[] BaitColours = { new() { Name = "Pearl white" }, new() { Name = "Chartreuse" }, new() { Name = "Pink shine" }, new() { Name = "Old copper" } };
+        public static readonly Color[] BaitTints = { new(0.90f, 0.90f, 0.86f), new(0.62f, 0.90f, 0.18f), new(0.94f, 0.48f, 0.62f), new(0.46f, 0.25f, 0.13f) };
+        public static readonly BaitDef[] NaturalBaits = { new() { Name = "No natural bait" }, new() { Name = "Squid strip", Price = 5, Model = "BaitSquidStrip" }, new() { Name = "Spearing", Price = 6, Model = "BaitSpearing" }, new() { Name = "Live killie", Price = 12, Model = "BaitKillie" } };
         public static readonly LeaderDef[] Leaders =
         {
             new() { Name = "No leader, tied direct" },
@@ -49,7 +66,7 @@ namespace Leviathan.Core
         public static readonly WeightDef[] Weights =
         {
             new() { Name = "No weight" }, new() { Name = "1 oz bank sinker", Ounces = 1 }, new() { Name = "2 oz bank sinker", Ounces = 2 }, new() { Name = "4 oz bank sinker", Ounces = 4 },
-            new() { Name = "6 oz bank sinker", Ounces = 6, Price = 12 }, new() { Name = "8 oz bank sinker", Ounces = 8, Price = 16 }, new() { Name = "12 oz bank sinker", Ounces = 12, Price = 24 },
+            new() { Name = "6 oz bank sinker", Ounces = 6, Price = 12 }, new() { Name = "8 oz bank sinker", Ounces = 8, Price = 16 }, new() { Name = "12 oz bank sinker", Ounces = 12, Price = 24 }, new() { Name = "3 oz bank sinker", Ounces = 3 },
         };
         public static readonly LureDef[] Lures =
         {
@@ -60,30 +77,37 @@ namespace Leviathan.Core
             new() { Name = "Ghost Shad 12", Type = LureType.SoftShad, MassG = 24, RunDepth = 3, MaxDepth = 25, Flash = 0.35f, Vibration = 0.6f, HookSharpness = 0.9f, SizeCm = 12, Price = 70, Primary = new Color(0.8f, 0.82f, 0.78f), Secondary = new Color(0.25f, 0.4f, 0.3f) },
             new() { Name = "Ironhead Jig 40", Type = LureType.Jig, MassG = 40, RunDepth = 12, MaxDepth = 60, Flash = 0.3f, Vibration = 0.4f, HookSharpness = 0.9f, SizeCm = 9, Price = 80, Primary = new Color(0.2f, 0.45f, 0.2f), Secondary = new Color(0.85f, 0.75f, 0.2f) },
             new() { Name = "Abyssal Rig 300", Type = LureType.DeepRig, MassG = 300, RunDepth = 60, MaxDepth = 180, Flash = 0.5f, Vibration = 0.5f, HookSharpness = 0.85f, SizeCm = 22, Price = 190, Primary = new Color(0.9f, 0.35f, 0.4f), Secondary = new Color(0.2f, 0.9f, 0.7f) },
-            new() { Name = "Bucktail Jig 3 oz", Type = LureType.Jig, MassG = 85, RunDepth = 18, MaxDepth = 70, Flash = 0.4f, Vibration = 0.45f, HookSharpness = 0.92f, SizeCm = 12, Price = 40, Primary = new Color(0.92f, 0.92f, 0.86f), Secondary = new Color(0.35f, 0.75f, 0.2f) },
+            new() { Name = "Bucktail Jig", Type = LureType.Jig, MassG = 85, RunDepth = 18, MaxDepth = 70, Flash = 0.4f, Vibration = 0.45f, HookSharpness = 0.92f, SizeCm = 12, Price = 40, Primary = new Color(0.92f, 0.92f, 0.86f), Secondary = new Color(0.35f, 0.75f, 0.2f) },
             new() { Name = "Fluke Hi-Lo Squid Rig", Type = LureType.SoftShad, MassG = 18, RunDepth = 14, MaxDepth = 90, Flash = 0.5f, Vibration = 0.5f, HookSharpness = 0.95f, SizeCm = 13, Price = 25, Primary = new Color(0.95f, 0.8f, 0.8f), Secondary = new Color(0.9f, 0.3f, 0.5f) },
+            new() { Name = "Ball Jighead", Type = LureType.Jig, MassG = 85, RunDepth = 18, MaxDepth = 70, Flash = 0.35f, Vibration = 0.45f, HookSharpness = 0.92f, SizeCm = 13, Price = 15, Primary = new Color(0.92f, 0.92f, 0.86f), Secondary = new Color(0.92f, 0.92f, 0.86f) },
         };
     }
 
     [Serializable]
     public struct Loadout : IEquatable<Loadout>
     {
-        public byte Rod, Reel, Line, Lure, Weight, Leader;
-        public Loadout(int rod, int reel, int line, int lure, int weight = 0, int leader = 0) { Leader = (byte)leader; Rod = (byte)rod; Reel = (byte)reel; Line = (byte)line; Lure = (byte)lure; Weight = (byte)weight; }
+        public byte Rod, Reel, Line, Lure, Weight, Leader, Soft, Colour, Natural;
+        public Loadout(int rod, int reel, int line, int lure, int weight = 0, int leader = 0, int soft = 0, int colour = 0, int natural = 0) { Soft = (byte)soft; Colour = (byte)colour; Natural = (byte)natural; Leader = (byte)leader; Rod = (byte)rod; Reel = (byte)reel; Line = (byte)line; Lure = (byte)lure; Weight = (byte)weight; }
         public LeaderDef LeaderDef => TackleCatalog.Leaders[Leader];
         /// <summary>The line at the hook: the leader if there is one.</summary>
         public LineDef HookLine => LeaderDef.Line ?? LineDef;
         /// <summary>How well a fish at the lure can see the line. A longer leader hides more of a bright main line.</summary>
         public float Visibility => Mathf.Lerp(LineDef.Visibility, HookLine.Visibility, 1f - Mathf.Exp(-LeaderDef.Length / 0.7f));
         public WeightDef WeightDef => TackleCatalog.Weights[Weight];
+        /// <summary>A bucktail or jighead: its lead head is the weight, 3 oz unless another one is picked.</summary>
+        public bool IsJig => TackleCatalog.IsJig(Lure); public float LeadOunces => IsJig && Weight == 0 ? 3 : WeightDef.Ounces;
+        /// <summary>What the weight is called on this rig.</summary>
+        public string WeightName => IsJig ? $"{LeadOunces:0} oz head" : WeightDef.Name;
+        /// <summary>Can go to the bottom on the Jersey drift outfit.</summary>
+        public bool Drifts => Rod == 4 && Reel == 4 && TackleCatalog.TakesBait(Lure) && LeadOunces > 0;
         /// <summary>Lure and sinker together, in grams.</summary>
-        public float RigGrams => LureDef.MassG + WeightDef.Grams;
+        public float RigGrams => IsJig ? LeadOunces * 28.35f : LureDef.MassG + WeightDef.Grams;
         public RodDef RodDef => TackleCatalog.Rods[Rod];
         public ReelDef ReelDef => TackleCatalog.Reels[Reel];
         public LineDef LineDef => TackleCatalog.Lines[Line];
         public LureDef LureDef => TackleCatalog.Lures[Lure];
-        public bool Valid => Rod < TackleCatalog.Rods.Length && Reel < TackleCatalog.Reels.Length && Line < TackleCatalog.Lines.Length && Lure < TackleCatalog.Lures.Length && Weight < TackleCatalog.Weights.Length && Leader < TackleCatalog.Leaders.Length;
-        public bool Equals(Loadout o) => Rod == o.Rod && Reel == o.Reel && Line == o.Line && Lure == o.Lure && Weight == o.Weight && Leader == o.Leader;
+        public bool Valid => Rod < TackleCatalog.Rods.Length && Reel < TackleCatalog.Reels.Length && Line < TackleCatalog.Lines.Length && Lure < TackleCatalog.Lures.Length && Weight < TackleCatalog.Weights.Length && Leader < TackleCatalog.Leaders.Length && Soft < TackleCatalog.SoftBaits.Length && Colour < TackleCatalog.BaitColours.Length && Natural < TackleCatalog.NaturalBaits.Length;
+        public bool Equals(Loadout o) => Rod == o.Rod && Reel == o.Reel && Line == o.Line && Lure == o.Lure && Weight == o.Weight && Leader == o.Leader && Soft == o.Soft && Colour == o.Colour && Natural == o.Natural;
         public static Loadout Starter => new(1, 0, 1, 0);
         /// <summary>What a Jersey boat hands you for fluke: 7 ft boat rod, conventional reel, braid, high-low rig, 6 oz, fluoro leader.</summary>
         public static Loadout FlukeDrift => new(4, 4, 1, 8, 4, 2);

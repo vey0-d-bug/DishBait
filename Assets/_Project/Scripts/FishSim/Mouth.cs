@@ -19,7 +19,7 @@ namespace Leviathan.FishSim
         /// <summary>How long it keeps something in its mouth before it knows better (design document 03). Hungry and careless fish hold on longest.</summary>
         public static float HoldSeconds(MouthFeel feel, float hunger, float wariness, float known)
         {
-            float2 r = feel switch { MouthFeel.HardLure => new float2(0.15f, 0.40f), MouthFeel.SoftPlastic => new float2(0.8f, 1.5f), _ => new float2(3f, 8f) };
+            float2 r = feel switch { MouthFeel.HardLure => new float2(0.15f, 0.40f), MouthFeel.SoftPlastic => new float2(0.8f, 1.5f), MouthFeel.ScentedPlastic => new float2(2f, 5f) /* tastes right and gives like flesh, but isn't: between the two [E] */, _ => new float2(3f, 8f) };
             return math.lerp(r.x, r.y, math.saturate(0.5f * hunger + 0.5f * (1f - wariness))) * (1f - 0.6f * known);
         }
 

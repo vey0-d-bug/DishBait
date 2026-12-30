@@ -44,14 +44,15 @@ namespace Leviathan.Tackle
         /// <summary>Turns of loose line knotted on the spool. The spool gives no line until they are picked out.</summary>
         public double TangleTurns { get; private set; }
         public double Freshness { get; private set; } = 1;
+        /** The rig is a lead head with its own hook. Nodes 0 and 1 then hold the natural bait, which hangs from the hook. */ bool Jig => Setup.Rig.IsJig; /** The node with the weight, which finds the bottom first. */ int Foot => Setup.Rig.IsJig ? CoreData.Hook : CoreData.SinkerBase;
         public bool Snagged => held[CoreData.Hook] > 0 || held[CoreData.SinkerBase] > 0;
-        public bool OnBottom => c->BedForce[0] + c->BedForce[1] + c->SolidForce[0] + c->SolidForce[1] > 0;
+        public bool OnBottom => FootBed + FootSolid > 0; double FootBed => Jig ? c->BedForce[CoreData.Hook] : c->BedForce[0] + c->BedForce[1]; double FootSolid => Jig ? c->SolidForce[CoreData.Hook] : c->SolidForce[0] + c->SolidForce[1];
         /// <summary>0..1, how far teeth have cut through the leader at the hook. Stays until a new rig is tied on.</summary>
         public double Bitten { get; private set; }
         /// <summary>See TackleModule.Teeth. What it does to the leader depends on what the leader is made of and how thick it is; the line parts in the next step, by the same rule as any other.</summary>
         public void Teeth(double work) { if (work > 0 && work < 1e6 && HasFish && State == RigState.Out) Bitten = math.min(1, Bitten + work / Setup.Rig.Leader.ToothWork); }
         public double Wear { get { double w = Bitten; for (int i = CoreData.Hook; i <= c->Top; i++) w = math.max(w, wear[i]); return w; } }
-        public float3 RodTip => (float3)c->R[c->RodCount]; public float3 Sinker => (float3)c->X[0]; public float3 Bait => (float3)c->X[CoreData.Hook];
+        public float3 RodTip => (float3)c->R[c->RodCount]; /** The sinker, or the lead head of a jig. */ public float3 Sinker => (float3)c->X[Foot]; public float3 Bait => (float3)c->X[CoreData.Hook];
         public int LineNodes => c->Top + 1; public int Iterations => c->Iterations;
         public event Action<TackleSim, TackleEvent> Raised;
         // While a step is being solved, perhaps on another thread, nothing may leave this object. What happened waits here until Finish hands it out.
@@ -95,7 +96,7 @@ namespace Leviathan.Tackle
             int last = 0; void Ring(int node, double share) { if (node <= last) return; while (node - last > 3 && last > 0) { last += 3; c->Guide[c->GuideCount++] = last; c->RodMass[last] += 0.002; } c->Guide[c->GuideCount++] = node; c->RodMass[node] += math.lerp(0.006, 0.001, share); last = node; }
             foreach (double g in rod.Guides) Ring((int)math.round(g * nr), g); Ring(nr, 1);
             c->RodAxialK = 3e6; double first = FirstSwing(); c->RodTau = 2 * rod.Damping / first; c->GuideMu = 0.10;
-            for (int i = 0; i < CoreData.MaxNodes; i++) c->Parent[i] = i + 1; c->Parent[CoreData.SinkerEye] = CoreData.Swivel; ReTie(); return true;
+            for (int i = 0; i < CoreData.MaxNodes; i++) c->Parent[i] = i + 1; c->Parent[CoreData.SinkerEye] = s.Rig.IsJig ? CoreData.Hook : CoreData.Swivel; ReTie(); return true;
         }
 
         /// <summary>First natural swing of the bare blank, rad/s, by Rayleigh's method with the shape of a cantilever.</summary>
@@ -120,12 +121,28 @@ namespace Leviathan.Tackle
             for (int i = CoreData.Swivel; i < CoreData.MaxNodes; i++) Segment(i, Setup.Main, Nominal(i)); for (int i = CoreData.Hook; i <= CoreData.LeaderTop; i++) { Segment(i, g.Leader, g.LeaderLength / 4); wear[i] = 0; } Segment(CoreData.SinkerEye, g.Dropper, g.DropperLength); wear[1] = 0;
             c->PointMass[CoreData.Swivel] = g.SwivelKg; c->PointVolume[CoreData.Swivel] = g.SwivelKg / 8000; c->Radius[CoreData.Swivel] = 0.003;
             // The sinker is two points a body length apart, sharing the weight so that it balances and turns like the pear it is.
-            int s = CoreData.SinkerBase, e = CoreData.SinkerEye; c->SegL[s] = len * 0.65; c->SegEA[s] = 4e5 * len; c->SegWidth[s] = thick * 0.8 * len / c->SegL[s]; c->SegCd[s] = 1.0; c->SegAxial[s] = 0.45 * math.PI_DBL / 4 * thick * thick * 1.0 / c->SegL[s]; c->SegMass[s] = c->SegArea[s] = 0; c->SegAdded[s] = 0.8 * volume / c->SegL[s]; c->SegTau[s] = 0.001; strength[s] = 1e12;
+            int s = CoreData.SinkerBase, e = CoreData.SinkerEye; if (g.IsJig) { TieJig(g); return; } c->SegL[s] = len * 0.65; c->SegEA[s] = 4e5 * len; c->SegWidth[s] = thick * 0.8 * len / c->SegL[s]; c->SegCd[s] = 1.0; c->SegAxial[s] = 0.45 * math.PI_DBL / 4 * thick * thick * 1.0 / c->SegL[s]; c->SegMass[s] = c->SegArea[s] = 0; c->SegAdded[s] = 0.8 * volume / c->SegL[s]; c->SegTau[s] = 0.001; strength[s] = 1e12;
             c->PointMass[s] = g.SinkerKg * 0.68; c->PointVolume[s] = volume * 0.68; c->PointMass[e] = g.SinkerKg * 0.32; c->PointVolume[e] = volume * 0.32; c->Radius[s] = thick * 0.5; c->Radius[e] = thick * 0.3;
             // The bait trails from the hook: a soft strip that slides along the flow easily and across it badly.
             int b = CoreData.BaitTail, h = CoreData.Hook; double area = g.BaitWidth * g.BaitThickness; c->SegL[b] = g.BaitLength; c->SegEA[b] = 40; c->SegWidth[b] = g.BaitWidth; c->SegCd[b] = 1.2; c->SegAxial[b] = 0.06 * 2 * g.BaitWidth; c->SegMass[b] = area * g.BaitDensity; c->SegArea[b] = area; c->SegAdded[b] = math.PI_DBL / 4 * g.BaitWidth * g.BaitWidth; c->SegTau[b] = 0.01; strength[b] = 1e12;
             c->PointMass[b] = c->PointVolume[b] = 0; c->Radius[b] = g.BaitThickness * 0.5; c->PointMass[h] = g.HookKg; c->PointVolume[h] = g.HookKg / 7850; c->Radius[h] = 0.004;
-            c->TopEA = Setup.Main.EA; c->TopTau = Setup.Main.InnerDamping; Freshness = 1; SinkerGone = false; Bitten = 0; ToRod();
+            c->TopEA = Setup.Main.EA; c->TopTau = Setup.Main.InnerDamping; Dress(); ToRod();
+        }
+        void Dress() { Freshness = 1; SinkerGone = false; Bitten = 0; live.Fresh(); softFresh = naturalFresh = 1; }
+
+        /// <summary>A jig: head and hook in one point, the soft bait trailing from it, and the natural bait as a body of its own that hangs from the bend.</summary>
+        void TieJig(RigSpec g)
+        {
+            int h = CoreData.Hook, b = CoreData.BaitTail, nose = CoreData.SinkerEye, tail = CoreData.SinkerBase; var head = g.Head; c->PointMass[h] = head.Kg + g.HookKg; c->PointVolume[h] = head.Kg / RigSpec.LeadDensity + g.HookKg / 7850; c->Radius[h] = head.Thickness * 0.5;
+            // Without a soft bait the hair or the bare hook trails.
+            var soft = g.Soft ?? new BaitPart { Length = math.max(head.Shank, head.Hair), Width = head.Hair > 0 ? 0.004 : 0.002, Thickness = 0.002, Density = 1300, EA = 400 }; Body(b, soft, soft.Length); c->PointMass[b] = c->PointVolume[b] = 0; c->SegMass[b] = soft.Kg / soft.Length; c->SegArea[b] = soft.Volume / soft.Length; c->SegCd[b] += head.FlatDrag / (soft.Length * soft.Width); c->SegAxial[b] += head.AheadDrag / soft.Length;
+            var n = g.Natural ?? new BaitPart { Length = 0.02, Width = 0.002, Thickness = 0.002, Density = 7850 }; Body(tail, n, n.Length); c->SegMass[tail] = c->SegArea[tail] = 0; c->PointMass[tail] = c->PointMass[nose] = n.Kg * 0.5; c->PointVolume[tail] = c->PointVolume[nose] = n.Volume * 0.5;
+            c->SegL[nose] = g.Natural != null ? 0.012 : 0.004; c->SegEA[nose] = 60; c->SegWidth[nose] = 0.001; c->SegCd[nose] = 1; c->SegAxial[nose] = 1e-5; c->SegMass[nose] = c->SegArea[nose] = c->SegAdded[nose] = 0; c->SegTau[nose] = 0.01; strength[nose] = 1e12; c->Radius[nose] = c->Radius[tail];
+            c->TopEA = Setup.Main.EA; c->TopTau = Setup.Main.InnerDamping; Dress(); ToRod();
+        }
+        void Body(int i, BaitPart b, double length)
+        {
+            c->SegL[i] = length; c->SegEA[i] = b.EA; c->SegWidth[i] = b.Width * b.Outline; c->SegCd[i] = 1.2; c->SegAxial[i] = 0.06 * 2 * b.Width; c->SegAdded[i] = math.PI_DBL / 4 * b.Width * b.Width * b.Outline; c->SegTau[i] = 0.01; strength[i] = 1e12; c->Radius[i] = b.Thickness * 0.5;
         }
 
         /// <summary>Everything still, rig under the tip.</summary>
@@ -140,7 +157,7 @@ namespace Leviathan.Tackle
             ClearContacts(); c->Axis = c->Axis0 = c->Axis1 = axis; double3 end = butt + axis * Setup.Rod.Handle; c->ReelPoint = butt + axis * Setup.Rod.ReelAt; int nr = c->RodCount;
             for (int i = 0; i <= nr; i++) { c->R[i] = c->R0[i] = c->R1[i] = end + axis * (i * c->RodSeg); c->RV0[i] = c->RV1[i] = 0; }
             double3 at = c->R[nr] + new double3(0, -0.15, 0); void Put(int i, double3 p) { c->X[i] = c->X0[i] = c->X1[i] = p; c->V0[i] = c->V1[i] = 0; c->Flow[i] = 0; c->Wet[i] = 0; bedAt[i] = new double2(p.x, p.z); }
-            Put(CoreData.Swivel, at); for (int i = CoreData.LeaderTop; i >= CoreData.BaitTail; i--) Put(i, c->X[i + 1] - new double3(0.01, c->SegL[i], 0)); Put(CoreData.SinkerEye, at - new double3(0, c->SegL[1], 0)); Put(0, c->X[1] - new double3(0, c->SegL[0], 0));
+            Put(CoreData.Swivel, at); for (int i = CoreData.LeaderTop; i >= CoreData.BaitTail; i--) Put(i, c->X[i + 1] - new double3(0.01, c->SegL[i], 0)); Put(CoreData.SinkerEye, (Jig ? c->X[CoreData.Hook] : at) - new double3(0, c->SegL[1], 0)); Put(0, c->X[1] - new double3(0, c->SegL[0], 0));
             c->S = c->S0 = PathNow() + 0.15; c->H = 0.05; c->Mode = SpoolMode.Held; c->SpoolTarget = c->S;
             for (int k = 0; k < 80; k++) { TackleCore.Step(c); TackleCore.Accept(c); c->SpoolTarget = c->S0 = c->PathLength + 0.15; for (int i = 0; i <= c->Top; i++) { c->V0[i] = c->V1[i] = 0; c->X1[i] = c->X0[i]; } for (int i = 0; i <= nr; i++) { c->RV0[i] = c->RV1[i] = 0; c->R1[i] = c->R0[i]; } }
             for (int i = 0; i < CoreData.MaxNodes; i++) shown[i] = shownBefore[i] = c->X[i]; Array.Clear(rodShown, 0, rodShown.Length); Show(); Show(); c->HistoryH = 0;
@@ -172,6 +189,14 @@ namespace Leviathan.Tackle
                 double wet = c->Wet[i] = math.saturate((level - y) / 0.06 + 0.5); c->Flow[i] = math.lerp(wind, told[i].Flow, wet); bedY[i] = -told[i].Depth; bedAt[i] = new double2(ask[i].x, ask[i].z);
                 bedSlope[i] = i < near ? new double2(told[i].Depth - told[top + 1 + 2 * i].Depth, told[i].Depth - told[top + 2 + 2 * i].Depth) / step : 0;
             }
+            Swim(time);
+        }
+
+        /// <summary>A live bait swims: for its body the water seems to stream the other way, so that it reaches its own speed when nothing holds it and pulls on the hook when something does.</summary>
+        void Swim(double time)
+        {
+            double dt = math.clamp(time - swamAt, 0, 0.05); swamAt = time; var b = Setup.Rig.Natural; if (b == null || !b.Alive || State != RigState.Out) return; int nose = Jig ? CoreData.SinkerEye : CoreData.Hook, tail = Jig ? CoreData.SinkerBase : CoreData.BaitTail;
+            double3 way = live.Step(b, c->X[nose], c->X[tail], c->X[CoreData.Hook], c->SegT[Jig ? nose : tail], math.length(c->Flow[tail] - c->V0[tail]), c->Wet[tail] > 0.5, dt); if (HasFish) return; c->Flow[tail] += way; if (Jig) c->Flow[nose] += way;
         }
 
         /// <summary>The second half looks for steel. ISolidField may be asked from several threads at once, and this writes only to this rod.</summary>
@@ -317,7 +342,7 @@ namespace Leviathan.Tackle
                 if (i <= CoreData.Swivel) { y += BottomDetail.Height(bottom, x.x, x.z, out double2 bump); slope += bump; } double3 n = math.normalize(new double3(-slope.x, 1, -slope.y)); c->BedN[i] = n; c->BedD[i] = math.dot(n, new double3(x.x, y, x.z));
             }
 
-            Follow(h); double3 sinkerWas = c->V0[0]; bool touchedBefore = c->BedForce[0] + c->SolidForce[0] > 0; Reel(input, h); TackleCore.Accept(c); airTime = touchedBefore ? 0 : airTime + h;
+            Follow(h); double3 sinkerWas = c->V0[Foot]; bool touchedBefore = c->BedForce[Foot] + c->SolidForce[Foot] > 0; Reel(input, h); TackleCore.Accept(c); airTime = touchedBefore ? 0 : airTime + h;
             c->LineSpeed = math.lerp(c->LineSpeed, c->SpoolV, 0.2); spin += math.max(c->SpoolV, spoolSpeed) * h / Setup.Reel.Radius(c->S + LineOut, Setup.Main.Diameter);
 
             Snags(h, mouth); Breaks(h); if (State != RigState.Lost || c->Top > CoreData.Swivel) Regrid(h);
@@ -330,7 +355,7 @@ namespace Leviathan.Tackle
         void Reel(in AnglerControlInput input, double h)
         {
             var reel = Setup.Reel; double outNow = c->S + LineOut, r = reel.Radius(outNow, Setup.Main.Diameter); bool free = input.FreeSpool != 0; c->SpoolMass = reel.Inertia(outNow, Setup.Main) / (r * r);
-            if (free && State == RigState.AtRod) { State = RigState.Out; CastId++; Freshness = 1; Raise(TackleEvent.LetGo); }
+            if (free && State == RigState.AtRod) { State = RigState.Out; CastId++; Freshness = softFresh = naturalFresh = 1; live.Fresh(); Raise(TackleEvent.LetGo); }
             double thumb = math.saturate(input.ThumbPressure) * reel.ThumbTorque, washers = math.saturate(input.DragSetting) * reel.MaxDragN * reel.FullRadius; DragN = washers / r;
             double kinetic = (free ? reel.BearingTorque + math.saturate(input.BrakeDial) * reel.BrakeTorque : washers) / r + thumb / r, still = kinetic * (free ? 1.05 : reel.StaticOverKinetic);
 
@@ -339,8 +364,8 @@ namespace Leviathan.Tackle
             wish *= math.saturate(1.15 * (1 - c->ReelTension * r * reel.GearRatio / reel.GearEfficiency / reel.HandTorque)); wish = math.min(wish, math.sqrt(math.max(0, 2 * 2.5 * room))); gearSpeed += math.clamp(wish - gearSpeed, -60 * h, 25 * h); double gear = -math.min(gearSpeed, math.max(0, room) / h);
             if (TangleTurns > 0) { TangleTurns -= h * 2.5; if (TangleTurns <= 0) { TangleTurns = 0; loose = 0; Raise(TackleEvent.TangleCleared); } }
             blocked = TangleTurns > 0 || outNow >= reel.Capacity; double floor = free ? 0 : gear;
-            // Line under the thumb: let out while the sinker hangs clear, held again a metre after the first touch, never more than 1.6 times the depth.
-            if (OnBottom) { found = true; lifted = 0; } else { lifted += h; if (lifted > 0.4) spare = 1; } bool give = !free && !blocked && found && gearSpeed < 0.01 && !HasFish && (Assist & TackleAssist.KeepBottom) != 0 && spare > 0 && bedY[0] > Far * 0.5 && LineOut < 1.6 * (c->R[c->RodCount].y - bedY[0]); if (give) { floor = 0.9; if (OnBottom) spare -= floor * h; } if (gearSpeed > 0.01) { found = false; spare = 0; }
+            // Line under the thumb: let out while the sinker hangs clear, held again a metre after the first touch, never more than 1.6 times the depth. A jig is meant to leave the bottom at every stroke, so there the thumb waits longer than a stroke [E] and stops at the touch.
+            if (OnBottom) { found = true; lifted = 0; } else { lifted += h; if (lifted > (Jig ? 2.5 : 0.4)) spare = Jig ? 0.15 : 1; } bool give = !free && !blocked && found && gearSpeed < 0.01 && !HasFish && (Assist & TackleAssist.KeepBottom) != 0 && spare > 0 && bedY[0] > Far * 0.5 && LineOut < 1.6 * (c->R[c->RodCount].y - bedY[0]); if (give) { floor = 0.9; if (OnBottom) spare -= floor * h; } if (gearSpeed > 0.01) { found = false; spare = 0; }
 
             // A free spool that spins faster than its line leaves lays loose coils on itself. The line then feeds off those coils with next to no pull, until they are used up.
             const double feed = 0.03; bool overrun = free && !blocked && (loose > 0 || spoolSpeed > 1e-3 && c->ReelTension < feed); double heavy = c->SpoolMass, stop = kinetic; if (!free) { if (loose > 0) { c->S += loose; c->S0 = c->S; loose = 0; } spoolSpeed = 0; }
@@ -365,14 +390,14 @@ namespace Leviathan.Tackle
         {
             for (int k = 0; k < 2; k++)
             {
-                int i = k == 0 ? CoreData.SinkerBase : CoreData.Hook; if (i == CoreData.Hook && mouth) continue;
+                int i = k == 0 ? CoreData.SinkerBase : CoreData.Hook; if (i == CoreData.Hook && mouth || i == CoreData.SinkerBase && Jig) continue;
                 if (held[i] > 0)
                 {
                     double3 p = (c->X[i] - c->PinAt[i]) * c->PinK[i]; double f = math.length(p); if (f < held[i] && !(f > 0.8 && math.dot(p, opens[i]) > 0.35 * f)) continue;
                     held[i] = 0; c->PinK[i] = 0; freeFor[i] = 0.3; Raise(TackleEvent.Freed); continue;
                 }
                 freeFor[i] -= h; bool onSolid = c->SolidForce[i] > 0; if (freeFor[i] > 0 || !onSolid && c->BedForce[i] <= 0) continue; double3 n = onSolid ? c->SolidN[i] : c->BedN[i], v = c->V0[i] - n * math.dot(n, c->V0[i]); if (math.lengthsq(v) < 1e-4) continue;
-                if (!BottomDetail.Catches(onSolid ? solid : bottom, c->X[i], n, v, i == CoreData.Hook ? 0.03 : 0.05, out double hold, out double3 open)) continue;
+                if (!BottomDetail.Catches(onSolid ? solid : bottom, c->X[i], n, v, i == CoreData.Hook && !Jig ? 0.03 : 0.05, out double hold, out double3 open)) continue;
                 held[i] = i == CoreData.Hook ? math.min(hold, Setup.Rig.HookBendN) : hold; opens[i] = open; c->PinK[i] = SnagStiff; c->PinAt[i] = c->X[i]; Raise(TackleEvent.Snagged);
             }
         }
@@ -388,7 +413,7 @@ namespace Leviathan.Tackle
                 if (i < c->Top) c->SegEA[i] = 0; else { c->SegEA[i - 1] = 0; } // the piece at the rod parts just below the tip
                 State = RigState.Lost; Raise(TackleEvent.RigLost);
             }
-            if (!SinkerGone && c->SegT[1] > strength[1]) { SinkerGone = true; c->SegEA[1] = 0; Raise(TackleEvent.SinkerLost); }
+            if (!Jig && !SinkerGone && c->SegT[1] > strength[1]) { SinkerGone = true; c->SegEA[1] = 0; Raise(TackleEvent.SinkerLost); }
             RodStrain = 0; for (int j = 0; j < c->RodCount; j++) { double s = c->RodStrain[j] / Setup.Rod.BreakStrain; if (RodBroken) continue; RodStrain = math.max(RodStrain, s); if (s > 1) { RodBroken = true; c->RodK[j] *= 0.004; Raise(TackleEvent.RodBroke); } }
         }
 
@@ -410,15 +435,15 @@ namespace Leviathan.Tackle
 
         void Readings(double time, double h, in AnglerControlInput input, bool mouth, double3 sinkerWas)
         {
-            int hook = CoreData.Hook; double contact = (c->BedForce[0] + c->BedForce[1] + c->SolidForce[0] + c->SolidForce[1]) * h, T = math.length(c->HookPull); bool wet = c->Wet[0] > 0.5;
+            int hook = CoreData.Hook; int foot = Foot; double contact = (FootBed + FootSolid) * h, T = math.length(c->HookPull); bool wet = c->Wet[foot] > 0.5;
             slack = T < 0.25 ? slack + h : 0; double bite = mouth ? math.abs(T - baseline) * h : 0; baseline += (T - baseline) * (mouth ? h * 2 : 1);
             pull = new TackleToFish { Time = time, AnglerId = AnglerId, LineTensionN = (float)T, LineDirection = (float3)math.normalizesafe(c->HookPull), DragSlipVelocity = (float)DragSlip, HookPointForceN = (float)T, SlackSeconds = (float)slack };
-            double r = Setup.Reel.Radius(c->S + LineOut, Setup.Main.Diameter); bool onSolid = c->SolidForce[0] + c->SolidForce[1] > 0, onBed = c->BedForce[0] + c->BedForce[1] > 0;
+            double r = Setup.Reel.Radius(c->S + LineOut, Setup.Main.Diameter); bool onSolid = FootSolid > 0, onBed = FootBed > 0;
             hasFelt = true; felt = new TactileTelemetryFrame { Time = time, RodTipAccel = (float3)c->RAcc[c->RodCount], LineTensionN = (float)c->TipTension, DragRpm = (float)(DragSlip / (2 * math.PI_DBL * r) * 60), BiteImpulse = (float)bite, ContactImpulse = (float)contact, DragLoad = (float)(c->ReelTension / math.max(1, DragN)), SpoolRpm = (float)SpoolRpm, LooseTurns = (float)LooseTurns, TangleTurns = (float)TangleTurns, Substrate = onSolid ? solidKind : onBed ? substrate : SubstrateId.None };
 
             {
-                double speed = math.length(sinkerWas); double3 n = onSolid ? c->SolidN[0] : c->BedN[0]; double into = -math.dot(n, sinkerWas); if ((c->BedForce[0] > 0 || c->SolidForce[0] > 0) && airTime > 0.04 && into > 0.08) Knock(time, c->X[0], 0.5 * Setup.Rig.SinkerKg * into * into, onSolid ? solid : bottom, onSolid ? 0.004 : 0.012);
-                if (wet && !sinkerWet && speed > 0.5) { Knock(time, c->X[0], 0.5 * Setup.Rig.SinkerKg * speed * speed, BottomFeel.Of(SubstrateId.Sand), 0.02, ImpulseType.Splashdown); if (State == RigState.Out) Raise(TackleEvent.Splash); }
+                double speed = math.length(sinkerWas); double3 n = onSolid ? c->SolidN[foot] : c->BedN[foot]; double into = -math.dot(n, sinkerWas); if ((c->BedForce[foot] > 0 || c->SolidForce[foot] > 0) && airTime > 0.04 && into > 0.08) Knock(time, c->X[foot], 0.5 * Setup.Rig.SinkerKg * into * into, onSolid ? solid : bottom, onSolid ? 0.004 : 0.012);
+                if (wet && !sinkerWet && speed > 0.5) { Knock(time, c->X[foot], 0.5 * Setup.Rig.SinkerKg * speed * speed, BottomFeel.Of(SubstrateId.Sand), 0.02, ImpulseType.Splashdown); if (State == RigState.Out) Raise(TackleEvent.Splash); }
                 humTimer += h; if (humTimer >= 0.1) { humTimer = 0; Hum(time); }
             }
             if (airTime > 0.25 && onBed | onSolid && State == RigState.Out) Raise(TackleEvent.Bottom); sinkerWet = wet;
@@ -452,19 +477,49 @@ namespace Leviathan.Tackle
         public void Publish(double time)
         {
             if (sums == 0) return; var g = Setup.Rig; double3 along = math.normalizesafe(c->X[CoreData.Hook] - c->X[CoreData.BaitTail], new double3(0, 0, 1)); double u = current; bool wet = c->Wet[CoreData.Hook] > 0.5;
-            double hide = 1 - math.exp(-g.LeaderLength / 0.7), flutter = wet ? 0.25 * u / (0.25 * g.BaitLength) : 0; // a strip in a stream beats about 0.25 times per swing width travelled
-            lure = new LureTelemetryState { Time = time, AnglerId = AnglerId, RigId = Setup.RigId, Position = (float3)(sumPos / sums), Velocity = (float3)(sumVel / sums), Rotation = quaternion.LookRotationSafe((float3)along, new float3(0, 1, 0)), WobbleHz = (float)flutter, FlashIntensity = (float)math.saturate(math.csum(g.Reflectance) / 3 * (0.15 + 0.6 * math.saturate(u / 1.0))),
+            double hide = 1 - math.exp(-g.LeaderLength / 0.7), flutter = wet ? 0.25 * u / (0.25 * g.BaitLength) : 0, glint = math.csum(g.Reflectance) / 3 * (0.15 + 0.6 * math.saturate(u / 1.0)); if (g.IsJig || g.Soft != null || g.Natural != null) Move(time, wet, u, out flutter, out glint); // a strip in a stream beats about 0.25 times per swing width travelled
+            lure = new LureTelemetryState { Time = time, AnglerId = AnglerId, RigId = Setup.RigId, Position = (float3)(sumPos / sums), Velocity = (float3)(sumVel / sums), Rotation = quaternion.LookRotationSafe((float3)along, new float3(0, 1, 0)), WobbleHz = (float)flutter, FlashIntensity = (float)math.saturate(glint),
                 LineVisibilityIndex = (float)math.lerp(Setup.Main.Visibility, g.Leader.Visibility, hide), SubstrateContactImpulse = (float)sumImpulse, InWater = (byte)(wet ? 1 : 0), CastId = CastId, CastOpen = (byte)(CastOpen ? 1 : 0) };
             sumPos = sumVel = 0; sumImpulse = 0; sums = 0;
         }
+        readonly LiveBait live = new LiveBait(); double swamAt, movedAt, softFresh = 1, naturalFresh = 1; double2 beat, beatHz; float3 shank = new float3(0, 0, 1), crown = new float3(0, 1, 0);
+        /// <summary>The living bait on the hook, if there is one.</summary>
+        public LiveBait Live => live;
+        /// <summary>What the tails do, which way the head of a jig points, and what a fish notices of it: the beat of the tail that moves most water, and the glint of every part by its size.</summary>
+        void Move(double time, bool wet, double u, out double hz, out double glint)
+        {
+            double dt = math.clamp(time - movedAt, 0, 0.1); movedAt = time; var g = Setup.Rig; int hook = CoreData.Hook; double past = Jig ? math.length(c->Flow[1] - c->V0[1]) : u; beatHz = 0; glint = 0;
+            if (wet && g.Soft != null) beatHz.x = g.Soft.Beat(u); if (wet && g.Natural != null) beatHz.y = g.Natural.Alive && !live.Dead ? live.Beat(g.Natural) : g.Natural.Beat(past); beat = math.fmod(beat + beatHz * dt * 2 * math.PI_DBL, 2 * math.PI_DBL);
+            double soft = g.Soft != null ? beatHz.x * g.Soft.Sweep : 0, natural = g.Natural != null ? beatHz.y * g.Natural.Sweep : 0; hz = natural > soft ? beatHz.y : beatHz.x; double area = g.BaitLength * g.BaitWidth;
+            foreach (var b in new BaitPair(g.Soft, g.Natural)) glint += b.Area / area * math.csum(b.Reflectance) / 3 * (b.Shine * 1.7) * (0.15 + 0.6 * math.saturate(math.max(u, 0.15 * (b == g.Natural ? beatHz.y : beatHz.x))));
+            if (!Jig) return;
+            // The head hangs from its eye, and what trails behind the hook pulls its tail end round. Lifted, the bait drags behind and the head looks up; falling, the bait lags above and the head dives.
+            double3 l = math.normalizesafe(c->X[CoreData.Hook + 1] - c->X[hook], new double3(0, 1, 0)), t = math.normalizesafe(c->X[CoreData.BaitTail] - c->X[hook], new double3(0, 0, 1)), p = math.normalizesafe(t - l * math.dot(t, l), math.normalizesafe(shank - (float3)l * math.dot(shank, (float3)l), new float3(1, 0, 0)));
+            double A = (g.Head.Kg * 9.81 * 0.91 + c->SegT[hook]) * 0.45 * g.Head.Thickness, B = c->SegT[CoreData.BaitTail] * (g.Head.Length * 0.5 + g.Head.Shank), sin = math.dot(t, l), cos = math.dot(t, p), turn = math.atan2(B * sin, A + B * cos); double3 back = p * math.cos(turn) + l * math.sin(turn), up = l * math.cos(turn) - p * math.sin(turn);
+            float k = (float)(1 - math.exp(-dt / 0.06)); shank = math.normalizesafe(math.lerp(shank, (float3)back, k), (float3)back); crown = math.normalizesafe((float3)up - shank * math.dot((float3)up, shank), (float3)up);
+        }
+        /// <summary>How the baited hook looks now, for drawing.</summary>
+        public BaitLook Look()
+        {
+            var g = Setup.Rig; float3 eye = (float3)shown[CoreData.Hook], trail = math.normalizesafe((float3)(shown[CoreData.BaitTail] - shown[CoreData.Hook]), new float3(0, -1, 0)); float Swing(BaitPart b, double hz) => b == null || hz <= 0 ? 0 : (float)math.min(0.9, b.Sweep / (0.5 * b.Length) * math.saturate(hz / 1.5));
+            return new BaitLook { Eye = eye, Back = Jig ? shank : trail, Up = Jig ? crown : math.normalizesafe(math.cross(math.cross(trail, new float3(0, 1, 0)), trail), new float3(0, 0, 1)), Trail = trail, Nose = (float3)shown[Jig ? CoreData.SinkerEye : CoreData.Hook], Tail = (float3)shown[Jig ? CoreData.SinkerBase : CoreData.BaitTail], Phase = (float2)beat, Swing = new float2(Swing(g.Soft, beatHz.x), Swing(g.Natural, beatHz.y)), Alive = g.Natural != null && g.Natural.Alive && !live.Dead };
+        }
         public LureTelemetryState Lure => lure; public HookedFishForceBridge Fight => new HookedFishForceBridge { Fish = fishNow, Tackle = pull }; public bool HasFish => fishNow.Contact == HookContact.Mouthed || fishNow.Contact == HookContact.Hooked;
-        public RigDescriptor Rig { get { var g = Setup.Rig; return new RigDescriptor { RigId = Setup.RigId, LengthM = (float)g.BaitLength, SilhouetteAreaM2 = (float)(g.BaitLength * g.BaitWidth), MassKg = (float)(g.BaitKg + g.HookKg), SinkerMassKg = SinkerGone ? 0 : (float)g.SinkerKg, LeaderDiameterMm = (float)(g.Leader.Diameter * 1000), Reflectance = g.Reflectance, Scent = g.Scent, Feel = g.Feel }; } }
+        public RigDescriptor Rig { get { var g = Setup.Rig; return new RigDescriptor { RigId = Setup.RigId, LengthM = (float)g.BaitLength, SilhouetteAreaM2 = (float)(g.BaitLength * g.BaitWidth), MassKg = (float)(g.BaitKg + g.HookKg), SinkerMassKg = SinkerGone ? 0 : (float)g.SinkerKg, LeaderDiameterMm = (float)(g.Leader.Diameter * 1000), Reflectance = g.Reflectance, Scent = g.Scent, Feel = g.Feel, HookGapMm = (float)g.GapMm }; } }
 
         /// <summary>Ten times a second. Bait washes out, faster in a stream.</summary>
         public void Smell(double time, double h, IEventSink<OdorPuffEmit> odors)
         {
-            if (State != RigState.Out || c->Wet[CoreData.Hook] < 0.5 || Setup.Rig.Scent == CompoundProfile.None) return; Freshness *= math.exp(-h * (1 + 2 * current) / Setup.Rig.ScentSeconds);
+            if (State != RigState.Out || c->Wet[CoreData.Hook] < 0.5 || Setup.Rig.Scent == CompoundProfile.None) return; if (Setup.Rig.Soft != null || Setup.Rig.Natural != null) { SmellParts(time, h, odors); return; } Freshness *= math.exp(-h * (1 + 2 * current) / Setup.Rig.ScentSeconds);
             odors.Post(new OdorPuffEmit { Time = time, Origin = Bait, Concentration = (float)Freshness, DecayRate = 0.01f, Compound = Setup.Rig.Scent });
+        }
+
+        /// <summary>Each bait gives off its own scent and loses it at its own pace. A live one keeps making it; once dead it smells like cut fish and fades like it.</summary>
+        void SmellParts(double time, double h, IEventSink<OdorPuffEmit> odors)
+        {
+            var g = Setup.Rig; double wash = 1 + 2 * current; if (g.Soft != null) { softFresh *= math.exp(-h * wash / g.Soft.ScentSeconds); odors.Post(new OdorPuffEmit { Time = time, Origin = Bait, Concentration = (float)(g.Soft.ScentStrength * softFresh), DecayRate = 0.01f, Compound = g.Soft.Scent }); }
+            if (g.Natural != null) { bool alive = g.Natural.Alive && !live.Dead; if (!alive) naturalFresh *= math.exp(-h * wash / g.Natural.ScentSeconds); odors.Post(new OdorPuffEmit { Time = time, Origin = (float3)c->X[Jig ? CoreData.SinkerBase : CoreData.BaitTail], Concentration = (float)(g.Natural.ScentStrength * naturalFresh), DecayRate = 0.01f, Compound = g.Natural.Alive && !alive ? CompoundProfile.CutFish : g.Natural.Scent }); }
+            Freshness = g.Soft == null ? naturalFresh : g.Natural == null ? softFresh : (softFresh * g.Soft.ScentStrength + naturalFresh * g.Natural.ScentStrength) / (g.Soft.ScentStrength + g.Natural.ScentStrength);
         }
 
         /// <summary>Call once per drawn frame, before anything is drawn: keeps where everything was in the last picture.</summary>
@@ -483,11 +538,11 @@ namespace Leviathan.Tackle
             int n = 0; bool Add(Span<LineCurvePoint> o, double3 p, double3 q, LineSpec l, bool visible) { if (n >= o.Length) return false; o[n++] = new LineCurvePoint { Position = (float3)p, PrevPosition = (float3)q, Radius = (float)(l.Diameter * 0.5), Opacity = visible ? (float)math.max(0.05, l.Visibility) : 0 }; return true; }
             for (int i = CoreData.Hook; i <= c->Top; i++) { var l = i < CoreData.Swivel ? Setup.Rig.Leader : Setup.Main; Add(into, shown[i], shownBefore[i], l, true); if (i < c->Top && c->SegEA[i] <= 0) { Add(into, shown[i], shownBefore[i], l, false); Add(into, shown[i + 1], shownBefore[i + 1], l, false); } }
             for (int g = c->GuideCount - 1; g >= 0; g--) Add(into, rodShown[c->Guide[g]], rodBefore[c->Guide[g]], Setup.Main, true); double3 reel = rodShown[c->RodCount + 1], reelWas = rodBefore[c->RodCount + 1]; Add(into, reel, reelWas, Setup.Main, true);
-            if (SinkerGone) return n; int e = CoreData.SinkerEye, s = CoreData.Swivel; Add(into, reel, reelWas, Setup.Main, false); Add(into, shown[e], shownBefore[e], Setup.Rig.Dropper, false); Add(into, shown[e], shownBefore[e], Setup.Rig.Dropper, true); Add(into, shown[s], shownBefore[s], Setup.Rig.Dropper, true); return n;
+            if (SinkerGone || Jig) return n; int e = CoreData.SinkerEye, s = CoreData.Swivel; Add(into, reel, reelWas, Setup.Main, false); Add(into, shown[e], shownBefore[e], Setup.Rig.Dropper, false); Add(into, shown[e], shownBefore[e], Setup.Rig.Dropper, true); Add(into, shown[s], shownBefore[s], Setup.Rig.Dropper, true); return n;
         }
 
         static quaternion Pointing(double3 from, double3 to) => quaternion.LookRotationSafe((float3)math.normalizesafe(to - from, new double3(0, 0, 1)), math.abs(math.normalizesafe(to - from).y) > 0.98 ? new float3(0, 0, 1) : new float3(0, 1, 0));
-        public void SinkerPose(bool before, out float3 centre, out quaternion rotation) { var p = before ? shownBefore : shown; centre = (float3)(p[0] * 0.68 + p[1] * 0.32); rotation = Pointing(p[1], p[0]); }
+        /** The sinker, or the lead head of a jig, whose length runs along its forward. */ public void SinkerPose(bool before, out float3 centre, out quaternion rotation) { if (Jig) { float half = (float)Setup.Rig.Head.Thickness * 0.5f; centre = (float3)(before ? shownBefore : shown)[CoreData.Hook] - crown * half; rotation = quaternion.LookRotationSafe(shank, crown); return; } var p = before ? shownBefore : shown; centre = (float3)(p[0] * 0.68 + p[1] * 0.32); rotation = Pointing(p[1], p[0]); }
         public void HookPose(bool before, out float3 at, out quaternion rotation) { var p = before ? shownBefore : shown; at = (float3)p[CoreData.Hook]; rotation = Pointing(p[CoreData.BaitTail], p[CoreData.Hook]); }
         public void SwivelPose(bool before, out float3 at, out quaternion rotation) { var p = before ? shownBefore : shown; at = (float3)p[CoreData.Swivel]; rotation = Pointing(p[CoreData.LeaderTop], p[CoreData.Swivel]); }
         /// <summary>Radians the spool has turned, for drawing it.</summary>

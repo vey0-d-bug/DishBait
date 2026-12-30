@@ -40,10 +40,25 @@ Do this after the water. The fish workstream follows.
    - `RodButt` is the end of the handle, and the rod points along the rotation's forward axis. Velocities are world space, m/s and rad/s.
    - `CrankRpm`: about 420 for the fast reel of the normal view, which is at least 4 m/s in today's game (380 was measured at 3.6 m/s), and about 70 for the realistic pace in Lure Cam (0.76 m/s). This is the speed without load. Under a fish, the hand and the drag limit it.
    - `FreeSpool` 1 lets the rig go and counts a cast. 0 puts the reel in gear.
-   - `BrakeDial`: start at 0.3. At 0 the spool overruns and tangles unless the thumb holds it.
+   - `BrakeDial`: `Setup.Rig.BrakeDial`, 0.3 for 6 oz and more, less for a lighter lead. A fixed 0.3 keeps a 2 oz jig hanging in mid-water. At 0 the spool overruns and tangles unless the thumb holds it.
 6. Q (reset line) calls `ResetLine()`. A landed fish calls `Landed()`. Both close the cast.
 7. Drawing: `WriteLine` gives the points from the hook up to the reel, and then the sinker's dropper. Between two points of opacity 0 nothing is drawn. `WriteInstances` gives three objects per rod: sinker, swivel, hook. The blank comes from `TackleSim.WriteRod`. No camera is assumed anywhere, so both eyes of a headset can use the same points.
 8. Switches for the menu: `TackleAssist.NoTangles` (off, so tangles are on) and `TackleAssist.KeepBottom` (on). `KeepBottom` gives line when the sinker lifts off, up to 1.6 times the depth, as the game does today.
+
+## Jersey drift baits
+
+`Baits.cs` holds soft plastics (4 and 5 in swimming mullet, 4 and 5 in jerk shad, 6 in grub, four colors), natural baits (squid strip, spearing, live killie) and two lead heads (bucktail, ball jighead). `TackleSetup.JerseyJig(head, soft, natural)` ties a head to 1.2 m of 14 kg fluorocarbon. `RigSpec.Put(null, soft, natural)` puts the same baits on the hook of the three-way rig.
+
+- No fish knows a bait by name. A bait is size, density, reflectance, shine, scent, feel and how its tail beats, and the fish code reads the sum of what hangs on the hook.
+- On a jig the lead is a point of mass at the hook node. The soft bait is the piece behind it. A natural bait is a body of its own on the two nodes that the sinker uses on the three-way rig. `TackleCore.cs` is unchanged.
+- The head tilts by a balance of torques: line at the eye on top, weight, water. So it looks up when it is lifted and dives when it is let down.
+- A curled tail beats at about 0.25 times speed over sweep once water passes it. The jerk shad's straight tail only quivers.
+- A live killie swims in bursts, tires and dies. Nothing about it is random. Its electric field (about 60 nA m, dead bait 0) waits for `ElectricDipoleNAm` in contracts version 8.
+- `KeepBottom` waits 2.5 s with a jig instead of 0.4 s and stops at the touch. Otherwise it gave line at every stroke and the jig never left the sand.
+- Drawing: `TackleSim.Look()`, used by `Client/BaitView.cs`. Models come in through `DriftBaits` in `Editor/ItemForge.cs`. A bait or head without a model is not sold, lent or given to an AI angler (`TackleCatalog.Offered`).
+- Fall in still water with the brake nearly off: bucktail with a mullet 0.71 m/s at 1 oz, 1.30 at 3 oz, 1.77 at 6 oz.
+- Flounder in the test, 10 a rig, each starting 1.5 m away, 60 s: five dressed jigs, worked up and down, 23 of 50; the same jig held still 0 of 10; bare lead 1 of 20; a live killie on the three-way rig held still 2, a spearing 1. Ten fish a rig is too few to rank the baits.
+- [E]: weight and density of the plastics, scent strength and duration (nothing published was found beyond a maker's claim), colors as reflectance, the killie's speed and stamina, hook sizes, and how long a fish holds scented plastic (5 s, was 2).
 
 ### Old code this replaces
 

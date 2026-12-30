@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Leviathan.Core;
 using Leviathan.Net;
 using UnityEngine;
@@ -28,7 +29,7 @@ namespace Leviathan.Client
 
         void Awake()
         {
-            if (Instance != null) { Destroy(gameObject); return; } Instance = this; DontDestroyOnLoad(gameObject); Application.runInBackground = true; int port = int.TryParse(Arg("-port"), out var pp) ? pp : Wire.DefaultPort; int bots = int.TryParse(Arg("-bots"), out var b) ? Mathf.Clamp(b, 0, 20) : 16; string save = Path.Combine(Application.persistentDataPath, "server");
+            if (Instance != null) { Destroy(gameObject); return; } Instance = this; foreach (string n in new[] { "LureJighead" }.Concat(TackleCatalog.SoftBaits.Concat(TackleCatalog.NaturalBaits).Select(b => b.Model))) if (n != null && Assets.Has(n)) TackleCatalog.Models.Add(n); DontDestroyOnLoad(gameObject); Application.runInBackground = true; int port = int.TryParse(Arg("-port"), out var pp) ? pp : Wire.DefaultPort; int bots = int.TryParse(Arg("-bots"), out var b) ? Mathf.Clamp(b, 0, 20) : 16; string save = Path.Combine(Application.persistentDataPath, "server");
             if (Has("-server")) { Dedicated = true; Application.targetFrameRate = 30; Server = new NetServer(MakeWorld(bots), port, !Has("-localonly")) { SaveDir = save, OpenDirector = !Has("-lockdirector") }; Server.Start(); Debug.Log($"[LVN] dedicated server on port {Server.Port}, {bots} AI anglers"); return; }
             QualitySettings.vSyncCount = 0; Application.targetFrameRate = -1; Audio = new GameObject("Audio").AddComponent<AudioDirector>(); DontDestroyOnLoad(Audio.gameObject); Audio.Init(Assets); BuildCamera(); actors = new GameObject("Actors").transform; DontDestroyOnLoad(actors.gameObject);
             Hud = new GameObject("HUD").AddComponent<Hud>(); DontDestroyOnLoad(Hud.gameObject); Hud.Init(this, Final.width, Final.height); Player = new GameObject("Player").AddComponent<PlayerRig>(); DontDestroyOnLoad(Player.gameObject); Player.Init(this); logFps = Arg("-fpslog", null); AudioDirector.SetMuted(!Has("-sound")); if (Has("-motiontest")) { menuTest = true; gameObject.AddComponent<MotionTest>().Begin(this); } if (Has("-reeftest")) { menuTest = true; gameObject.AddComponent<ReefTest>().Begin(this, Arg("-out", "Screenshots")); } if (Has("-bodytest")) { menuTest = true; gameObject.AddComponent<BodyTest>().Begin(this, Arg("-out", "Screenshots")); } if (Has("-menutest") || Has("-talktest")) menuTest = true; if (Has("-menutest")) gameObject.AddComponent<MenuTest>().Begin(this, Arg("-out", "Screenshots")); if (Has("-gpulog")) gameObject.AddComponent<GpuLog>();

@@ -25,6 +25,9 @@ namespace Leviathan.EditorTools
             ("LurePerchCrank", "LureCrank", new[] { "LureBody", "HookFront", "HookRear" }, true), ("SinkerRigHighLow", "LureHiLo", new[] { "RigLine", "Hook0", "Hook1", "Bait0", "Bait1", "Sinker" }, true),
         };
 
+        /// <summary>Jig heads at 3 oz with the line's eye at the origin, and baits that lie from the origin towards minus Z and bend along Bend0, Bend1 and so on. Each is a folder with its own FBX and maps. Without the folder the shop doesn't offer the bait.</summary>
+        static readonly (string name, float metres, bool bones)[] DriftBaits = { ("LureBucktail", 0, false), ("LureJighead", 0, false), ("BaitMullet4", .1016f, true), ("BaitMullet5", .127f, true), ("BaitJerkShad4", .1016f, true), ("BaitJerkShad5", .127f, true), ("BaitGrub6", .1524f, true), ("BaitSquidStrip", .10f, true), ("BaitSpearing", .10f, true), ("BaitKillie", .089f, true) };
+
         static Material Mat(string item, string name)
         {
             if (mats.TryGetValue(name, out var had)) return had; string p = $"{Dir}/M_New{name}.mat"; var m = AssetDatabase.LoadAssetAtPath<Material>(p); if (m == null) { m = new Material(Shader.Find("HDRP/Lit")); AssetDatabase.CreateAsset(m, p); }
@@ -82,6 +85,14 @@ namespace Leviathan.EditorTools
                 var body = Bare(EyeForge.Has(item) ? Eyes2(item) : Fbx(item)); body.transform.SetParent(root.transform, false); if (EyeForge.Has(item)) { var old = Bare(Fbx(item)); EyeForge.SamePlace(body, old); UnityEngine.Object.DestroyImmediate(old); }
                 float span = root.GetComponentsInChildren<SkinnedMeshRenderer>().Where(x => x.name.EndsWith("_LOD0")).Max(x => Mathf.Max(x.sharedMesh.bounds.size.x, Mathf.Max(x.sharedMesh.bounds.size.y, x.sharedMesh.bounds.size.z))); foreach (var sm in root.GetComponentsInChildren<SkinnedMeshRenderer>()) { Paint(item, sm); if (sm.name.Contains("lid") && EyeForge.Has(item)) EyeForge.Lid(sm, item, Dir, span); sm.quality = SkinQuality.Bone4; var b = sm.localBounds; b.Expand(b.size.magnitude * .3f); sm.localBounds = b; } var names = root.GetComponentsInChildren<SkinnedMeshRenderer>().OrderByDescending(r => r.bones.Length).First().bones.Select(b => b.name).ToHashSet(); foreach (var n in new[] { "Root", "Spine0", "Spine7", "Jaw", "GillL", "GillR", "EyeL", "EyeR" }) if (!names.Contains(n)) throw new Exception($"{item} has no bone {n}");
                 Levels(root, Lod, new[] { .14f, .05f, .003f }); PrefabUtility.SaveAsPrefabAsset(root, $"{Dir}/New{name}.prefab"); UnityEngine.Object.DestroyImmediate(root); made++;
+            }
+            foreach (var (name, metres, bones) in DriftBaits)
+            {
+                if (!Directory.Exists($"{Raw}/{name}")) continue; var root = new GameObject("New" + name); var body = (GameObject)PrefabUtility.InstantiatePrefab(Fbx(name)); PrefabUtility.UnpackPrefabInstance(body, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction); if (body.TryGetComponent<Animator>(out var an)) UnityEngine.Object.DestroyImmediate(an); foreach (var own in body.GetComponentsInChildren<LODGroup>()) UnityEngine.Object.DestroyImmediate(own); body.transform.SetParent(root.transform, false);
+                var all = root.GetComponentsInChildren<Renderer>(); var box = all[0].bounds; foreach (var r in all) { box.Encapsulate(r.bounds); Paint(name, r); if (r is SkinnedMeshRenderer sm) { sm.quality = SkinQuality.Bone4; sm.updateWhenOffscreen = true; } }
+                if (bones && (Mathf.Abs(box.size.z - metres) > metres * .08f || Mathf.Abs(box.max.z) > metres * .05f)) throw new Exception($"{name} runs from {box.max.z} to {box.min.z} m along Z. It should start at 0 and end at -{metres}: the axes or the size of the FBX are off."); if (!bones && box.size.magnitude > .25f) throw new Exception($"{name} is {box.size} m, too big for a 3 oz jig");
+                int chain = 0; while (root.GetComponentsInChildren<Transform>(true).Any(t => t.name == "Bend" + chain)) chain++; if (bones && chain < 6) throw new Exception($"{name} has {chain} bones named Bend0, Bend1 and so on, and needs 6 or more");
+                Levels(root, Lod, new[] { .10f, .02f, .0015f }); PrefabUtility.SaveAsPrefabAsset(root, $"{Dir}/New{name}.prefab"); UnityEngine.Object.DestroyImmediate(root); made++;
             }
             if (Directory.Exists($"{Raw}/LandingNet")) { LandingNet(Fbx("LandingNet"), Levels, Lod); made++; }
             Tint("ReelBody", "NewReelCopper", new Color(1.0f, .52f, .30f)); AssetDatabase.SaveAssets(); Debug.Log($"[LVN] items: {made} prefabs, {mats.Count} materials, {copied} files copied");

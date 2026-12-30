@@ -27,7 +27,7 @@ namespace Leviathan.Client
         readonly Dictionary<uint, FishView> drawn = new(); readonly List<uint> gone = new(); FishAgentState[] fish = new FishAgentState[512]; int fishCount; readonly float[] joints = new float[SpineShape.N];
         readonly Dictionary<ushort, (Vector3 At, Quaternion Turn)> boatWas = new(); readonly HashSet<ushort> hulls = new(); readonly BoatState[] boats = new BoatState[32]; readonly AnglerBody[] bodies = new AnglerBody[64]; readonly HashSet<Transform> screens = new();
         sealed class Other { public ReefAngler Mind; public float Yaw; public Vector3 Butt; public Quaternion Rod; public bool Seen; } readonly Dictionary<uint, Other> others = new(); uint born;
-        LandedFish caught; FishState shown; bool open, pressed, hooked; uint me; int ounces = -1; float ping, report, notedAt = -99; string told;
+        LandedFish caught; FishState shown; bool open, pressed, hooked; uint me; Loadout? rigged; static uint rigs = 1; float ping, report, notedAt = -99; string told;
 
         public readonly ReefSim Sim; public ReplayView Replay { get; private set; } public FeelPanel Panel { get; } public LineMeter Meter { get; } = new();
         /// <summary>The new simulation runs the player's rod right now.</summary>
@@ -61,7 +61,7 @@ namespace Leviathan.Client
             if (!wanted || a.Net.World.Sector != SectorId.JerseyReef || a.Shots != null || a.InBench) return ""; var g = a.Net.Profile.Gear;
             if (a.Server == null || a.Realm != null && a.Realm.Guest) return "You're in a friend's world. Everyone here fishes with the older rods and fish for now. The new ones are back when you're on your own.";
             if (a.Server.People > 1) return "A friend is in your world. Everyone here fishes with the older rods and fish for now. The new ones are back when you're on your own.";
-            return g.Rod == 4 && g.Reel == 4 && g.Lure == 8 && g.Weight > 0 ? null : "The new rod, line and fish need the Jersey drift outfit with a sinker. With this tackle you fish the older way.";
+            return g.Drifts ? null : "The new rod, line and fish need the Jersey drift outfit with a high-low rig and sinker, a bucktail or a jighead. With this tackle you fish the older way.";
         }
 
         /// <summary>Once a frame, before the player moves. Makes, pauses and resumes the simulation, and puts its rod and line where the game looks for them.</summary>
@@ -119,10 +119,16 @@ namespace Leviathan.Client
 
         void Gear(bool force)
         {
-            int want = Mathf.RoundToInt(app.Net.Profile.Gear.WeightDef.Ounces); if (want <= 0 || !force && want == ounces) return; var old = Rod; if (old != null && old.State != RigState.AtRod) old.ResetLine();
-            var g = app.Net.Profile.Gear; var s = TackleSetup.JerseyDrift(want); s.Main = Line(g.LineDef); if (g.LeaderDef.Line != null) { s.Rig.Leader = Line(g.LeaderDef.Line); s.Rig.LeaderLength = Mathf.Max(.4f, g.LeaderDef.Length); }
-            if (!Sim.Rods.Equip(me, s)) return; ounces = want; var now = Rod; now.Raised -= OnTackle; now.Raised += OnTackle;
+            var g = app.Net.Profile.Gear; if (!g.Drifts || !force && rigged is { } had && had.Equals(g)) return; var old = Rod; if (old != null && old.State != RigState.AtRod) old.ResetLine();
+            var s = Setup(g); s.Main = Line(g.LineDef); if (g.LeaderDef.Line != null) { s.Rig.Leader = Line(g.LeaderDef.Line); s.Rig.LeaderLength = Mathf.Max(.4f, g.LeaderDef.Length); }
+            if (!Sim.Rods.Equip(me, s)) return; rigged = g; var now = Rod; now.Raised -= OnTackle; now.Raised += OnTackle;
             Sim.Feel.Gear = new GearFeel { Line = g.LineDef.Material == LineMaterial.Braid ? Feel.LineKind.Braid : g.LineDef.Material == LineMaterial.Fluoro ? Feel.LineKind.Fluoro : Feel.LineKind.Mono, LineDiameterMm = g.LineDef.DiameterMm, LineDensity = g.LineDef.Density, StretchPercent = g.LineDef.StretchPercent, RodSensitivity = g.RodDef.Sensitivity, DragClicksPerTurn = GearFeel.Default.DragClicksPerTurn, WhinePerTurn = GearFeel.Default.WhinePerTurn };
+        }
+        /// <summary>Rod, rig and whatever hangs on the hook, as the simulation knows them. Every rig gets a number of its own, because fish look it up by that.</summary>
+        static TackleSetup Setup(in Loadout g)
+        {
+            var soft = g.Soft > 0 ? Baits.Soft[g.Soft - 1].Dyed(Baits.Colours[g.Colour]) : null; var natural = g.Natural > 0 ? Baits.Natural[g.Natural - 1] : null; TackleSetup s;
+            if (g.IsJig) s = TackleSetup.JerseyJig(g.Lure == TackleCatalog.Bucktail ? Baits.Bucktail(g.LeadOunces) : Baits.Jighead(g.LeadOunces), soft, natural); else { s = TackleSetup.JerseyDrift(g.LeadOunces); s.Rig.Put(null, soft, natural); } s.RigId = ++rigs; return s;
         }
         static LineSpec Line(LineDef d) => new() { Name = d.Name, Kind = d.Material == LineMaterial.Braid ? Tackle.LineKind.Braid : d.Material == LineMaterial.Fluoro ? Tackle.LineKind.Fluorocarbon : Tackle.LineKind.Nylon, Diameter = d.DiameterMm * .001, BreakN = d.BreakKg * 9.81, StretchAtBreak = d.StretchPercent * .01, AbrasionResistance = d.AbrasionResistance };
 
@@ -151,7 +157,7 @@ namespace Leviathan.Client
             foreach (var o in others.Values) o.Seen = false; double rt = app.Net.RenderTime; foreach (var (id, t) in app.Net.Players)
             {
                 if (id == me || n >= bodies.Length) continue; float k = t.Blend(rt); bool aboard = t.B.Boat >= 0 && app.Boats.TryGetValue((ushort)t.B.Boat, out _); Vector3 at = aboard ? app.Boats[(ushort)t.B.Boat].transform.TransformPoint(t.B.DeckPos) : Vector3.LerpUnclamped(t.A.Pos, t.B.Pos, k); var q = Quaternion.Euler(0, t.B.Yaw, 0);
-                bool fishes = aboard && t.B.Gear.Rod == 4 && t.B.Gear.Lure == 8 && t.B.Gear.Weight > 0; Other me2 = null; if (fishes) { me2 = Join(id, t.B); me2.Seen = true; me2.Yaw = Mathf.LerpAngle(t.A.Yaw, t.B.Yaw, k); q = Quaternion.Euler(0, me2.Yaw, 0); me2.Butt = at + q * t.B.Butt; me2.Rod = q * Quaternion.Euler(-me2.Mind.Raise, 0, 0); }
+                bool fishes = aboard && t.B.Gear.Drifts; Other me2 = null; if (fishes) { me2 = Join(id, t.B); me2.Seen = true; me2.Yaw = Mathf.LerpAngle(t.A.Yaw, t.B.Yaw, k); q = Quaternion.Euler(0, me2.Yaw, 0); me2.Butt = at + q * t.B.Butt; me2.Rod = q * Quaternion.Euler(-me2.Mind.Raise, 0, 0); }
                 bodies[n++] = new AnglerBody { AnglerId = id, Player = fishes ? 0 : id, BoatId = aboard ? (uint)t.B.Boat : uint.MaxValue, Feet = at, Facing = q, Head = at + Vector3.up * PersonBody.Eye, HeadRotation = q, HasPose = fishes, RodButt = fishes ? me2.Butt : default, RodRotation = fishes ? me2.Rod : quaternion.identity };
             }
             gone.Clear(); foreach (var (id, o) in others) if (!o.Seen) gone.Add(id); foreach (var id in gone) Leave(id);
@@ -164,7 +170,7 @@ namespace Leviathan.Client
         /// <summary>From now on this PC runs the rod of an AI angler, on fewer pieces than the player's, and a mate nets the fish.</summary>
         Other Join(uint id, in Net.PlayerState p)
         {
-            if (others.TryGetValue(id, out var o)) return o; others[id] = o = new Other { Mind = new ReefAngler(id * 7919UL + 13), Rod = Quaternion.identity }; Sim.Rods.Equip(id, TackleSetup.JerseyDrift(p.Gear.WeightDef.Ounces), true); Sim.Net.Mate(id, true); app.Server.Run(w => { if (w.Players.TryGetValue(id, out var q)) q.Session.RunElsewhere(true); }); return o;
+            if (others.TryGetValue(id, out var o)) return o; others[id] = o = new Other { Mind = new ReefAngler(id * 7919UL + 13), Rod = Quaternion.identity }; Sim.Rods.Equip(id, Setup(p.Gear), true); Sim.Net.Mate(id, true); app.Server.Run(w => { if (w.Players.TryGetValue(id, out var q)) q.Session.RunElsewhere(true); }); return o;
         }
         void Leave(uint id) { if (!others.Remove(id)) return; Sim.Rods.Remove(id); app.Server?.Run(w => { if (w.Players.TryGetValue(id, out var q)) q.Session.RunElsewhere(false); }); }
         void Think(float dt)

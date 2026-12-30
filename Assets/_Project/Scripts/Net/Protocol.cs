@@ -19,7 +19,7 @@ namespace Leviathan.Net
 
     public static class Wire
     {
-        public const int Version = 8, DefaultPort = 27960, MaxFrame = 1 << 18, MaxDatagram = 1200;
+        public const int Version = 9, DefaultPort = 27960, MaxFrame = 1 << 18, MaxDatagram = 1200;
         public static void Put(this BinaryWriter w, Vector3 v) { w.Write(v.x); w.Write(v.y); w.Write(v.z); }
         public static Vector3 V3(this BinaryReader r) => new(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
         public static void PutQ(this BinaryWriter w, Quaternion q) { w.Write((short)(q.x * 32767)); w.Write((short)(q.y * 32767)); w.Write((short)(q.z * 32767)); w.Write((short)(q.w * 32767)); }
@@ -28,8 +28,8 @@ namespace Leviathan.Net
         public static float Half(this BinaryReader r) => Mathf.HalfToFloat(r.ReadUInt16());
         public static void PutAngle(this BinaryWriter w, float deg) => w.Write((ushort)(Mathf.Repeat(deg, 360f) / 360f * 65535f));
         public static float Angle(this BinaryReader r) => r.ReadUInt16() / 65535f * 360f;
-        public static void Put(this BinaryWriter w, Loadout g) { w.Write(g.Rod); w.Write(g.Reel); w.Write(g.Line); w.Write(g.Lure); w.Write(g.Weight); w.Write(g.Leader); }
-        public static Loadout Gear(this BinaryReader r) => new(r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadByte());
+        public static void Put(this BinaryWriter w, Loadout g) { w.Write(g.Rod); w.Write(g.Reel); w.Write(g.Line); w.Write(g.Lure); w.Write(g.Weight); w.Write(g.Leader); w.Write(g.Soft); w.Write(g.Colour); w.Write(g.Natural); }
+        public static Loadout Gear(this BinaryReader r) => new(r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadByte(), r.ReadByte());
         public const ushort NoBoat = 0xFFFF;
         /// <summary>Writes a block with its length in front, so that a reader can skip what a newer game added at its end.</summary>
         public static void PutBlock(this BinaryWriter w, Action<BinaryWriter> body) { long at = w.BaseStream.Position; w.Write((byte)0); body(w); w.Flush(); long end = w.BaseStream.Position; w.BaseStream.Position = at; w.Write(checked((byte)(end - at - 1))); w.Flush(); w.BaseStream.Position = end; }

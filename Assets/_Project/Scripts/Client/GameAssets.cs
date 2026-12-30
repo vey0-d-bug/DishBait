@@ -16,6 +16,8 @@ namespace Leviathan.Client
         /// <summary>Newer models are stored as New + name. -oldmodels shows the first versions, for comparing.</summary>
         public static bool NewModels = Array.IndexOf(Environment.GetCommandLineArgs(), "-oldmodels") < 0;
         public bool HasNew(string n) => NewModels && (p ??= Map(Prefabs, "")).ContainsKey("New" + n);
+        /// <summary>True for a model of either kind, old or new.</summary>
+        public bool Has(string n) => HasNew(n) || (p ??= Map(Prefabs, "")).ContainsKey(n);
         public GameObject Prefab(string n) => (p ??= Map(Prefabs, "")).TryGetValue(HasNew(n) ? "New" + n : n, out var g) ? g : throw new ArgumentException("no prefab " + n);
         public Material Mat(string n) => (m ??= Map(Materials, "M_")).TryGetValue(n, out var g) ? g : throw new ArgumentException("no material " + n);
         public AudioClip Clip(string n) => (c ??= Map(Clips, "")).TryGetValue(n, out var g) ? g : throw new ArgumentException("no clip " + n);

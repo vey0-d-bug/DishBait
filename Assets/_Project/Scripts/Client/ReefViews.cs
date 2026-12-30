@@ -34,13 +34,16 @@ namespace Leviathan.Client
             }
             if (rig == null)
             {
-                rig = g.Spawn("LureHiLo", transform).transform; foreach (Transform t in rig) t.gameObject.SetActive(t.name is "Sinker" or "Hook0" or "Bait0"); sinker = rig.Find("Sinker"); hook = rig.Find("Hook0"); bait = rig.Find("Bait0"); rigOunces = -1; rig.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                if (gear.IsJig) { rig = new GameObject("Jig").transform; rig.SetParent(transform, false); sinker = hook = bait = null; }
+                else { rig = g.Spawn("LureHiLo", transform).transform; bool sold = gear.Soft == 0 && gear.Natural == 0; foreach (Transform t in rig) t.gameObject.SetActive(t.name is "Sinker" or "Hook0" || t.name == "Bait0" && sold); sinker = rig.Find("Sinker"); hook = rig.Find("Hook0"); bait = sold ? rig.Find("Bait0") : null; rigOunces = -1; }
+                rig.SetPositionAndRotation(Vector3.zero, Quaternion.identity); SpawnBaits();
             }
             Simulated(true); int n = sim.WriteLine(linePoints); if (n < 2) return; float thin = Views.LineRadius(1) * LineWidthScale; for (int i = 0; i < Rings; i++) { var p = linePoints[Mathf.Min(i, n - 1)]; simAt[i] = p.Position; simR[i] = i >= n || p.Opacity <= 0 ? 0 : Mathf.Max(p.Radius, thin * Vector3.Distance(p.Position, cam)); } simTube.Set(transform.worldToLocalMatrix, simAt, i => simR[i]);
+            bool lost = sim.State == RigState.Lost; PoseBaits(sim, !lost && !HideLure); if (sinker == null) { lurePos = sim.Bait; return; }
             // Each part hangs down from its own eye, along its own minus Y.
             float ounces = (float)(sim.Setup.Rig.SinkerKg / .02835); if (ounces != rigOunces) { rigOunces = ounces; sinker.localScale = Vector3.one * Mathf.Pow(Mathf.Max(.5f, ounces) / 8f, 1f / 3f); }
-            bool lost = sim.State == RigState.Lost; hook.gameObject.SetActive(!lost && !HideLure); bait.gameObject.SetActive(!lost && !HideLure); sinker.gameObject.SetActive(!lost && !sim.SinkerGone && !HideLure);
-            sim.SinkerPose(false, out var c, out var q); Vector3 down = (Quaternion)q * Vector3.forward; sinker.SetPositionAndRotation((Vector3)c - down * (float)(sim.Setup.Rig.SinkerLength * .68), Hang(sinker, down)); sim.HookPose(false, out var h, out var hq); Vector3 along = (Quaternion)hq * Vector3.back; var turn = Hang(hook, along); hook.SetPositionAndRotation(h, turn); bait.SetPositionAndRotation((Vector3)h + turn * new Vector3(.008f, -.038f, 0), turn); lurePos = h;
+            hook.gameObject.SetActive(!lost && !HideLure); if (bait != null) bait.gameObject.SetActive(!lost && !HideLure); sinker.gameObject.SetActive(!lost && !sim.SinkerGone && !HideLure);
+            sim.SinkerPose(false, out var c, out var q); Vector3 down = (Quaternion)q * Vector3.forward; sinker.SetPositionAndRotation((Vector3)c - down * (float)(sim.Setup.Rig.SinkerLength * .68), Hang(sinker, down)); sim.HookPose(false, out var h, out var hq); Vector3 along = (Quaternion)hq * Vector3.back; var turn = Hang(hook, along); hook.SetPositionAndRotation(h, turn); if (bait != null) bait.SetPositionAndRotation((Vector3)h + turn * new Vector3(.008f, -.038f, 0), turn); lurePos = h;
         }
         /// <summary>Turns a part so that its minus Y points down the given way, by the shortest turn from where it was. That way it never spins by itself.</summary>
         static Quaternion Hang(Transform t, Vector3 down) => Quaternion.FromToRotation(t.rotation * Vector3.down, down) * t.rotation;

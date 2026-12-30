@@ -102,6 +102,24 @@ namespace Leviathan.Tackle
         /// <summary>A bank sinker is a pear about 2.3 times as long as it is thick.</summary>
         public double SinkerThickness => math.pow(SinkerKg / LeadDensity / (2.3 * 0.55 * math.PI_DBL / 4), 1.0 / 3.0);
         public double SinkerLength => 2.3 * SinkerThickness;
+        /// <summary>Set by Put. A head makes this a jig: no swivel, no sinker, the head at the end of the leader. Null parts = the strip described above.</summary>
+        public LeadHead Head; public BaitPart Soft, Natural; public bool IsJig => Head != null; public double GapMm;
+        /// <summary>Where an angler sets the spool brake for this much lead, 0..1. The setting for 6 oz would hold a 2 oz jig in the air, so it goes down with the weight, but slower than the weight, or a light spool overruns and tangles at the touch.</summary>
+        public float BrakeDial => 0.3f * (float)math.min(1, ((Head?.Kg ?? SinkerKg) + 0.03) / 0.200);
+
+        /// <summary>Puts baits on the hook of this rig, or on a lead head in place of its hook and sinker. The fields above then describe all of it together, which is what a fish sees and gets in its mouth.</summary>
+        public RigSpec Put(LeadHead head, BaitPart soft, BaitPart natural)
+        {
+            Head = head; Soft = soft; Natural = natural; if (head == null && soft == null && natural == null) return this; double front = 0, bend = 0;
+            if (head != null) { SinkerKg = head.Kg; SwivelKg = 0.0003; HookKg = 0.004; HookBendN = 300; GapMm = head.GapMm; front = head.Length; bend = head.Shank; }
+            // The soft bait is pushed up the shank to the head. The natural one hangs from the bend of the hook by its lips or one end.
+            double long_ = front + math.max(head?.Hair ?? 0, bend); if (soft != null) long_ = math.max(long_, front + soft.Length); if (natural != null) long_ = math.max(long_, front + bend + natural.Length);
+            double area = 0, volume = 1e-7, kg = 1e-4; float3 light = 0; ScentSeconds = 1500; Scent = CompoundProfile.None; double strongest = 0; void Seen(double a, float3 colour) { area += a; light += colour * (float)a; }
+            if (head != null) { Seen(head.Length * head.Thickness * 0.8, head.Reflectance); if (head.Hair > 0) Seen(head.Hair * head.HairWidth * 0.6, head.Reflectance); }
+            foreach (var b in new[] { soft, natural }) if (b != null) { Seen(b.Area, b.Reflectance); volume += b.Volume; kg += b.Kg; if (b.ScentStrength > strongest) { strongest = b.ScentStrength; Scent = b.Scent; ScentSeconds = b.ScentSeconds; } }
+            // It is felt from the back, where fish take it: flesh when that is all there is, else soft scented plastic, and a bare head is a lump of metal.
+            BaitLength = long_; BaitWidth = area / long_; BaitThickness = volume / area; BaitDensity = kg / volume; Reflectance = light / (float)area; Feel = soft != null ? soft.Feel : natural != null ? natural.Feel : MouthFeel.HardLure; return this;
+        }
         public double BaitKg => BaitLength * BaitWidth * BaitThickness * BaitDensity;
     }
 
@@ -123,6 +141,12 @@ namespace Leviathan.Tackle
                 Dropper = new LineSpec { Name = "Mono 6 kg", Kind = LineKind.Nylon, Diameter = 0.0003, BreakN = 59, StretchAtBreak = 0.24, AbrasionResistance = 0.6, KnotStrength = 0.9 },
             },
         };
+
+        /// <summary>The same rod with a bucktail or jighead at the end of a 1.2 m leader. The Fisherman: 1 to 3 oz in light current, 3 to 6 oz in more, 4 ft of 30 lb fluorocarbon. [M]</summary>
+        public static TackleSetup JerseyJig(LeadHead head, BaitPart soft, BaitPart natural = null)
+        {
+            var s = JerseyDrift(); s.Rig.Name = head.Name; s.Rig.Leader = new LineSpec { Name = "Fluoro 14 kg", Kind = LineKind.Fluorocarbon, Diameter = 0.00045, BreakN = 134, StretchAtBreak = 0.14, AbrasionResistance = 0.93, KnotStrength = 0.9 }; s.Rig.LeaderLength = 1.2; s.Rig.Put(head, soft, natural); return s;
+        }
     }
 
     /// <summary>What each bottom does to a sinker. Sizes of the bumps are what a hand feels through the line.</summary>

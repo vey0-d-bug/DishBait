@@ -15,7 +15,7 @@ namespace Leviathan.Client
         void LateUpdate() { if (app != null && app.InBench) Place(); }
         public void Show(Loadout g)
         {
-            if (shown != null) Destroy(shown.gameObject); shown = new GameObject("Rig").transform; shown.SetParent(transform, false); rod = new GameObject("Rod").AddComponent<RodView>(); rod.transform.SetParent(shown, false); rod.Build(app != null ? app.Assets : FindAnyObjectByType<App>().Assets, g); rod.Pose(RodSpot.position, RodSpot.forward, RodSpot.up, Vector3.zero, 0, 0); rod.HideLure = true; rod.ShowLine(false); rod.LureT.gameObject.SetActive(false); var lure = app.Assets.Spawn(RodView.LurePrefab(g.Lure), shown).transform; lure.SetPositionAndRotation(LureSpot.position, LureSpot.rotation);
+            if (shown != null) Destroy(shown.gameObject); shown = new GameObject("Rig").transform; shown.SetParent(transform, false); rod = new GameObject("Rod").AddComponent<RodView>(); rod.transform.SetParent(shown, false); rod.Build(app != null ? app.Assets : FindAnyObjectByType<App>().Assets, g); rod.Pose(RodSpot.position, RodSpot.forward, RodSpot.up, Vector3.zero, 0, 0); rod.HideLure = true; rod.ShowLine(false); rod.LureT.gameObject.SetActive(false); RodView.LayOut(app.Assets, g, shown, LureSpot.position, LureSpot.rotation);
         }
     }
 }
