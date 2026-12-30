@@ -85,7 +85,7 @@ Not measured on the card. Worked out from the files: about 1.5 GB of textures on
 - `seabed_check.py`: depths, resting heights of the ten wrecks, shares of the bottoms, colours of the textures, files against the code, everything on the sand within 3 cm of it.
 - `Tools/water`: all checks pass on the new seabed, with the fine sand loaded.
 - `Tools/sonar`: all 24 tests pass, and its picture of a drift over the new reef comes out right.
-- `Tools/fightbench`, 20 casts and fights on each bottom with the same dice: flounder on open sand 10 of 10 landed on the old one, 9 of 10 on the new (one bait never got a bite in time), 46 and 43 seconds on average. Sea bass by a wreck: 9 of 10 landed and one lost on both, 16 and 20 seconds.
+- `Tools/fightbench`, 20 casts and fights on each bottom with the same dice: flounder on open sand 10 of 10 landed on the old one, 9 of 10 on the new (in one the fish wasn't hooked in four tries), 46 and 43 seconds on average. Sea bass by a wreck: 9 of 10 landed and one lost on both, 16 and 20 seconds.
 - C#: all changed files parse, and every changed method compiles against stand-ins for Unity's classes. `Bathymetry` and `ReefWater` compile and run for real in `Tools/water` and `Tools/fightbench`.
 
 ## Limits
