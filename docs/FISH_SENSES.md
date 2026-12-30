@@ -396,7 +396,7 @@ Known, not changed: a flounder thrashing in the lifted net, fully out of the wat
 
 ## How a flounder travels, and how fish startle
 
-After playing, Mike said the flounder "kind of just hover, no natural swimming motion or startled acceleration". That was right. A free flounder went at one height (0.09 m) and one speed (0.40 m/s), started and stopped within a twentieth of a second, and fled at one steady speed. The picture bent it by a wave 1.75 body lengths long, so it looked like a plate.
+In play the flounder seemed to hover, without a swimming motion or a startled burst. The cause: a free flounder went at one height (0.09 m) and one speed (0.40 m/s), started and stopped within a twentieth of a second, and fled at one steady speed. The picture bent it by a wave 1.75 body lengths long, so it looked like a plate.
 
 **Now** (`FreeBody.Gait`, `FreeBody.Step`, `BodyPlan.Pose`):
 - It beats its tail to rise, holds still, glides down, and does it again. Looking for food it stays 5 to 15 cm above the sand; on three of eight ways it goes up to 1.8 m. It gathers way over half a second and settles in about a second. Going into the sand it beats head and tail for 2.5 s.
