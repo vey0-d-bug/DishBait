@@ -14,7 +14,7 @@ namespace Leviathan.Water
     {
         static readonly float3 Nm = new float3(620, 530, 450);
         /// <summary>Pure water, per metre. Pope and Fry 1997.</summary>
-        static readonly float3 PureWater = new float3(.2755f, .0434f, .0092f);
+        internal static readonly float3 PureWater = new float3(.2755f, .0434f, .0092f);
         /// <summary>Living algae per metre at 1 mg of chlorophyll in a cubic metre. Shape after Bricaud and others 1995: strong in blue, weak in green, a little in red.</summary>
         static readonly float3 Algae = new float3(.009f, .011f, .036f);
         /// <summary>Summer algae a few kilometres off Jersey, mg of chlorophyll in a cubic metre. Estimate.</summary>
