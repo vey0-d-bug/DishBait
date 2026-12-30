@@ -158,6 +158,57 @@ namespace Leviathan.Tackle.Tests
         }
 
         [Test]
+        public void TheReelTakesUpLooseLineFirstAndThenPullsTheFishIn()
+        {
+            using var d = new Day(16); d.Run(1); double3 at = d.Sim.Node(FlySim.Eye); d.Mouth = at; double loose = d.Sim.Loose, was = d.Sim.Out; d.Hand = new LineHand { Grip = 0.4f, Drag = 0.25f, Reel = 1.5f }; double spent = 0; d.Run(12, () => { if (!d.Sim.OnReel) spent += 1.0 / 240; });
+            double held = d.Sim.Out; d.Hand = new LineHand { Grip = 0, Drag = 0.25f, Reel = 0.9f }; d.Run(4, () => { double3 to = d.Sim.Tip - at; if (d.Sim.FlyPull > 4) at += math.normalizesafe(new double3(to.x, 0, to.z)) * (0.8 / 240); d.Mouth = at; });
+            TestContext.WriteLine($"{loose:F1} m of loose line on the reel after {spent:F1} s, line out {was:F1}, then {held:F1}, then {d.Sim.Out:F1} m with the fish coming; loose {d.Sim.Loose:F2}, pull {d.Sim.FlyPull:F1} N");
+            Assert.That(loose, Is.GreaterThan(5)); Assert.That(spent, Is.EqualTo(loose / 1.5).Within(1.0)); Assert.That(d.Sim.Loose, Is.LessThan(0.05)); Assert.That(d.Sim.Out, Is.LessThan(held - 2)); Assert.That(d.Sim.Drawn, Is.EqualTo(d.Sim.Out).Within(0.05)); Assert.That(d.Sim.FlyPull, Is.LessThan(0.25 * d.Sim.Setup.MaxDragN + 3));
+        }
+
+        [Test]
+        public void TheReelStopsWhileTheFishIsStillInReachOfTheNet()
+        {
+            // The line's end stays at the tip ring, so a leader and a bit are left: about a rod and a third, the same as the drift rod keeps for the net.
+            using var d = new Day(9); d.Run(1); d.Hand = new LineHand { Grip = 0.5f, Drag = 0.4f, Reel = 1.5f }; d.Run(25); double left = d.Sim.Out / d.Sim.Setup.Rod.Length; TestContext.WriteLine($"{d.Sim.Out:F2} m left, {left:F2} rod lengths"); Assert.That(left, Is.InRange(1.15, 1.45)); Assert.That(d.Sim.Parted, Is.False);
+        }
+
+        sealed class Curtain : IFallingWater
+        {
+            public FallingWaterSample Sample(float3 p) => math.abs(p.z - 8) < 1.2f ? new FallingWaterSample { Velocity = new float3(0, -6, 0), Share = 0.3f } : default;
+            public void Sample(ReadOnlySpan<float3> pos, Span<FallingWaterSample> into) { for (int i = 0; i < pos.Length; i++) into[i] = Sample(pos[i]); }
+        }
+        [Test]
+        public void AFallKnocksTheLineDown()
+        {
+            double Height(IFallingWater falls)
+            {
+                using var s = new FlySim(FlySetup.Salmon8()); var sea = new TestSea { DepthM = 3 }; double3 butt = new double3(0, 6, 0), axis = math.normalize(new double3(0, 0.3, 1)), eye = new double3(0, 6, 18); s.LayOut(butt, axis, eye - (butt + axis * 2.9), 15.5, 0); double low = 99;
+                for (int i = 0; i < 240 * 2; i++) { if (i % 4 == 0) s.Sense(sea, sea, 0, i / 240.0, falls); s.Step(1.0 / 240, butt, axis, new LineHand { Grip = 1 }, eye); } for (int i = s.FirstLineNode; i < s.Nodes; i++) if (math.abs(s.Node(i).z - 8) < 1) low = math.min(low, s.Node(i).y); return low;
+            }
+            double dry = Height(null), wet = Height(new Curtain()); TestContext.WriteLine($"lowest point {dry:F2} m without the fall, {wet:F2} m under it"); Assert.That(wet, Is.LessThan(dry - 0.3));
+        }
+
+        /// <summary>A pool and an angler for the module: the controls or the easy cast move the rod.</summary>
+        sealed class Pool : ITackleContext, IFlyHands
+        {
+            public readonly TestSea Sea = new TestSea { DepthM = 1.5f, Bottom = SubstrateId.Gravel }; public readonly FlyCaster Arms = new FlyCaster(); public AnglerControlInput Input; public bool Easy = true; public uint World = 1; public FlyModule Rods; public double Now; int tick;
+            public void Run(double seconds) { for (int n = (int)(seconds * 60); n > 0; n--, tick++) { Now = tick / 60.0; Rods.Step(SimLoops.Meso, Now, 1f / 60); for (int k = 0; k < 4; k++) Rods.Step(SimLoops.Micro, Now + k / 240.0, 1f / 240); } }
+            public bool TryGetHands(uint a, double t, float dt, FlySim line, out FlyHands h) { h = default; if (!Easy) return false; Arms.Step(dt, line, Shoulder, out h.Butt, out h.Axis, out h.Line); return true; }
+            public bool TryGetInput(uint a, out AnglerControlInput i) { i = Input; return true; } public bool TryGetHookedFish(uint a, out IHookedFishBody f) { f = null; return false; } public IEventSink<AcousticImpulseEvent> Sounds => null; public IEventSink<OdorPuffEmit> Odors => null; public IEventSink<TactileTelemetryFrame> Touch => null; public IAnglerSource Anglers => null; public ISolidField Solids => null; public int CopyBoats(Span<BoatState> into) => 0;
+            public WeatherSample Weather => default; public IWaterField Water => Sea; public ISurfaceField Surface => Sea; public WorldSession Session => new WorldSession { WorldNumber = World };
+        }
+        [Test]
+        public void EveryLandingOfTheFlyIsANewCastAndControlsMoveTheRod()
+        {
+            var p = new Pool(); using var rods = p.Rods = new FlyModule(p, p); var rod = rods.Equip(1, 7, FlySetup.Salmon8()); p.Arms.Step(0, rod.Line, Shoulder, out var b, out var x, out _); rod.Line.LayOut(b, x, new double3(0, -0.1, 1), 11, 12); p.Run(1); uint first = rod.CastId; p.Arms.Cast(16, Ahead); p.Run(7);
+            Assert.That(rods.TryGetLure(1, out var lure)); Assert.That(first, Is.EqualTo(1)); Assert.That(lure.CastId, Is.EqualTo(2)); Assert.That(lure.CastOpen, Is.EqualTo(1)); Assert.That(lure.InWater, Is.EqualTo(1)); Assert.That(math.distance(lure.Position, (float3)rod.Line.Fly), Is.LessThan(0.05)); Assert.That(rods.TryGetRig(7, out var rig)); Assert.That(rig.Feel, Is.EqualTo(MouthFeel.Fly)); Assert.That(rig.HookGapMm, Is.GreaterThan(5));
+            // Now by hand: the rod points up, and the line hand strips.
+            double out0 = rod.Line.Out; p.Easy = false; p.Input = new AnglerControlInput { RodButt = (float3)(Shoulder + Ahead * 0.35), RodRotation = quaternion.RotateX(-0.6f), LineGrip = 0.8f, LineStrip = 0.8f }; p.Run(3); TestContext.WriteLine($"cast {lure.CastId}, line out {out0:F1} then {rod.Line.Out:F1} m, tip at {rod.Line.Tip.y:F1} m"); Assert.That(rod.Line.Out, Is.EqualTo(out0 - 2.4).Within(0.4)); Assert.That(rod.Line.Tip.y, Is.GreaterThan(2.2));
+            rod.Landed(); p.Run(0.1); rods.TryGetLure(1, out lure); Assert.That(lure.CastOpen, Is.EqualTo(0)); p.World = 2; p.Run(0.1); Assert.That(rod.CastId, Is.LessThan(2));
+        }
+
+        [Test]
         public void BowingToALeapSparesTheLeader()
         {
             // The fish leaps with the line tight. An angler who drops the rod towards it gives slack; one who keeps the rod bent takes the whole jerk.

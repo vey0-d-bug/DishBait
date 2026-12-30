@@ -48,6 +48,10 @@ namespace Leviathan.Tackle
         public double FilmN = 0.012;
         /// <summary>kg/m^3 with the hook. Spun deer hair is full of air, so a bomber pulled under comes back up; a wet fly is about 2500 and stays down. [E]</summary>
         public double Density = 650;
+        /// <summary>Share of light sent back in the 620, 530 and 450 nm bands: brown deer hair. [E]</summary>
+        public float3 Reflectance = new float3(0.12f, 0.10f, 0.12f);
+        /// <summary>From point to shank, mm, on a size 6 salmon dry-fly hook. [E]</summary>
+        public float HookGapMm = 8.5f;
     }
 
     [Serializable]
@@ -56,6 +60,8 @@ namespace Leviathan.Tackle
         public RodSpec Rod; public FlyLineSpec Line = new FlyLineSpec(); public LeaderSpec Leader = new LeaderSpec(); public FlySpec Fly = new FlySpec();
         /// <summary>The disc brake at its firmest, the pull at the line of a hand that holds as hard as it can, and what the turning spool weighs as felt at the line. [E]</summary>
         public double MaxDragN = 60, HandN = 45, SpoolKg = 0.08;
+        /// <summary>m, to where the line lies on a large-arbor reel for an 8-weight: one turn of the handle takes up 25 cm. [E]</summary>
+        public double ReelRadius = 0.04;
 
         /// <summary>
         /// A 9 ft 6 in single-hander for an 8-weight line. Tube sizes and stiffness follow the measured rod in Shock and Vibration 18 (2011) 839-855. Stiffness is then set so that

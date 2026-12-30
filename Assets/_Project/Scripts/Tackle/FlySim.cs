@@ -14,6 +14,8 @@ namespace Leviathan.Tackle
         public float Strip;
         /// <summary>0..1, the brake of the reel. It only counts once no loose line is left.</summary>
         public float Drag;
+        /// <summary>m/s of line that turning the reel's handle takes up: first the loose line at the feet, then the line that is out. The brake slips when the fish pulls harder than it holds.</summary>
+        public float Reel;
     }
 
     /// <summary>
@@ -30,7 +32,7 @@ namespace Leviathan.Tackle
         internal void Solve(double accuracy) => c->Tolerance = accuracy;
         IntPtr block; CoreData* c; public FlySetup Setup { get; private set; } int firstLine;
         readonly double[] lineAt = new double[CoreData.MaxNodes], level = new double[CoreData.MaxNodes], bedY = new double[CoreData.MaxNodes], filmN = new double[CoreData.MaxNodes], volume = new double[CoreData.MaxNodes]; readonly bool[] drowned = new bool[CoreData.MaxNodes]; readonly double3[] stream = new double3[CoreData.MaxNodes];
-        readonly float3[] ask = new float3[CoreData.MaxNodes]; readonly WaterColumnSample[] told = new WaterColumnSample[CoreData.MaxNodes]; double3 wind, butt, axis; bool posed;
+        readonly float3[] ask = new float3[CoreData.MaxNodes]; readonly WaterColumnSample[] told = new WaterColumnSample[CoreData.MaxNodes]; readonly FallingWaterSample[] curtain = new FallingWaterSample[CoreData.MaxNodes]; double3 wind, butt, axis; bool posed;
 
         /// <summary>Line drawn from the reel: what is out past the hand plus the loose coils.</summary>
         public double Drawn { get; private set; }
@@ -42,7 +44,7 @@ namespace Leviathan.Tackle
         /// <summary>m/s of line leaving through the rings.</summary>
         public double LineSpeed => c->SpoolV;
         public bool OnReel { get; private set; }
-        public double3 Fly => c->X[Bend]; public double3 FlyVelocity => c->V0[Bend]; public double3 Tip => c->R[c->RodCount]; public double3 TipVelocity => c->RV0[c->RodCount];
+        public double3 Fly => c->X[Bend]; public double3 FlyVelocity => c->V0[Bend]; public double3 Tip => c->R[c->RodCount]; public double3 TipVelocity => c->RV0[c->RodCount]; public double3 TipAcceleration => c->RAcc[c->RodCount];
         /// <summary>How fast the fly moves through the water round it: too slow and it leaves no wake, too fast and it sprays. 0 out of the water.</summary>
         public double WakeSpeed { get { if (c->Wet[Bend] < 0.02) return 0; double3 v = c->V0[Bend] - stream[Bend]; v.y = 0; return math.length(v); } }
         public bool FlyOnTop => c->Wet[Bend] > 0.02 && !drowned[Bend]; public bool FlyWet => c->Wet[Bend] > 0.02;
@@ -96,10 +98,12 @@ namespace Leviathan.Tackle
 
         // ---- the shared world, 60 times a second ---------------------------------------------------------------------
 
-        public void Sense(IWaterField water, ISurfaceField surface, float3 air, double time)
+        /// <param name="falls">The curtain of a waterfall, or null on a map without one. It pushes the line down as water of that share would.</param>
+        public void Sense(IWaterField water, ISurfaceField surface, float3 air, double time, IFallingWater falls = null)
         {
             int n = c->Top + 1; wind = air; for (int i = 0; i < n; i++) ask[i] = (float3)c->X[i]; water.Sample(new ReadOnlySpan<float3>(ask, 0, n), new Span<WaterColumnSample>(told, 0, n));
             for (int i = 0; i < n; i++) { stream[i] = told[i].Flow; bedY[i] = -told[i].Depth; double top = surface.Sample(ask[i].x, ask[i].z, time).Height; level[i] = top > bedY[i] + 0.002 ? top : Far; } // y = 0 means nothing here: above a falls the bed lies higher than that
+            if (falls == null) { Array.Clear(curtain, 0, n); return; } falls.Sample(new ReadOnlySpan<float3>(ask, 0, n), new Span<FallingWaterSample>(curtain, 0, n));
         }
 
         // ---- drawing -------------------------------------------------------------------------------------------------
@@ -131,6 +135,7 @@ namespace Leviathan.Tackle
                 c->PointVolume[i] = (i <= Eye ? volume[i] : 0) + hold / (rho * CoreData.Gravity);
                 // Air and water push by their weight, so a line that lies in the film follows the water and hardly feels the wind.
                 double share = wet * CoreData.WaterRho / math.max(1e-9, wet * CoreData.WaterRho + (1 - wet) * CoreData.AirRho); c->Flow[i] = math.lerp(wind, stream[i], share);
+                if (curtain[i].Share > c->Wet[i]) { c->Wet[i] = curtain[i].Share; c->Flow[i] = curtain[i].Velocity; c->PointVolume[i] = 0; } // in the falls: heavier than air, faster than any river, and nothing to float on
                 c->BedD[i] = y < bedY[i] + 1 ? bedY[i] : Far;
             }
             c->PinK[Eye] = 0; if (mouth.HasValue) { c->PinK[Eye] = PinStiff; c->PinAt[Eye] = mouth.Value; }
@@ -140,7 +145,7 @@ namespace Leviathan.Tackle
         /// <summary>What the line meets at the lower hand: fingers, then loose coils that weigh next to nothing, then the reel.</summary>
         void Line(double h, in LineHand hand)
         {
-            double loose = Drawn - Out, grip = math.saturate(hand.Grip) * Setup.HandN, strip = hand.Strip; OnReel = loose <= 1e-4;
+            double loose = Drawn - Out, grip = math.saturate(hand.Grip) * Setup.HandN, wind = math.max(0, hand.Reel); OnReel = loose <= 1e-4; double strip = OnReel && wind > 0 ? math.max(hand.Strip, wind) : hand.Strip; // with no loose line left the handle pulls on the fish itself
             if (strip > 0) strip = math.min(strip, math.sqrt(math.max(0, 5 * (Out - Setup.Leader.Length - 0.3)))); // eases off as the leader nears the tip
             double hold = grip + 0.05 + (OnReel ? math.saturate(hand.Drag) * Setup.MaxDragN : 0); c->SpoolMass = OnReel ? Setup.SpoolKg : 0.004; double target = c->S0 - strip * h; if (OnReel && strip < 0) target = c->S0;
             bool run = c->ReelTension > hold || c->Mode == SpoolMode.Turning && c->SpoolV > 0.02 && hold < 1; double start = c->SpoolV;
@@ -149,7 +154,7 @@ namespace Leviathan.Tackle
                 c->Mode = run ? SpoolMode.Turning : SpoolMode.Held; c->SpoolTarget = target; c->SpoolFriction = hold; c->SpoolV = run ? math.max(0, start) : start; TackleCore.Step(c);
                 if (run && c->S < target) { run = false; k = 1; continue; } if (!run && k == 0 && c->ReelTension > hold) { run = true; continue; } break;
             }
-            if (OnReel && c->S > c->S0) Drawn += c->S - c->S0;
+            if (OnReel && c->S > c->S0) Drawn += c->S - c->S0; if (wind > 0) Drawn = math.max(Out, Drawn - wind * h);
         }
 
         void Watch()
@@ -166,7 +171,7 @@ namespace Leviathan.Tackle
             if (rest > 1.4 * nominal && far > 1.2 * nominal && top + 2 < CoreData.MaxNodes)
             {
                 double3 x = c->X0[top], u = math.normalizesafe(c->R0[nr] - x); double strain = c->TipTension / c->TopEA; double3 at = x + u * (nominal * (1 + strain)), v = math.lerp(c->V0[top], c->RV0[nr], nominal / far); v += u * (math.dot(c->V0[top], u) - math.dot(v, u)); int k = top + 1;
-                c->X[k] = c->X0[k] = at; c->V0[k] = c->V1[k] = v; c->X1[k] = at - v * h; c->Flow[k] = c->Flow[top]; c->S -= nominal; c->S0 = c->S; c->BedHeld[k] = c->SolidHeld[k] = 0; c->PinK[k] = 0; c->BedForce[k] = c->SolidForce[k] = c->MidGrip[k] = c->MidGrip[top] = 0; c->SolidD[k] = c->MidD[k] = c->MidD[top] = Far; drowned[k] = false; level[k] = level[top]; bedY[k] = bedY[top]; stream[k] = stream[top]; c->Top = k; c->SegT[k] = c->TipTension; return;
+                c->X[k] = c->X0[k] = at; c->V0[k] = c->V1[k] = v; c->X1[k] = at - v * h; c->Flow[k] = c->Flow[top]; c->S -= nominal; c->S0 = c->S; c->BedHeld[k] = c->SolidHeld[k] = 0; c->PinK[k] = 0; c->BedForce[k] = c->SolidForce[k] = c->MidGrip[k] = c->MidGrip[top] = 0; c->SolidD[k] = c->MidD[k] = c->MidD[top] = Far; drowned[k] = false; level[k] = level[top]; bedY[k] = bedY[top]; stream[k] = stream[top]; curtain[k] = curtain[top]; c->Top = k; c->SegT[k] = c->TipTension; return;
             }
             if (top > firstLine && rest < 0.25 * c->SegL[top - 1])
             {
