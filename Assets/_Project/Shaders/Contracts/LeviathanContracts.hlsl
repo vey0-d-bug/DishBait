@@ -5,11 +5,15 @@
 #include "LeviathanFormulas.hlsl"
 
 // Producer 01. The same files are loaded into memory for the CPU side.
-Texture2D<float>  _LvnBedHeight;   // metres, negative under water
+Texture2D<float>  _LvnBedHeight;   // y of the ground in metres, whether water stands on it or not
 Texture2D<uint>   _LvnSubstrate;   // SubstrateId
 Texture3D<float4> _LvnFlowFlood;   // xyz m/s at full spring flood, w turbulence
 Texture3D<float4> _LvnFlowEbb;     // the same at full spring ebb
 SamplerState      sampler_LvnLinearClamp;
+
+// Added in version 7. Only set on a map with a river, so only a river's own shaders may read them. The falls themselves are _LvnFallStrips.
+Texture2D<float>  _LvnRiverSurface;    // y of the water's surface without waves, -1000 = dry. Don't blend across a dry cell or across the falls: use Load
+float4            _LvnRiverSurfaceMap; // xy = world x and z of its south-west corner, zw = 1 / its width and length in metres
 
 // Producer 04. One finished picture per SonarView. Every boat screen and the HUD panel show these.
 Texture2D<float4> _LvnSonarChirp2D;

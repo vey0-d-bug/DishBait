@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.IO.Compression;
+using Leviathan.Contracts;
 using Leviathan.Core;
 using Unity.Mathematics;
 
@@ -110,6 +111,12 @@ namespace Leviathan.Water
         {
             Between(flow, out int l, out float t); float[] a = Falls[l], b = Falls[l + 1]; int o = i * StripParts; if (a[o + 3] <= 0) t = 1; else if (b[o + 3] <= 0) t = 0; float M(int n) => a[o + n] + (b[o + n] - a[o + n]) * t;
             var s = new Strip { Lip = M(0), Crest = M(1), Depth = M(2), Flow = M(3), Speed = M(4), Level = M(5), Landing = M(6) }; if (a[o + 3] <= 0) { Between(flow, out _, out float real); s.Flow = b[o + 3] * real; } return s;
+        }
+
+        /// <summary>The same strip in the form everybody else reads. All zero where no water goes over.</summary>
+        public FallStrip StripAt(int i, float flow)
+        {
+            var s = FallAt(i, flow); if (s.Flow <= 0) return default; float x = X0 + i * Cell; return new FallStrip { Lip = new float3(x, s.Crest, s.Lip), Width = Cell, LipSpeed = new float2(0, -s.Speed), Depth = s.Depth, Flow = s.Flow, Landing = new float3(x, s.Level, s.Landing) };
         }
 
         /// <summary>
