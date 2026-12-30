@@ -1,6 +1,6 @@
 # Landing the fish
 
-The end of a fight, on top of `tackle-physics` 13913e3 and `fish-senses` ec98d49. A tired fish that sees the boat, or feels the net, runs once more. The angler brings a long-handled net in under it with their free hand and lifts it aboard. The hook can come out until then.
+The end of a fight, on top of `tackle-physics` 13913e3 and `fish-senses` d06ed6e. A tired fish that sees the boat, or feels the net, runs once more. The angler brings a long-handled net in under it with their free hand and lifts it aboard. The hook can come out until then.
 
 Code: `Scripts/Landing/` (assembly `Leviathan.Landing`), `Scripts/FishSim/LandingNet.cs`, and small changes in `FishModule`, `FishState` and `Mouth`. Tests: `Tests/Landing/`. Contracts version 4, unchanged. **Not compiled in Unity.**
 
@@ -20,6 +20,7 @@ One hand holds the net, so the reel stands still while it is out. Reel the fish 
 - **No rule says when a fish is caught.** The hoop is a real opening with a mesh bag behind it. Mouth, middle and tail of the fish each count as inside only if they passed through the hoop, and count as outside again when they leave the same way. The mesh pushes on the fish's skeleton through the wall contacts that steel already uses. Head and middle inside and the bag at the rail for 0.4 s: landed.
 - **The net has weight.** The hand pulls with at most 130 N, water holds the mesh back, and a fish in the bag weighs what it weighs out of the water. The bag hangs square to the handle, so its opening faces the fish while the net reaches down.
 - **The last run.** Below 0.45 of its fast muscle, a hooked fish within 4 m of the surface looks for the boat and for people with the same sight as a free fish. When it makes one out, it finds a last reserve and runs. The hoop or mesh touching it from outside does the same. Four times at most, each weaker. No dice, and it isn't told where the net is.
+- **A hooked fish is more easily alarmed than a free one.** Since d06ed6e a free fish ignores a boat that only drifts overhead. A hooked fish close to the surface is being pulled towards the hull, so seeing it is enough.
 - **Losing it.** The hook rules are unchanged: slack line lets it fall out, too much pull tears it out. A line reset or a break frees the fish. Once head and middle are in the bag the hook can't fall out any more (a simplification).
 - **The boat is only read.** The net is worked out from the angler's seat and the boat's state, so it also works on a boat that another PC runs, and on foot.
 
@@ -49,7 +50,7 @@ A `LandingNetState` record: AnglerId, hoop position, velocity, rotation, grip po
 
 `Tools/landingtests/run.sh` runs landing, fish and rod tests together on .NET with the real `Unity.Mathematics` source.
 
-112 tests pass: 50 fish, 39 rod, 23 landing. The landing tests start with a real bite on the real rod, in 14 m of water, and end in the boat.
+115 tests pass: 53 fish, 39 rod, 23 landing. The landing tests start with a real bite on the real rod, in 14 m of water, and end in the boat.
 
 | Check | Result |
 |---|---|
@@ -64,10 +65,7 @@ A `LandingNetState` record: AnglerId, hoop position, velocity, rotation, grip po
 
 Nothing sets those odds. A long stay at the boat wears the hook hole and brings more slack.
 
-Two things found on the way:
-
-- `SpineTests.cs` would not have compiled in Unity (`Random` is in both `System` and `Unity.Mathematics`). Fixed here.
-- In the test sea at 9 m, in clear water, a free flounder beside the bait saw the boat above it and fled before it bit. The tests use 14 m. Worth watching on the shallower reef.
+Found on the way, and since fixed in `fish-senses` d06ed6e: `SpineTests.cs` would not have compiled in Unity, and a free flounder fled from a drifting boat before it could bite.
 
 ## Estimates to tune in play
 

@@ -75,6 +75,13 @@ namespace Leviathan.FishSim
             return o.ContrastRatio * (1f - 0.7f * o.SurfaceRippleFactor) * SizeShare(s, 2f * math.sqrt(area / math.PI), metres) / NeededContrast(s, bright * math.max(o.Transmittance.y, 0f));
         }
 
+        /// <summary>How suddenly a shape comes: how fast it grows in the eye, plus how fast it sweeps across, less for something that looks small. rad/s. It is taken over the ground, because a fish knows its own movement.</summary>
+        public static float Suddenness(float3 to, float3 velocity, float size)
+        {
+            float r = math.max(0.3f, math.length(to)); float3 dir = to / r; float along = math.dot(velocity, dir);
+            return math.max(0f, -along) * size / (r * r) + math.length(velocity - dir * along) / r * math.min(1f, size / r);
+        }
+
         /// <summary>Share of light the bottom sends back, 620, 530 and 450 nm. [E]</summary>
         public static float3 BottomColour(SubstrateId b) => b switch
         {

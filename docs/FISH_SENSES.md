@@ -50,6 +50,8 @@ The other species still need the old code until they have a `FishSpecies` of the
 | Hunger sharpens smell about 3,000 times | [R] sablefish | [Rev. Fish Biol. Fisheries](https://link.springer.com/article/10.1007/s11160-014-9360-z) |
 | Swimming and strike speeds, strike from 5 to 10 cm | [M] | [Olla 1972](https://spo.nmfs.noaa.gov/sites/default/files/pdf-content/1972/704/olla.pdf) |
 | Best prey 0.25 of its length, largest about 0.5, time to get it down | [M] | [Staudinger and Juanes 2010](https://seagrant.whoi.edu/wp-content/uploads/2015/01/Staudinger-M.D.-Feeding-Tactics-of-a-Behavio.pdf) |
+| A sudden sight: lie rigid first, then swim about 2 m and bury | [M], seen twice in a tank | Olla 1972, above |
+| A growing shape alarms from 0.43 rad/s | [R] zebra danio, Dill 1974 | cited in [Webb 1981](https://spo.nmfs.noaa.gov/sites/default/files/pdf-content/fish-bull/webb%20(1).pdf) |
 | Lowest oxygen 2.0 mg/L | [M] | [Capossela 2013](https://spo.nmfs.noaa.gov/sites/default/files/pdf-content/2013/capossela.pdf) |
 
 The weights in `Mind.Value`, the belief thresholds, all hook and jaw forces, muscle endurance and fin strength are [E]. No measured hook forces for fish jaws were found. These are the numbers to tune with the replay.
@@ -75,6 +77,19 @@ Run `Tools/fishtests/run.sh` (.NET 8, no Unity needed). The sea in these tests i
 | Murky water, slow drift, scent | 31 |
 
 31 of 40 is for a bait that passes within half a metre of a resting fish. It is not a catch rate.
+
+### Under a drifting boat
+
+40 flounder a cell, bait straight below a boat that drifts at 0.3 m/s and heaves, an angler on deck. Water clarity follows workstream 01's formulas: clear day 1.5 NTU, murky rainy day 3.3 NTU.
+
+| Depth | Clear day, no boat / boat | Murky day, no boat / boat |
+|---|---|---|
+| 9 m | 29 / 29 | 28 / 28 |
+| 12 m | 29 / 29 | 28 / 28 |
+| 15 m | 29 / 29 | 28 / 28 |
+| 20 m | 29 / 29 | 27 / 27 |
+
+In that water a flounder can't make out a hull 9 m above it at all. In the plain, much clearer test water it can, down to 15 m, and there all 40 used to flee. That was wrong: the fright grew from seeing the boat for a while, however calmly it hung there. Now it takes a sight that is both visible and sudden (`Senses.Suddenness`). A boat at 5 m/s over 3 m of clear water still frightens; the same boat drifting doesn't. Anglers do catch flounder from boats drifting in [15 feet](https://www.thefisherman.com/article/big-fun-with-back-bay-fluke/) and less. No study of flounder under a drifting boat was found.
 
 Cost on the cloud machine, compiled by .NET: 304 fish take 0.1 to 0.3 ms per 60 Hz tick, worst tick 1.1 ms, against a budget of 2.0 ms. While .NET is still compiling the code in the first seconds, one or two ticks took 2 to 5 ms. Burst compiles ahead of time, but only `Spine.Run` uses Burst, so check the first seconds in Unity. A hooked fish adds 0.2 to 0.5 ms on the PC that runs it. This includes the test sea's cheap answers, not the real water's. It isn't a measurement on the gaming PC.
 

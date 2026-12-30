@@ -38,7 +38,12 @@ namespace Leviathan.Tests.FishSim
 
         public FishLab() { Fish = new FishModule(this); }
         static readonly float3 A = new float3(0.32f, 0.08f, 0.10f), B = new float3(0.22f, 0.25f, 0.28f);
-        public WaterGpuConstants Constants => new WaterGpuConstants { AbsorptionPerMetre = A * (0.6f + 0.4f * Murk), ScatteringPerMetre = B * Murk, PhaseG = 0.92f, SurfaceTempC = Temp, DeepTempC = Temp, ThermoclineDepth = 12, ThermoclineWidth = 5, SalinityPpt = 31, TurbidityNtu = 2 * Murk, SunDirection = Sky.SunDirection, SurfaceLux = Lux, FlowScale = 1 };
+        /// <summary>Cloudiness of New Jersey reef water, NTU, or 0 for the plain test water. The formulas are those of WaterClarity in workstream 01, for summer: 1.5 on a clear day, 3.3 on a rainy one.</summary>
+        public float JerseyNtu;
+        float3 JerseyA { get { float Band(float nm, float pure, float algae) => pure + algae * math.pow(2.5f, 0.65f) + 0.12f * math.exp(-0.0165f * (nm - 440)) + 0.035f * JerseyNtu * math.exp(-0.011f * (nm - 440)); return new float3(Band(620, 0.2755f, 0.009f), Band(530, 0.0434f, 0.011f), Band(450, 0.0092f, 0.036f)); } }
+        float3 JerseyB { get { float Band(float nm) => 0.55f * JerseyNtu * math.pow(550f / nm, 0.6f) + 0.0019f * math.pow(550f / nm, 4.32f); return new float3(Band(620), Band(530), Band(450)); } }
+        float3 LightShare => JerseyNtu > 0 ? new float3(0.40f, 0.56f, 0.04f) : new float3(1, 1, 1) / 3f;
+        public WaterGpuConstants Constants => new WaterGpuConstants { AbsorptionPerMetre = JerseyNtu > 0 ? JerseyA : A * (0.6f + 0.4f * Murk), ScatteringPerMetre = JerseyNtu > 0 ? JerseyB : B * Murk, PhaseG = 0.92f, SurfaceTempC = Temp, DeepTempC = Temp, ThermoclineDepth = 12, ThermoclineWidth = 5, SalinityPpt = 31, TurbidityNtu = 2 * Murk, SunDirection = Sky.SunDirection, SurfaceLux = Lux, FlowScale = 1 };
         bool InWreck(float x, float z) { foreach (var w in Wrecks) if (math.abs(x - w.Centre.x) < w.Half.x && math.abs(z - w.Centre.z) < w.Half.z) return true; return false; }
         public WaterColumnSample Sample(float3 p) { float up = math.max(0.02f, p.y + DepthM); return new WaterColumnSample { Depth = DepthM, Flow = new float3(Tide * math.min(1f, math.pow(up / 3f, 0.25f)), 0, 0), Turbulence = Eddies, TempC = Temp, DissolvedOxygenMgL = Oxygen, SalinityPpt = 31, TurbidityNtu = 2 * Murk, Substrate = InWreck(p.x, p.z) ? SubstrateId.ArtificialReef : SubstrateId.Sand }; }
         public void Sample(ReadOnlySpan<float3> pos, Span<WaterColumnSample> into) { for (int i = 0; i < pos.Length; i++) into[i] = Sample(pos[i]); }
@@ -63,7 +68,7 @@ namespace Leviathan.Tests.FishSim
         }
         public OpticalSample Query(float3 s, float3 d)
         {
-            OpticsAsked++; var c = Constants; float3 to = s - d; float r = math.length(to), wet = r; if (s.y > 0 && d.y < 0) wet = r * -d.y / (s.y - d.y); float3 kd = WaterFormulas.Kd(c.AbsorptionPerMetre, c.ScatteringPerMetre), down = WaterFormulas.Transmittance(kd, math.max(0, -s.y)) * (Lux / 3f);
+            OpticsAsked++; var c = Constants; float3 to = s - d; float r = math.length(to), wet = r; if (s.y > 0 && d.y < 0) wet = r * -d.y / (s.y - d.y); float3 kd = WaterFormulas.Kd(c.AbsorptionPerMetre, c.ScatteringPerMetre), down = WaterFormulas.Transmittance(kd, math.max(0, -s.y)) * LightShare * Lux;
             if (Blocked(d, s)) return new OpticalSample { DownwellingLux = down };
             bool window = s.y > 0 && math.length(to.xz) < 1.137f * to.y; return new OpticalSample { Transmittance = WaterFormulas.Transmittance(WaterFormulas.Beam(c.AbsorptionPerMetre, c.ScatteringPerMetre), wet), ContrastRatio = WaterFormulas.Contrast(c.AbsorptionPerMetre, c.ScatteringPerMetre, to.y / math.max(1e-4f, r), wet).y, SurfaceRippleFactor = 0.3f, DownwellingLux = down, InsideSnellsWindow = (byte)(window ? 1 : 0) };
         }
