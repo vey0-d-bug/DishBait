@@ -91,7 +91,7 @@ The simulation used to know 98% sand. Now, within 100 m: 70% sand, 28% gravel (c
 
 ## Cost
 
-Not measured on the card. Worked out from the files: about 1.5 GB of textures on the card (the old bottom: about 0.3) and 0.55 GB of tiles. Around the camera: about 370 draw calls (440 at most) for about 2,200 things (4,600 at most) with 0.9 to 2 million triangles, and about 1 million triangles of sand. If it turns out too much: `LodDistance` and `Reach` in `SceneForge` first, then the first two cuts of the tiles in `MeshForge`. Not the textures.
+Not measured on the card. Worked out from the files: about 1.5 GB of textures on the card (the old bottom: about 0.3) and 0.55 GB of tiles. Around the camera: about 370 draw calls (440 at most) for about 2,200 things (4,600 at most) with 1 to 2.2 million triangles, and about 1 million triangles of sand. If it turns out too much: `LodDistance` and `Reach` in `SceneForge` first, then the first two cuts of the tiles in `MeshForge`. Not the textures.
 
 ## Checked, outside Unity
 
