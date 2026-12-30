@@ -149,14 +149,16 @@ namespace Leviathan.Client
             for (int k = 0; k < 2; k++) { lineR[k].gameObject.SetActive(true); Vector3 a = transform.TransformPoint(cleatA[k]), b = to.transform.TransformPoint(cleatB[k]); float sag = Mathf.Max(0, 1.2f - Vector3.Distance(a, b)) * .3f + .03f; for (int i = 0; i < lineAt.Length; i++) { float t = i / (lineAt.Length - 1f); lineAt[i] = Vector3.Lerp(a, b, t) + Vector3.down * (sag * 4 * t * (1 - t)); } lines[k].Set(lineR[k].transform.worldToLocalMatrix, lineAt, _ => .009f); }
         }
         void OnDestroy() { if (grapnel != null) { Destroy(grapnel.gameObject); Destroy(ropeR.gameObject); } foreach (var r in lineR) if (r != null) Destroy(r.gameObject); }
+        /// <summary>The new center console has a finer bow: its stem enters the water at z 3.7.</summary>
+        bool Sharp { get { if (sharp == 0) sharp = GetComponent<BoatDrive>() != null ? 1 : -1; return sharp > 0; } } int sharp;
         public ushort Id; readonly BoatRide ride = new(); Vector3 last; float y; bool init; public float Speed; public Vector3 Heading => transform.forward; float sprayT; List<GameObject> runoff;
         public void Tick(Vector3 pos, Quaternion rot, float speed, SectorRig rig, WeatherFx fx, float dt)
         {
             Speed = speed; float yaw = rot.eulerAngles.y; Quaternion q = Quaternion.Euler(0, yaw, 0); Vector3 f = q * Vector3.forward, r = q * Vector3.right; Vector3 travel = init && dt > 1e-4f ? Vector3.ClampMagnitude((pos - last) / dt, 14) : Vector3.zero; travel.y = 0; Over = Vector3.Lerp(Over, travel, 1 - Mathf.Exp(-dt * 1.5f)); last = pos; init = true;
             ride.Step(dt, pos, yaw, travel, rig.Height); y = ride.Pos.y; transform.SetPositionAndRotation(ride.Pos, ride.Rot); const float hl = 3.6f; float bow = rig.Height(pos.x + f.x * hl, pos.z + f.z * hl);
             if (runoff == null) { runoff = new List<GameObject>(); foreach (var t in GetComponentsInChildren<Transform>(true)) if (t.name == "Runoff") runoff.Add(t.gameObject); } bool wetDeck = RippleField.Instance != null && RippleField.Instance.Rain > .3f; foreach (var o in runoff) if (o.activeSelf != wetDeck) o.SetActive(wetDeck);
-            var rf = RippleField.Instance; if (rf != null && speed > .4f) { Vector3 b = transform.TransformPoint(new Vector3(0, 0, 4.4f)), s = transform.TransformPoint(new Vector3(0, 0, -5)); rf.Splash(b, .5f, .012f * Mathf.Min(speed, 6), .05f * speed); rf.Splash(s, .8f, -.01f * Mathf.Min(speed, 6), .09f * speed); }
-            sprayT -= dt; float slam = bow - (y + transform.forward.y * hl) - .25f; if (fx != null && sprayT < 0 && (slam > .22f || speed > 5)) { sprayT = .06f; for (int s = -1; s <= 1; s += 2) fx.Spray(transform.TransformPoint(new Vector3(s * 1.15f, .35f, 3.1f)), r * s * (1.6f + slam * 2) + Vector3.up * (1.8f + 3.2f * Mathf.Clamp(slam, 0, 1.2f)) + f * speed * .3f, 26, .35f, 1.1f); }
+            var rf = RippleField.Instance; if (rf != null && speed > .4f) { Vector3 b = transform.TransformPoint(new Vector3(0, 0, Sharp ? 3.7f : 4.4f)), s = transform.TransformPoint(new Vector3(0, 0, -5)); rf.Splash(b, .5f, .012f * Mathf.Min(speed, 6), .05f * speed); rf.Splash(s, .8f, -.01f * Mathf.Min(speed, 6), .09f * speed); }
+            sprayT -= dt; float slam = bow - (y + transform.forward.y * hl) - .25f; if (fx != null && sprayT < 0 && (slam > .22f || speed > 5)) { sprayT = .06f; for (int s = -1; s <= 1; s += 2) fx.Spray(transform.TransformPoint(Sharp ? new Vector3(s * .62f, .35f, 2.95f) : new Vector3(s * 1.15f, .35f, 3.1f)), r * s * (1.6f + slam * 2) + Vector3.up * (1.8f + 3.2f * Mathf.Clamp(slam, 0, 1.2f)) + f * speed * .3f, 26, .35f, 1.1f); }
         }
     }
 }
