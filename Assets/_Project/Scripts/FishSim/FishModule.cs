@@ -25,7 +25,7 @@ namespace Leviathan.FishSim
 
         sealed class Agent : IHookedFishBody
         {
-            public FishModule Home; public FishSpecies Kind; public FishCore F; public Intent Want; public SpineShape Shape; public SpineState Bones; public bool HasBones, Near; public double Thought; public SpineOutput Last; public WaterColumnSample Here; public int Micro; public long HeardTo; public NetHoop Net; public double NetTime; public bool HasNet, SawBoat, NetTouch, TouchTold, Touching; public NetHold Hold; public bool Netted; /* its line is gone, but it lies in the bag */ public float Knocked; public float3 HeadWas, MiddleWas, TailWas; public float3x4 Pose, PosePrev;
+            public FishModule Home; public FishSpecies Kind; public FishCore F; public Intent Want; public SpineShape Shape; public SpineState Bones; public bool HasBones, Near; public double Thought; public SpineOutput Last; public WaterColumnSample Here; public int Micro; public long HeardTo; public NetHoop Net, NetWas; public double NetTime; public float Turned; public bool HasNet, SawBoat, NetTouch, TouchTold, Touching; public NetHold Hold, In; public bool Netted; /* its line is gone, but it lies in the bag */ public float Knocked; public float3 HeadWas, MiddleWas, TailWas; public float3x4 Pose, PosePrev;
             public FishToTackle StepMicro(in TackleToFish pull, float dt) => Home.Micro(this, pull, dt);
         }
 
@@ -237,9 +237,9 @@ namespace Leviathan.FishSim
         /// <summary>The net of the angler who has this fish on, once per 60 Hz tick. In between it moves on at its speed. False when that angler has no fish here.</summary>
         public bool SetNet(uint anglerId, in NetHoop net, double time)
         {
-            var a = OnLine(anglerId); if (a == null) return false; if (!a.HasNet) { a.Hold = default; Points(a, out a.HeadWas, out a.MiddleWas, out a.TailWas); a.NetTouch = a.TouchTold = false; } a.Net = net; a.NetTime = time; a.HasNet = true; return true;
+            var a = OnLine(anglerId); if (a == null) return false; if (!a.HasNet) { a.Hold = a.In = default; a.NetWas = net; a.Turned = 0.15f; Points(a, out a.HeadWas, out a.MiddleWas, out a.TailWas); a.NetTouch = a.TouchTold = false; } a.Net = net; a.NetTime = time; a.HasNet = true; return true;
         }
-        public void ClearNet(uint anglerId) { var a = OnLine(anglerId); if (a != null) { a.HasNet = a.NetTouch = a.Touching = false; a.Hold = default; } }
+        public void ClearNet(uint anglerId) { var a = OnLine(anglerId); if (a != null) { a.HasNet = a.NetTouch = a.Touching = false; a.Hold = a.In = default; } }
         /// <summary>The hooked fish as the angler sees it at the boat.</summary>
         public bool TryGetCatch(uint anglerId, out HookedView v)
         {
@@ -269,14 +269,26 @@ namespace Leviathan.FishSim
         /// <summary>Mesh is a wall like steel, only that it moves and has an opening. Where both are near, the closer one counts.</summary>
         void Net(Agent a, ref SpineInput input, in TackleToFish pull, float dt)
         {
-            var n = a.Net; n.Centre += n.Velocity * (float)math.clamp(pull.Time - a.NetTime, 0.0, 0.1); Points(a, out var head, out var middle, out var tail); float room = input.Room; bool touched = false; float bag = 0.4f * room; if (a.Hold.Any) input.Room = bag; // in the bag it folds
-            var w = LandingNet.Meet(n, a.HeadWas, head, dt, room, ref a.Hold.Head, ref touched); if (!a.Hold.Head) a.Knocked = LandingNet.Knock(n, head, a.Last.MouthVelocity, pull.LineTensionN > 0.1f ? pull.LineDirection : default, touched); if (LandingNet.Gap(w, head) < LandingNet.Gap(input.Wall0, head)) input.Wall0 = w;
-            w = LandingNet.Meet(n, a.MiddleWas, middle, dt, room, ref a.Hold.Middle, ref touched); if (LandingNet.Gap(w, middle) < LandingNet.Gap(input.Wall1, middle)) input.Wall1 = w;
-            w = LandingNet.Meet(n, a.TailWas, tail, dt, room, ref a.Hold.Tail, ref touched); if (LandingNet.Gap(w, tail) < LandingNet.Gap(input.Wall2, tail)) input.Wall2 = w;
-            // A rim can't hold a fish by one end: a tail alone slips out again, and so does a head once the water no longer carries the rest. With the middle in, an end counts as soon as it is in too.
-            if (!a.Hold.Middle) { a.Hold.Tail = false; if (a.Last.Wet < 0.3f) a.Hold.Head = false; } else if (a.Last.Wet < 0.3f && !a.Hold.Head && !a.Hold.Tail) a.Hold.Middle = false;
-            if (a.Hold.Middle) { a.Hold.Tail |= LandingNet.MustBeIn(n, middle, tail); a.Hold.Head |= LandingNet.MustBeIn(n, middle, head); }
-            a.HeadWas = head; a.MiddleWas = middle; a.TailWas = tail; a.NetTouch = a.Touching = touched && !a.Hold.Any;
+            var n = a.Net; n.Centre += n.Velocity * (float)math.clamp(pull.Time - a.NetTime, 0.0, 0.1); Points(a, out var head, out var middle, out var tail); var held = a.Hold; a.Turned -= dt; float room = input.Room; bool touched = false; if (a.Hold.Any) input.Room = 0.4f * room; // in the bag it folds
+            var mesh0 = LandingNet.Meet(n, a.NetWas, a.HeadWas, head, room, ref a.In.Head, ref touched); if (!a.In.Head) a.Knocked = LandingNet.Knock(n, head, a.Last.MouthVelocity, pull.LineTensionN > 0.1f ? pull.LineDirection : default, touched);
+            var mesh1 = LandingNet.Meet(n, a.NetWas, a.MiddleWas, middle, room, ref a.In.Middle, ref touched); var mesh2 = LandingNet.Meet(n, a.NetWas, a.TailWas, tail, room, ref a.In.Tail, ref touched);
+            // With the middle in, an end below the rim has to be in as well.
+            if (a.In.Middle) { if (!a.In.Tail && LandingNet.MustBeIn(n, middle, tail)) { a.In.Tail = true; mesh2 = LandingNet.None; } if (!a.In.Head && LandingNet.MustBeIn(n, middle, head)) { a.In.Head = true; mesh0 = LandingNet.None; } }
+            // A rim can't hold a fish by one end: a tail alone slips out again, and so does a head once the water no longer carries the rest. What isn't held may leave through the hoop, but isn't thrown out through the mesh, and it counts as soon as the middle and one end are in.
+            a.Hold = a.In; if (!a.Hold.Middle) { a.Hold.Tail = false; if (a.Last.Wet < 0.3f) a.Hold.Head = false; } else if (a.Last.Wet < 0.3f && !a.Hold.Head && !a.Hold.Tail) a.Hold.Middle = false;
+            if (held.Head != a.Hold.Head || held.Middle != a.Hold.Middle || held.Tail != a.Hold.Tail) a.Turned = 0.15f;
+            Mesh(a, n, mesh0, head, ref a.In.Head, a.Hold.Head, ref input.Wall0, dt); Mesh(a, n, mesh1, middle, ref a.In.Middle, a.Hold.Middle, ref input.Wall1, dt); Mesh(a, n, mesh2, tail, ref a.In.Tail, a.Hold.Tail, ref input.Wall2, dt);
+            a.NetWas = n; a.HeadWas = head; a.MiddleWas = middle; a.TailWas = tail; a.NetTouch = a.Touching = touched && !a.Hold.Any;
+        }
+
+        /// <summary>
+        /// The mesh as a wall for one part of the fish, if it is nearer than any steel. A part that is in the bag but not held meets no mesh.
+        /// Just after the net has caught or let go something, a part can be on the wrong side by a hand's width. The mesh then moves it over at the speed of a hand: at once would snap any line.
+        /// </summary>
+        static void Mesh(Agent a, in NetHoop n, float4 mesh, float3 at, ref bool inside, bool held, ref float4 wall, float dt)
+        {
+            if (inside && !held) { inside = LandingNet.Within(n, at); return; } const float Fastest = 2.5f; float gap = LandingNet.Gap(mesh, at); if (gap >= LandingNet.Gap(wall, at)) return;
+            wall = mesh; if (a.Turned > 0f) wall.w += math.max(0f, Skin - Fastest * dt - gap);
         }
 
         /// <summary>The nearest solid surface at its head, middle and tail, for the skeleton to bump against.</summary>
@@ -286,10 +298,11 @@ namespace Leviathan.FishSim
             input.Room = 0.35f * FreeBody.Girth(a.Kind, a.F.Length); input.Wall0 = Plane(at[0], near[0]); input.Wall1 = Plane(at[1], near[1]); input.Wall2 = Plane(at[2], near[2]);
             float into = math.dot(input.LineN, near[0].Normal); if (into < 0 && near[0].Distance < input.Room) input.LineN -= near[0].Normal * (into * math.saturate(1.5f - 1.5f * near[0].Distance / input.Room)); // a line that pulls the head against steel is held by the steel
         }
+        const float Skin = 0.01f;
         /// <summary>However hard the line pulls, head and middle stay on the side of the wall where they were before this step.</summary>
         static void Keep(Agent a, float4 wall, bool head)
         {
-            const float Skin = 0.01f; var n = new float3(wall.x, wall.y, wall.z); float d = math.dot(n, head ? a.Last.Mouth : a.Last.Centre) + wall.w; if (d >= Skin) return;
+            var n = new float3(wall.x, wall.y, wall.z); float d = math.dot(n, head ? a.Last.Mouth : a.Last.Centre) + wall.w; if (d >= Skin) return;
             float3 by = n * (Skin - d); Spine.Shift(ref a.Bones, n, Skin - d); a.Last.Mouth += by; a.Last.Centre += by; float into = math.dot(a.Last.MouthVelocity, n); if (into < 0) a.Last.MouthVelocity -= n * into; into = math.dot(a.Last.Velocity, n); if (into < 0) a.Last.Velocity -= n * into;
         }
         static float4 Plane(float3 at, in SolidSample s) => s.Distance > 1f ? new float4(0, 0, 0, 1) : new float4(s.Normal.x, s.Normal.y, s.Normal.z, s.Distance - math.dot(s.Normal, at));
