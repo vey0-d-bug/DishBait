@@ -38,6 +38,19 @@ namespace Leviathan.Client
             Debug.Log("[LVN] reef test done: arms"); Application.Quit();
         }
 
+        /// <summary>-fishlook: photographs flounder on the sand from close by, three moments each.</summary>
+        Transform watched; Vector3 from; void LateUpdate() { if (watched != null) app.Cam.transform.SetPositionAndRotation(watched.position + from, Quaternion.LookRotation(-from)); }
+        IEnumerator FishLook()
+        {
+            app.HudOn = false; Hands(true, false); yield return new WaitForSecondsRealtime(.2f); Hands(false, false); yield return Until(() => Rod.Bait.y < -12, 30); int n = 0; float end = Time.time + 90; var seen = new System.Collections.Generic.HashSet<FishView>();
+            while (n < 5 && Time.time < end)
+            {
+                yield return new WaitForSecondsRealtime(1); foreach (var f in FindObjectsByType<FishView>(FindObjectsSortMode.None)) if (f.Species == SpeciesId.SummerFlounder && f.transform.position.y < -8 && seen.Add(f)) { watched = f.transform; break; }
+                if (watched == null) continue; from = watched.rotation * new Vector3(.75f, 0, .35f) + Vector3.up * .55f; yield return new WaitForSecondsRealtime(1.2f); for (int k = 0; k < 3 && watched != null; k++) { yield return Picture($"flounder{n}_{k}"); yield return new WaitForSecondsRealtime(.35f); } n++; watched = null;
+            }
+            Debug.Log($"[LVN] reef test done: {n} flounder"); Application.Quit();
+        }
+
         IEnumerator Run()
         {
             yield return new WaitUntil(() => app.Net != null); InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus; Application.runInBackground = true; foreach (var d in InputSystem.devices.ToArray()) InputSystem.DisableDevice(d); ms = InputSystem.AddDevice<Mouse>("TestMouse"); ms.MakeCurrent(); kb = InputSystem.AddDevice<Keyboard>("TestKeyboard"); kb.MakeCurrent();
@@ -45,6 +58,7 @@ namespace Leviathan.Client
             bool on = R is { On: true }; if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-oldreef") >= 0) { yield return Frames("older fishing, on deck", 12); Debug.Log("[LVN] reef test done: only the frame rate"); Application.Quit(); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-reefperf") >= 0) { yield return new WaitForSecondsRealtime(45); yield return Frames("everybody fishing", 65); Debug.Log("[LVN] reef test done: only the costs"); Application.Quit(); yield break; }
             { var a = System.Environment.GetCommandLineArgs(); int i = System.Array.IndexOf(a, "-armlook"); if (i >= 0) { yield return Arms(a[i + 1]); yield break; } }
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-fishlook") >= 0) { yield return FishLook(); yield break; }
             Check("the new fishing runs", on); if (!on) { Debug.Log($"[LVN] reef test done: {passed} passed, {failed} failed, {errors} errors, {first}"); Application.Quit(); yield break; }
             void Face(float deck) { P.Yaw = P.Heading = P.Boat.transform.eulerAngles.y + deck; } Face(90); P.Pitch = 8; yield return new WaitForSecondsRealtime(1); for (int i = 0; i < 6; i++) { Face(i % 2 == 0 ? -60 : 90); yield return new WaitForSecondsRealtime(.45f); } Check("a quick turn does not fling the rig off", !Rod.SinkerGone && Rod.State == RigState.AtRod); yield return new WaitForSecondsRealtime(1); yield return Picture("reef_rest"); Hands(false, true); yield return new WaitForSecondsRealtime(1); yield return Picture("reef_raised"); float high = P.RodTurn.eulerAngles.x; Hands(false, false); Hold(Key.LeftCtrl, true); yield return new WaitForSecondsRealtime(1); yield return Picture("reef_lowered"); Hold(Key.LeftCtrl, false); float low = P.RodTurn.eulerAngles.x; P.Pitch = 34; yield return new WaitForSecondsRealtime(.6f); yield return Picture("reef_lookdown"); P.Pitch = 8; Check($"the rod goes from {360 - low:0} to {360 - high:0} degrees", 360 - high > 70 && 360 - low < 20);
             yield return Frames("on deck, rig at the rod", 8);
