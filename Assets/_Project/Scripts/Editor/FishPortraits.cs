@@ -30,6 +30,12 @@ namespace Leviathan.EditorTools
                 }
                 Debug.Log($"[LVN] portraits: {name}, " + string.Join(", ", fish.GetComponentsInChildren<Renderer>().SelectMany(r => r.sharedMaterials).Distinct().Select(m => m.name.Replace("M_New", "") + " " + m.shader.name.Split('/')[^1]))); Object.DestroyImmediate(fish);
             }
+            // The baits, about a hand long. They start at the origin and run towards minus z. Soft plastic is nearly white here: the game tints it.
+            foreach (var name in new[] { "BaitMullet5", "BaitMullet4", "BaitSquidStrip", "LureJighead" })
+            {
+                var pre = ItemForge.Prefabs.FirstOrDefault(x => x.name == "New" + name); if (pre == null) { Debug.LogError("[LVN] portraits: no " + name); continue; } var bait = (GameObject)PrefabUtility.InstantiatePrefab(pre); foreach (var g in bait.GetComponentsInChildren<LODGroup>()) g.ForceLOD(0); var at = new Vector3(0, 0, name == "LureJighead" ? -.02f : -.055f); var from = new Vector3(.27f, .15f, .10f) * (name == "LureJighead" ? .7f : 1);
+                cam.transform.SetPositionAndRotation(at + from, Quaternion.LookRotation(-from)); for (int i = 0; i < 12; i++) cam.Render(); var old = RenderTexture.active; RenderTexture.active = rt; var t = new Texture2D(W, H, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, W, H), 0, 0); t.Apply(); RenderTexture.active = old; File.WriteAllBytes($"{dir}/{name}.png", t.EncodeToPNG()); Object.DestroyImmediate(t); Object.DestroyImmediate(bait); made++;
+            }
             GraphicsSettings.lightsUseLinearIntensity = GraphicsSettings.lightsUseColorTemperature = false; // making a light switched these on in the project settings. HDRP sets them itself when the game runs
             cam.targetTexture = null; rt.Release(); Debug.Log($"[LVN] portraits: {made} pictures in {dir}");
         }

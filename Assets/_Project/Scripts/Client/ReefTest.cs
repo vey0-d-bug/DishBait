@@ -53,6 +53,13 @@ namespace Leviathan.Client
                 foreach (var f in FindObjectsByType<FishView>(FindObjectsSortMode.None)) if (f.Species == s && (f.transform.position - (Vector3)b).sqrMagnitude < near) { near = (f.transform.position - (Vector3)b).sqrMagnitude; v = f; } if (v == null) { Debug.Log("[LVN] reef FAIL: no " + s + " to look at"); continue; }
                 watched = v.transform; float L = v.transform.localScale.x; for (int k = 0; k < 6 && watched != null; k++) { from = watched.rotation * (k % 3 == 0 ? new Vector3(1.35f, .15f, .15f) : k % 3 == 1 ? new Vector3(.8f, .9f, .3f) : new Vector3(.45f, .12f, .95f)) * L; yield return new WaitForSecondsRealtime(.6f); if (watched != null) yield return Picture($"fish_{s}_{k}"); } watched = null;
             }
+            // The new baits on their jighead, held over the sand beside the rig and seen from close by.
+            foreach (var (soft, natural, colour, name) in new[] { (2, 0, 1, "mullet5"), (1, 0, 2, "mullet4"), (0, 1, 0, "squid"), (2, 1, 0, "mullet5_squid") })
+            {
+                Vector3 b = Rod.Bait; var o = new GameObject("Bait on show").transform; o.position = b + new Vector3(.6f, .35f, .6f); var jig = app.Assets.Spawn("LureJighead", o).transform; jig.SetPositionAndRotation(o.position, Quaternion.identity); Vector3 front = o.position + new Vector3(0, -.012f, -.012f), bend = o.position + new Vector3(0, -.012f, -.049f);
+                if (soft > 0) BaitView.Spawn(app.Assets, TackleCatalog.SoftBaits[soft], TackleCatalog.BaitTints[colour], o).Pose(front, Vector3.back, Vector3.up, new Vector3(0, -.25f, -1).normalized, 1.2f, .5f); if (natural > 0) BaitView.Spawn(app.Assets, TackleCatalog.NaturalBaits[natural], null, o).Pose(bend, new Vector3(0, -.3f, -1).normalized, Vector3.up, new Vector3(0, -.3f, -1).normalized, .8f, .5f);
+                watched = o; from = new Vector3(.24f, .10f, -.02f); yield return new WaitForSecondsRealtime(1.2f); yield return Picture("bait_" + name); watched = null; Destroy(o.gameObject);
+            }
             Debug.Log($"[LVN] reef test done: {n} flounder"); Application.Quit();
         }
 
