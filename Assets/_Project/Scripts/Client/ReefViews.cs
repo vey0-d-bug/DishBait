@@ -90,14 +90,15 @@ namespace Leviathan.Client
             if (Species != SpeciesId.SummerFlounder) return;
             var kind = ground.At(at.x, at.z); Vector3 floor = kind == SubstrateId.Silt ? OnSilt : kind == SubstrateId.Gravel ? OnGravel : OnSand; float slow = dressed ? 1 - Mathf.Exp(-dt / (off > .3f ? 8f : 40f)) : 1; floorNow = Vector3.Lerp(floorNow, floor, slow); bare = Mathf.Lerp(bare, Mathf.Clamp01((off - .3f) / .9f), slow); dressed = true;
             if (skin == null)
-            {   // Body and fins, not the eyes and the mouth. Each fish gets materials of its own: with a property block instead, the card loses track of where the fish was a frame ago and smears it.
+            {   // Body, fins and eyelids, not the eyes and the mouth. The lids carry the body's own picture, so they take its measure: anything else leaves a brown patch round the eyes. Each fish gets materials of its own: with a property block instead, the card loses track of where the fish was a frame ago and smears it.
                 skin = new List<(Material, Color, Vector3)>(); var mine = new Dictionary<Material, Material>();
                 foreach (var r in GetComponentsInChildren<Renderer>(true))
                 {
                     var m = r.sharedMaterials; bool any = false;
-                    for (int i = 0; i < m.Length; i++) if (m[i] != null && m[i].HasProperty(Tint) && (m[i].name.Contains("Body") || m[i].name.Contains("Fin") || m[i].name.Contains("FishFlounder"))) { if (!mine.TryGetValue(m[i], out var own)) { own = mine[m[i]] = new Material(m[i]); skin.Add((own, m[i].GetColor(Tint).linear, Paint(m[i]))); } m[i] = own; any = true; }
+                    for (int i = 0; i < m.Length; i++) if (m[i] != null && m[i].HasProperty(Tint) && (m[i].name.Contains("Body") || m[i].name.Contains("Fin") || m[i].name.Contains("Eyelid") || m[i].name.Contains("FishFlounder"))) { if (!mine.TryGetValue(m[i], out var own)) { own = mine[m[i]] = new Material(m[i]); skin.Add((own, m[i].GetColor(Tint).linear, Paint(m[i]))); } m[i] = own; any = true; }
                     if (any) r.sharedMaterials = m;
                 }
+                int body = skin.FindIndex(x => x.m.name.Contains("Body")); if (body >= 0) for (int i = 0; i < skin.Count; i++) if (skin[i].m.name.Contains("Eyelid")) skin[i] = (skin[i].m, skin[i].own, skin[body].paint);
             }
             Vector4 wear = new(floorNow.x, floorNow.y, floorNow.z, bare * .2f); if ((wear - worn).sqrMagnitude < 4e-7f) return; worn = wear; float M(float a, float b) => Mathf.Lerp(Mathf.Clamp(a / b, .2f, 1.8f), 1, bare);
             foreach (var (m, own, paint) in skin) m.SetColor(Tint, new Color(own.r * M(floorNow.x, paint.x), own.g * M(floorNow.y, paint.y), own.b * M(floorNow.z, paint.z), own.a).gamma);
