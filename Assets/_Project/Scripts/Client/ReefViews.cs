@@ -87,11 +87,36 @@ namespace Leviathan.Client
         public void DrawReefRod(float dt, in Net.PlayerState me)
         {
             var sim = app.Reef.Rod; bool on = !ThirdPerson && !LureCam && app.Reef.Caught == null && FpBlend > .5f && !Body.Swimming && !Mover.Climbing; rod.gameObject.SetActive(on || LureCam); rod.Build(app.Assets, me.Gear); handL.gameObject.SetActive(on); handR.gameObject.SetActive(on && !app.Reef.NetInHand);
-            Reeling = Controls.Reel && !app.Reef.NetInHand && sim.State == RigState.Out; float turns = Mathf.Abs((float)(sim.SpoolRpm / sim.Setup.Reel.GearRatio)); var tip = app.Reef.Sim.Feel.Tip; float shake = Feel.FeelSettings.TipShake; rod.HideLure = app.Reef.Caught != null; rod.PoseFrom(sim, RodButt, RodTurn, Reeling ? Mathf.Clamp(turns, 20, 420) : 0, new Vector2(tip.Across, tip.Up) * shake, dt); if (!on && !LureCam) return; rod.LineFrom(sim, app.Cam.transform.position); if (!on) return;
+            if (!on) UpperArms(false); Reeling = Controls.Reel && !app.Reef.NetInHand && sim.State == RigState.Out; float turns = Mathf.Abs((float)(sim.SpoolRpm / sim.Setup.Reel.GearRatio)); var tip = app.Reef.Sim.Feel.Tip; float shake = Feel.FeelSettings.TipShake; rod.HideLure = app.Reef.Caught != null; rod.PoseFrom(sim, RodButt, RodTurn, Reeling ? Mathf.Clamp(turns, 20, 420) : 0, new Vector2(tip.Across, tip.Up) * shake, dt); if (!on && !LureCam) return; rod.LineFrom(sim, app.Cam.transform.position); if (!on) return;
             // The hands keep their grip while the rod goes up and down: the pose that fits the resting rod is turned along with it.
-            Quaternion rest = Quaternion.Euler(0, Yaw + rodTurn.x, 0) * Quaternion.Euler(-Mathf.Lerp(LowRod, HighRod, RestLift), 0, 0) * Quaternion.Inverse(Quaternion.LookRotation(GripDir, GripUp)), view = RodTurn * Quaternion.Inverse(Quaternion.LookRotation(GripDir, GripUp)), lr = Quaternion.Slerp(rest, view, RodTurn.eulerAngles.x > 180 && 360 - RodTurn.eulerAngles.x > Mathf.Lerp(LowRod, HighRod, RestLift) ? .8f : .35f) * Quaternion.LookRotation(HandLFwd, HandLUp), rr = Quaternion.Slerp(rest, view, .30f) * Quaternion.LookRotation(HandRFwd, HandRUp); /* the winding arm comes from the same elbow however high the rod is, so it turns only a little */ Transform h = rod.Handle; handL.SetPositionAndRotation(h.TransformPoint(0, 0, RodView.Seat(me.Gear) + .035f) - lr * GripCentre, lr); handR.SetPositionAndRotation(rod.CrankKnob.position - rr * PinchCentre, rr);
+            Quaternion rest = Quaternion.Euler(0, Yaw + rodTurn.x, 0) * Quaternion.Euler(-Mathf.Lerp(LowRod, HighRod, RestLift), 0, 0) * Quaternion.Inverse(Quaternion.LookRotation(GripDir, GripUp)), view = RodTurn * Quaternion.Inverse(Quaternion.LookRotation(GripDir, GripUp)), lr = Quaternion.Slerp(rest, view, RodTurn.eulerAngles.x > 180 && 360 - RodTurn.eulerAngles.x > Mathf.Lerp(LowRod, HighRod, RestLift) ? .8f : .35f) * Quaternion.LookRotation(HandLFwd, HandLUp), rr = Quaternion.Slerp(rest, view, .30f) * Quaternion.LookRotation(HandRFwd, HandRUp); /* the winding arm comes from the same elbow however high the rod is, so it turns only a little */ Transform h = rod.Handle; handL.SetPositionAndRotation(h.TransformPoint(0, 0, RodView.Seat(me.Gear) + .035f) - lr * GripCentre, lr); handR.SetPositionAndRotation(rod.CrankKnob.position - rr * PinchCentre, rr); UpperArms(true);
+        }
+        /// <summary>The mouse moves the net now, so the eyes follow it down to the water by themselves.</summary>
+        void WatchNet(ReefPlay reef, float dt) { if (!reef.Sim.Net.TryGetNet(app.Net.Id, out var n)) return; Vector3 to = (Vector3)n.Hoop - (Pos + Vector3.up * PersonBody.Eye); float down = Mathf.Atan2(-to.y, new Vector2(to.x, to.z).magnitude) * Mathf.Rad2Deg; Pitch = Mathf.Lerp(Pitch, Mathf.Clamp(down - 9, 10, 48), 1 - Mathf.Exp(-dt * 3)); }
+
+        sealed class Sleeve { public Transform Hand; public Vector3 End, In; public float Radius; public LiveTube Tube; public GameObject Shown; public readonly Vector3[] At = new Vector3[10]; public float Side; }
+        Sleeve[] sleeves;
+        /// <summary>The hand models end at the elbow. From there a sleeve goes on to the shoulder, so that no open end shows when one looks down or moves the rod.</summary>
+        void UpperArms(bool on)
+        {
+            if (sleeves == null) { if (!on) return; sleeves = new[] { Measure(handL, GripCentre, -1), Measure(handR, PinchCentre, 1) }; } Quaternion flat = Quaternion.Euler(0, Yaw, 0);
+            foreach (var s in sleeves)
+            {
+                if (s == null) continue; bool show = on && s.Hand.gameObject.activeSelf; if (s.Shown.activeSelf != show) s.Shown.SetActive(show); if (!show) continue; Vector3 elbow = s.Hand.TransformPoint(s.End), into = (s.Hand.TransformPoint(s.In) - elbow).normalized, shoulder = Shoulders + flat * new Vector3(s.Side * .20f, -.24f, -.10f), a = elbow + into * .05f, bend = elbow - into * .09f;
+                for (int i = 0; i < s.At.Length; i++) { float t = i / (s.At.Length - 1f); s.At[i] = Vector3.Lerp(Vector3.Lerp(a, bend, t), Vector3.Lerp(bend, shoulder, t), t); } s.Tube.Set(s.Shown.transform.worldToLocalMatrix, s.At, i => Mathf.Lerp(s.Radius * .97f, s.Radius * 1.18f, i / 9f));
+            }
+        }
+        /// <summary>Finds the open end of a hand model: its points farthest from the grip.</summary>
+        Sleeve Measure(Transform hand, Vector3 grip, float side)
+        {
+            float far = 0; Vector3 tip = default; MeshRenderer of = null; Mesh mesh = null; foreach (var f in hand.GetComponentsInChildren<MeshFilter>(true)) { if (f.sharedMesh == null || !f.sharedMesh.isReadable) continue; foreach (var v in f.sharedMesh.vertices) { Vector3 q = hand.InverseTransformPoint(f.transform.TransformPoint(v)); float d = (q - grip).sqrMagnitude; if (d > far) { far = d; tip = q; of = f.GetComponent<MeshRenderer>(); mesh = f.sharedMesh; } } } if (of == null) return null;
+            // The ring of the end: everything about as far out along the arm as the farthest point.
+            Vector3 along = (tip - grip).normalized; for (int pass = 0; pass < 3; pass++) { Vector3 sum = Vector3.zero; int n = 0; float most = float.MinValue; var vs = mesh.vertices; foreach (var v in vs) most = Mathf.Max(most, Vector3.Dot(hand.InverseTransformPoint(of.transform.TransformPoint(v)) - grip, along)); foreach (var v in vs) { Vector3 q = hand.InverseTransformPoint(of.transform.TransformPoint(v)); if (Vector3.Dot(q - grip, along) > most - .035f) { sum += q; n++; } } tip = sum / Mathf.Max(1, n); along = (tip - grip).normalized; }
+            float r = 0; int m = 0; foreach (var v in mesh.vertices) { Vector3 q = hand.InverseTransformPoint(of.transform.TransformPoint(v)) - tip; if (Mathf.Abs(Vector3.Dot(q, along)) > .03f) continue; r += Vector3.ProjectOnPlane(q, along).magnitude; m++; } if (m == 0) return null; r = Mathf.Clamp(r / m, .035f, .09f);
+            int part = 0; float best = -1; for (int s = 0; s < mesh.subMeshCount; s++) { var t = mesh.GetTriangles(s); int hits = 0; var vs = mesh.vertices; for (int i = 0; i < t.Length; i += 3) if ((hand.InverseTransformPoint(of.transform.TransformPoint(vs[t[i]])) - tip).sqrMagnitude < .01f) hits++; if (hits > best) { best = hits; part = s; } }
+            var o = new GameObject("Upper arm"); o.transform.SetParent(transform, false); var tube = new LiveTube(10, 20, .35f); o.AddComponent<MeshFilter>().sharedMesh = tube.Mesh; var mr = o.AddComponent<MeshRenderer>(); mr.sharedMaterial = of.sharedMaterials[Mathf.Min(part, of.sharedMaterials.Length - 1)]; return new Sleeve { Hand = hand, End = tip, In = tip - along * .1f, Radius = r, Tube = tube, Shown = o, Side = side };
         }
         /// <summary>Back to the older drawn line.</summary>
-        public void LineOff() { if (rod != null) { rod.HideLure = false; rod.Simulated(false); } }
+        public void LineOff() { UpperArms(false); if (rod != null) { rod.HideLure = false; rod.Simulated(false); } }
     }
 }

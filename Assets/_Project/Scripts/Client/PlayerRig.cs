@@ -37,7 +37,7 @@ namespace Leviathan.Client
             var net = app.Net; if (!net.Players.TryGetValue(net.Id, out var meT)) return; var me = meT.B; var self = net.Self; boat = me.Boat >= 0 && app.Boats.TryGetValue((ushort)me.Boat, out var bv) ? bv : null;
             if (snap) { Pos = me.Pos; deck = me.DeckPos; Yaw = Heading = me.Yaw; snap = false; Mover.Reset(); }
             bool modal = app.Hud.ModalOpen || app.InBench; var c = PlayerControls.FromKeyboardAndMouse(InputOff ? null : Keyboard.current, InputOff ? null : Mouse.current); Menus(c, self); if (modal) { Lock(false); c = c.MenuOnly(); } else if (!InputOff && Mouse.current != null && app.Shots == null) Lock(true); if (app.Shots != null) c.Look = Vector2.zero; 
-            if (app.Reef is { On: true } && c.Net && !modal && self.State != AnglerState.TrophyReveal) { c.Look = Vector2.zero; c.Reel = false; } /* the hand and the mouse are at the net */ Controls = c;
+            if (app.Reef is { On: true } && c.Net && !modal && self.State != AnglerState.TrophyReveal) { c.Look = Vector2.zero; c.Reel = false; } /* the hand and the mouse are at the net */ Controls = c; if (app.Reef is { NetInHand: true } netting) WatchNet(netting, dt);
             Look(c, self); if (!modal) Commands(dt, c, self, me); Walk(dt, c, self, me, bed, modal); Send(dt, c, self); Cameras(dt, self, bedF); Arms(dt, self, me, bedF); RevealTick(dt, self);
         }
 

@@ -79,11 +79,11 @@ namespace Leviathan.Client
         }
         void Stop()
         {
-            On = false; ReefHaze.NoWater(); open = hooked = false; netHands.Read(default, 0); Sim.SetNet(me, default); Rod?.ResetLine(); foreach (var id2 in new List<uint>(others.Keys)) Leave(id2); if (net != null) net.Hide(); foreach (var f in drawn.Values) UnityEngine.Object.Destroy(f.gameObject); drawn.Clear(); if (app.Player != null) app.Player.LineOff(); uint id = me; app.Server?.Run(w => { if (w.Players.TryGetValue(id, out var p)) p.Session.RunElsewhere(false); });
+            On = false; ReefHaze.NoWater(); open = hooked = false; netHands.Read(default, 0); Sim.SetNet(me, default); Rod?.ResetLine(); foreach (var id2 in new List<uint>(others.Keys)) Leave(id2); if (net != null) net.Hide(); foreach (var f in drawn.Values) if (f != null) UnityEngine.Object.Destroy(f.gameObject); drawn.Clear(); if (app.Player != null) app.Player.LineOff(); uint id = me; app.Server?.Run(w => { if (w.Players.TryGetValue(id, out var p)) p.Session.RunElsewhere(false); });
         }
         public void Dispose()
         {
-            if (On) Stop(); if (app.Hud != null) app.Hud.RemoveReef(this); gpu.Dispose(); sea.Dispose(); if (devices != null) UnityEngine.Object.Destroy(devices.gameObject); Sim.Dispose(); UnityEngine.Object.Destroy(root.gameObject);
+            if (On) Stop(); if (app.Hud != null) app.Hud.RemoveReef(this); gpu.Dispose(); sea.Dispose(); if (devices != null) UnityEngine.Object.Destroy(devices.gameObject); Sim.Dispose(); if (root != null) UnityEngine.Object.Destroy(root.gameObject);
         }
 
         /// <summary>The kinds of fish that have the new senses. Another kind is one more line here and in FishSpecies.</summary>
@@ -114,7 +114,7 @@ namespace Leviathan.Client
             if (!On || dt <= 0) return; var c = app.Player.Controls; Gear(false); Boats(dt); Bodies(dt); Hands(c, dt); Think(dt);
             Sim.Advance(dt); gpu.Upload(); float ntu = Sim.Sea.State.Ntu; ReefHaze.FromWater(WaterClarity.DiverSight(ntu), ntu); ping += dt; if (ping >= PingEvery) { Sim.Ping(ping); ping = 0; }
             var rod = Rod; var hub = Sim.Feel; hub.RodTip = rod.RodTip; hub.RodRight = app.Player.RodTurn * Vector3.right; hub.FreeSpool = open; var ear = app.Cam.transform; hub.Ears = new Ears { Position = ear.position, Rotation = ear.rotation, UnderWater = app.Rig != null && app.Rig.Underwater > .5f };
-            Fight(rod); DrawFish(dt); DrawNet(dt); if (c.Why) Replay.Toggle(); Replay.Tick(); Meter.Tick(hub.Line); Report(dt, rod);
+            Fight(rod); DrawFish(dt); DrawNet(dt); if (caught == null) { if (c.Why) Replay.Toggle(); Replay.Tick(); } /* the catch screen comes first */ Meter.Tick(hub.Line); Report(dt, rod);
         }
 
         void Gear(bool force)
