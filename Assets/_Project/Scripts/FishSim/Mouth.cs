@@ -26,7 +26,7 @@ namespace Leviathan.FishSim
         public static void Begin(FishSpecies s, ref FishCore f, in RigDescriptor rig, float flash, float wobble, double now)
         {
             f.BaitLength = math.max(0.01f, rig.LengthM); f.BaitRatio = f.BaitLength / f.Length; f.BaitBright = (rig.Reflectance.x + rig.Reflectance.y + rig.Reflectance.z) / 3f; f.BaitFlash = flash; f.BaitWobble = wobble; f.Feel = rig.Feel; f.Taste = rig.Scent;
-            f.Contact = HookContact.Mouthed; f.Held = 0; f.Depth = 0; f.Tear = 0; f.Deep = 0; f.Effort = 0; f.ShakeTimer = 0; f.ShakeCount = 0; f.Running = 0; f.LastPull = 0;
+            f.Contact = HookContact.Mouthed; f.Held = 0; f.Depth = 0; f.Tear = 0; f.Deep = 0; f.Effort = 0; f.ShakeTimer = 0; f.ShakeCount = 0; f.Running = 0; f.LastPull = 0; f.LastRuns = 0;
             f.InMouth = rig.Feel == MouthFeel.HardLure ? 1f : math.saturate(s.GapeShare * f.Length / f.BaitLength);
             f.Patience = HoldSeconds(rig.Feel, f.Hunger, Mind.Wariness(s, f), f.FearOf(f.BaitLength, f.BaitBright, flash, wobble, Senses.IsFood(rig.Scent) ? 1 : 0, now));
         }
@@ -70,9 +70,11 @@ namespace Leviathan.FishSim
     /// </summary>
     public static class Fight
     {
+        /// <summary>A fish that looks beaten still has a little left for the boat or the net, and less each time. [E]</summary>
+        public const float LastReserve = 0.45f; public const int MostLastRuns = 4;
         public struct Wish { public float3 Toward; public float Speed, Strength, Shake; }
 
-        public static Wish Step(FishSpecies s, ref FishCore f, in TackleToFish pull, float musclePower, float oxygen, float depthM, float dt)
+        public static Wish Step(FishSpecies s, ref FishCore f, in TackleToFish pull, float musclePower, float oxygen, float depthM, float dt, bool scared = false, bool bagged = false)
         {
             float air = math.saturate((oxygen - s.MinOxygen) / 4f), hard = math.saturate(musclePower / f.Kg / 12f); // about 12 W per kg flat out [E]
             f.White = math.saturate(f.White - dt * hard / s.WhiteSeconds + dt * air * (1f - hard) / s.RecoverSeconds); f.Red = math.saturate(f.Red - dt * hard * 0.25f / s.WhiteSeconds + dt * air * (1f - hard) / 120f);
@@ -80,6 +82,8 @@ namespace Leviathan.FishSim
             float3 line = math.normalizesafe(pull.LineDirection, new float3(0, 1, 0)), away = -line; away.y = 0; away = math.normalizesafe(away, f.Forward); float3 side = math.cross(new float3(0, 1, 0), away) * f.Hand;
             if (f.Contact == HookContact.Mouthed) { w.Toward = math.normalizesafe(f.Forward + new float3(0, -0.2f, 0)); w.Speed = 0.25f; return w; } // chewing, settling back to the sand
             float feel = pull.LineTensionN / (6f * math.pow(f.Kg, 2f / 3f)), jerk = (pull.LineTensionN - f.LastPull); f.LastPull += jerk * math.min(1f, dt * 4f); jerk /= 6f * math.pow(f.Kg, 2f / 3f);
+            if (bagged) { w.Toward = f.Forward; w.Speed = 0.3f; w.Shake = 0.35f + 0.65f * f.White; f.Running = 0; f.Effort = w.Shake; return w; } // it beats against the mesh, less and less
+            if (scared && f.LastRuns < MostLastRuns) { f.White = math.max(f.White, LastReserve / (1f + 0.5f * f.LastRuns)); f.LastRuns++; f.Running = 1; f.Held = 0; }
             bool daylight = depthM < 2.5f; // the bright surface and the boat frighten it into a last run
             if (f.Running == 0 && f.White > 0.22f && (jerk > 0.35f || feel > 1.1f || daylight && f.White > 0.12f || f.HookedAt + 1.0 > pull.Time)) { f.Running = 1; f.Held = 0; }
             if (f.Running == 1) { if (f.Held > 2f + 7f * f.White || f.White < 0.06f) { f.Running = 2; f.ShakeTimer = 0.5f + 0.9f * f.White; f.ShakeCount++; f.Hand = -f.Hand; } }

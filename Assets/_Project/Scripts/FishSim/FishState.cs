@@ -15,7 +15,7 @@ namespace Leviathan.FishSim
     {
         public double Clock;                       // time of its last step
         public uint Id, RunByPlayer, AnglerId, CastId;
-        public ushort Species; public FishActivity Activity; public HookContact Contact; public byte Emerging, Asleep, Chasing, Reserved1; // Chasing: 1 while it has decided to go for the bait it follows
+        public ushort Species; public FishActivity Activity; public HookContact Contact; public byte Emerging, Asleep, Chasing, LastRuns; // LastRuns: how often the boat or the net has scared it on this hook. Chasing: 1 while it has decided to go for the bait it follows
         // who it is
         public float Kg, Length, Boldness, Metabolism, Vigour, Hand;  // Hand: -1 or 1, the side it tries first when it loses a trail
         // body

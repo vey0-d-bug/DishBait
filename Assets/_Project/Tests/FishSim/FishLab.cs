@@ -6,14 +6,14 @@ using Unity.Mathematics;
 
 namespace Leviathan.Tests.FishSim
 {
-    sealed class Stream<T> : IEventStream<T> where T : unmanaged
+    public sealed class Stream<T> : IEventStream<T> where T : unmanaged
     {
         public readonly List<T> All = new List<T>(); public void Post(in T e) => All.Add(e);
         public int Read(ref long cursor, Span<T> into, out int missed) { missed = 0; int n = (int)math.min(into.Length, (int)(All.Count - cursor)); for (int i = 0; i < n; i++) into[i] = All[(int)cursor + i]; cursor += n; return n; }
     }
 
     /// <summary>A bait that a test moves by hand.</summary>
-    sealed class Bait
+    public sealed class Bait
     {
         public uint Angler = 1, Cast = 1; public Func<double, float3> Path; public RigDescriptor Rig; public float Wobble, Flash, LineSeen; public bool InWater = true, CastOpen = true, Smells; public double SmellFrom;
         public float3 At(double t) => Path(t); public float3 Speed(double t) => (Path(t + 0.01) - Path(t - 0.01)) / 0.02f;
@@ -25,7 +25,7 @@ namespace Leviathan.Tests.FishSim
     /// A small sea to test fish in: a sand bottom, a tide that is slower near the bottom, green coastal water, solid wrecks that block sight, and scent as real drifting puffs.
     /// It plays the parts of workstreams 01, 02 and 05 until those exist.
     /// </summary>
-    sealed class FishLab : IFishContext, IWaterField, IOpticalField, IOdorField, ISurfaceField, ISolidField, ITackleReadout
+    public sealed class FishLab : IFishContext, IWaterField, IOpticalField, IOdorField, ISurfaceField, ISolidField, ITackleReadout
     {
         public float DepthM = 24, Tide = 0.35f, Murk = 1f, Temp = 17, Oxygen = 7, Lux = 60000, Eddies = 0.03f; public uint World = 1, Player; public WeatherSample Sky = new WeatherSample { SunDirection = math.normalize(new float3(0.3f, -1, 0.2f)), Cloud = 0.2f, Wind = new float3(3, 0, 0) };
         public readonly List<(float3 Centre, float3 Half)> Wrecks = new List<(float3, float3)>(); public readonly List<Bait> Baits = new List<Bait>(); public readonly List<AnglerPresence> People = new List<AnglerPresence>(); public readonly List<BoatState> Boats = new List<BoatState>();
@@ -73,7 +73,7 @@ namespace Leviathan.Tests.FishSim
             OdorAsked++; float sum = 0, best = 0, hits = 0; var what = CompoundProfile.None; foreach (var q in puffs) { float d2 = math.distancesq(p, q.P) / (q.Size * q.Size); if (d2 > 9) continue; float c = q.Amount * 0.02f * 0.02f * 0.02f / (q.Size * q.Size * q.Size) * math.exp(-0.5f * d2); sum += c; hits++; if (c > best) { best = c; what = q.What; } }
             return new OdorSample { Concentration = sum, FilamentHz = math.min(8, hits), FlowDirection = math.normalizesafe(Sample(p).Flow), Compound = what };
         }
-        void StepOdor(float dt)
+        public void StepOdor(float dt)
         {
             foreach (var b in Baits) if (b.InWater && b.Smells && Now >= b.SmellFrom) OdorLog.Post(new OdorPuffEmit { Time = Now, Origin = b.At(Now), Concentration = 1, DecayRate = 0.002f, Compound = b.Rig.Scent });
             for (; odorSeen < OdorLog.All.Count; odorSeen++) { var e = OdorLog.All[odorSeen]; puffs.Add(new Puff { P = e.Origin, Size = 0.03f, Amount = e.Concentration, Decay = e.DecayRate, Swirl = odorSeen * 2.399f, What = e.Compound }); }
@@ -81,7 +81,8 @@ namespace Leviathan.Tests.FishSim
             puffs.RemoveAll(q => q.P.x > 80 || q.Amount < 1e-4f); if (puffs.Count > 1000) puffs.RemoveRange(0, puffs.Count - 1000);
         }
 
-        public WeatherSample Weather => Sky; public IWaterField Water => this; public ISurfaceField Surface => this; public IOpticalField Optics => this; public IOdorField Odor => this; public ISolidField Solids => this; public ITackleReadout Tackle => this; public WorldSession Session => new WorldSession { WorldNumber = World, LocalPlayer = Player };
+        public WeatherSample Weather => Sky; public IWaterField Water => this; public ISurfaceField Surface => this; public IOpticalField Optics => this; public IOdorField Odor => this; public ISolidField Solids => this; /// <summary>Set it to test with real rods instead of the stand-in line.</summary>
+        public ITackleReadout Rods; public ITackleReadout Tackle => Rods ?? this; public WorldSession Session => new WorldSession { WorldNumber = World, LocalPlayer = Player };
         IEventStream<AcousticImpulseEvent> IFishContext.Sounds => SoundLog; IEventSink<OdorPuffEmit> IFishContext.Odors => OdorLog; IEventSink<FishDiagnosticTrace> IFishContext.Trace => Said;
         public int CopyAnglers(Span<AnglerPresence> into) { for (int i = 0; i < People.Count; i++) into[i] = People[i]; return People.Count; }
         public int CopyBoats(Span<BoatState> into) { for (int i = 0; i < Boats.Count; i++) into[i] = Boats[i]; return Boats.Count; }
