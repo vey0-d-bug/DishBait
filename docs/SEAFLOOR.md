@@ -54,7 +54,7 @@ New materials should get the mark for DLSS 5 like the others (`NeuralMaskClass`,
 
 ## Things on the bottom
 
-56,157 pieces: surf clams whole and broken, razor clams, mussels, slipper shells, sand dollars alive and dead, moon snails and their sand collars, whelks and their egg strings, hermit, rock, spider and horseshoe crabs, sea stars, skate egg cases, tube worms, burrowing anemones, hydroids and rusted scrap. Each lies tilted with the ripple under it. They are instanced, with a simpler version beyond 2.5 m, and drawn to 12 m, because in this water nothing shows beyond that. From the boat none is drawn.
+56,157 pieces: surf clams whole and broken, razor clams, mussels, slipper shells, sand dollars alive and dead, moon snails and their sand collars, whelks and their egg strings, hermit, rock, spider and horseshoe crabs, sea stars, skate egg cases, tube worms, burrowing anemones, hydroids and rusted scrap. Each lies tilted with the ripple under it. They are instanced, with a simpler version beyond 2.5 m, and drawn to 12 m, because nothing shows beyond that, neither in water with 20 ft of sight nor with 25. From the boat none is drawn.
 
 Horseshoe crabs plough along at 3.5 cm/s, hermit crabs scurry, moon snails glide. Each walks a circle of its own with rests in between, worked out from the simulation's clock alone (`InstancedScatter.Pose`), so it costs no traffic and every PC sees the same. They keep clear of the wrecks. The other animals sit still.
 
@@ -71,7 +71,7 @@ The simulation used to know 98% sand. Now, within 100 m: 70% sand, 28% gravel (c
 | Fish: resting height | They lie on the drawn sand, no longer up to 10 cm above or in it | Nothing |
 | Sinker and bait | Rest on the drawn sand, slide down real ripples, and a trough no longer hides a bait from a fish through the 1.5 m map | Feel the drift once: ripples up to 9 cm high every half metre knock a dragged sinker more than the old smooth map did |
 | Rod and rumble | `BottomFeel`, `TouchReader.Feel`: gravel under the sinker is now common, silt sometimes. Drifting, the bottom type changes about every 20 m | Check that gravel isn't too loud now that there is so much of it |
-| Sonar | Same depths. Shows the hollows, the low coarse bands with a harder echo (`SeaSound`: gravel 3.7, silt 2.1), and soft patches behind wrecks. It reads the 1.5 m map, so no ripples. | Run the sonar's checks on the new map |
+| Sonar | Same depths. Shows the hollows, the low coarse bands with a harder echo (`SeaSound`: gravel 3.7, silt 2.1), and soft patches behind wrecks. It reads the 1.5 m map, so no ripples. Its 24 tests pass, and a drift over the new reef shows the hollow beside a car. | Nothing |
 | Currents | Worked out again for the new shape, all water checks pass | Nothing |
 | Flounder's looks | On the bottom a flounder tilts with the ripple under it, and its skin slowly takes on the colour of the ground (`FishView.OnTheSand`). Only the picture changes. The tint assumes the skin's average colour is .197 .139 .077. | Change that number if the skin texture changes |
 | Path tracer | 256 tiles with distance versions, the flounder's tint comes in a property block, instanced things aren't in its world | Decide with that thread |
@@ -84,6 +84,8 @@ Not measured on the card. Worked out from the files: about 1.5 GB of textures on
 
 - `seabed_check.py`: depths, resting heights of the ten wrecks, shares of the bottoms, colours of the textures, files against the code, everything on the sand within 3 cm of it.
 - `Tools/water`: all checks pass on the new seabed, with the fine sand loaded.
+- `Tools/sonar`: all 24 tests pass, and its picture of a drift over the new reef comes out right.
+- `Tools/fightbench`, 20 casts and fights on each bottom with the same dice: flounder on open sand 10 of 10 landed on the old one, 9 of 10 on the new (one bait never got a bite in time), 46 and 43 seconds on average. Sea bass by a wreck: 9 of 10 landed and one lost on both, 16 and 20 seconds.
 - C#: all changed files parse, and every changed method compiles against stand-ins for Unity's classes. `Bathymetry` and `ReefWater` compile and run for real in `Tools/water` and `Tools/fightbench`.
 
 ## Limits

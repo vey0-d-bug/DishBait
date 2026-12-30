@@ -49,12 +49,12 @@ def jag(seed, lo, hi, n=5):
     """How a shell breaks: straight stretches between corners, with small chips."""
     r = np.random.RandomState(seed); k = np.concatenate([[0], np.sort(r.rand(n)), [1]]); q = r.rand(n + 2); p = r.rand(2) * 6; return lambda s: lo + (hi - lo) * (np.interp(s, k, q) + .07 * np.sin(s * 41 + p[0]) * np.sin(s * 17 + p[1])).clip(0, 1)
 
-def tube(m, field, pts, rad, sides, v0=0., v1=1., cap=(True, True)):
-    """Leg, arm or stalk: a bent tapering tube dressed with a strip of the picture. cap: round off the start, the end."""
+def tube(m, field, pts, rad, sides, v0=0., v1=1., cap=(True, True), along=(0., 1.)):
+    """Leg, arm or stalk: a bent tapering tube dressed with a strip of the picture. cap: round off the start, the end. along: the part of the strip it takes."""
     P = np.asarray(pts, float); rad = np.full(len(P), float(rad)) if np.ndim(rad) == 0 else np.interp(np.linspace(0, 1, len(P)), np.linspace(0, 1, len(rad)), rad); d = norm(np.gradient(P, axis=0)); u = np.linspace(0, 1, len(P)); round_ = ((.55, .66), (.80, .02)) if sides > 4 else ((.6, .02),)
     if cap[0]: P, rad, d, u = np.concatenate([[P[0] - d[0] * rad[0] * o for o, _ in round_][::-1], P]), np.concatenate([[rad[0] * k for _, k in round_][::-1], rad]), np.concatenate([[d[0]] * len(round_), d]), np.concatenate([[0] * len(round_), u])
     if cap[1]: P, rad, d, u = np.concatenate([P, [P[-1] + d[-1] * rad[-1] * o for o, _ in round_]]), np.concatenate([rad, [rad[-1] * k for _, k in round_]]), np.concatenate([d, [d[-1]] * len(round_)]), np.concatenate([u, [1] * len(round_)])
-    ref = np.array([0, 1., 0]) if abs(d[0][1]) < .9 else np.array([1., 0, 0]); x = norm(np.cross(d, ref)); y = np.cross(x, d); a = np.linspace(0, 2 * np.pi, sides + 1); G = P[:, None] + rad[:, None, None] * (np.cos(a)[None, :, None] * x[:, None] + np.sin(a)[None, :, None] * y[:, None]); u = u[:, None] * np.ones(sides + 1); uv = at(field, u, v0 + (v1 - v0) * np.broadcast_to(np.linspace(0, 1, sides + 1), u.shape))
+    ref = np.array([0, 1., 0]) if abs(d[0][1]) < .9 else np.array([1., 0, 0]); x = norm(np.cross(d, ref)); y = np.cross(x, d); a = np.linspace(0, 2 * np.pi, sides + 1); G = P[:, None] + rad[:, None, None] * (np.cos(a)[None, :, None] * x[:, None] + np.sin(a)[None, :, None] * y[:, None]); u = (along[0] + (along[1] - along[0]) * u)[:, None] * np.ones(sides + 1); uv = at(field, u, v0 + (v1 - v0) * np.broadcast_to(np.linspace(0, 1, sides + 1), u.shape))
     v = G.reshape(-1, 3); t = grid_tris(sides + 1, len(P)); A, B, C = v[t[:, 0]], v[t[:, 1]], v[t[:, 2]]; k = np.cross(B - A, C - A); c = np.repeat(P, sides + 1, 0)[t[:, 0]]; t = t if (k * ((A + B + C) / 3 - c)).sum() > 0 else t[:, ::-1]; t = t[np.linalg.norm(k, axis=1) > 1e-13]
     n = vertex_normals(v, t).reshape(len(P), sides + 1, 3); e = norm(n[:, 0] + n[:, -1]); n[:, 0] = n[:, -1] = e; m.add(MAT[0], v, t, uv.reshape(-1, 2), n.reshape(-1, 3))
 
@@ -223,11 +223,33 @@ def crab(near, field, wide, long_, legs, claw, tall=.30, points=0., stout=1.):
         if near: tube(m, field, [[s * W * .20, base, L * .95], [s * W * .24, base * 1.22, L * 1.08]], [wide * .012, wide * .016], 6, .005, .015)
     return ground(m)
 
+def pincer(near, field, L, w, flat=.60, gape=.10):
+    """A crab's claw along +z: a stout palm, flat from side to side, a fixed finger below and one that opens above it, both with dark tips that meet."""
+    k, r = Mesh(), Mesh(); sd = 10 if near else 5; n = 6 if near else 3; tube(k, field, curve((0, 0, 0), (0, .10 * w, L * .26), (0, 0, L * .56), n=n + 1), [w * .26, w * .45, w * .52, w * .48, w * .36], sd, .02, .20, along=(.05, .42))
+    tube(k, field, curve((0, -w * .18, L * .46), (0, -w * .34, L * .76), (0, -w * .02, L), n=n), [w * .30, w * .21, w * .13, w * .03], sd, .02, .20, (False, True), (.40, 1)); tube(k, field, curve((0, w * .22, L * .46), (0, w * (.50 + gape), L * .74), (0, w * (.05 + gape), L * .985), n=n), [w * .27, w * .19, w * .11, w * .03], sd, .02, .20, (False, True), (.40, 1)); return r.merge(k, S(flat, 1, 1))
+
+def aim(o, d, roll=0.):
+    """Puts +z along d at the place o."""
+    f = norm(np.asarray(d, float)); x = norm(np.cross([0, 1., 0], f)); M = np.eye(4); M[:3, 0], M[:3, 1], M[:3, 2], M[:3, 3] = x, np.cross(f, x), f, o; return M @ R('z', roll)
+
+def rockcrab(near):
+    """Atlantic rock crab: a broad fan of a shield with nine blunt teeth on either side of the eyes, stout claws folded in front, four pairs of short legs. Faces +z."""
+    m = Mesh(); W = .104; half = np.array([(0, .285), (.04, .298), (.085, .305), (.20, .287), (.33, .218), (.44, .108), (.497, -.015), (.47, -.095), (.375, -.21), (.26, -.30), (.15, -.342), (0, -.352)]); o = np.concatenate([half, (half * [-1, 1])[-2:0:-1], half[:1]]); t = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(o, axis=0), axis=1))]); t /= t[-1]
+    f = np.linspace(0, 1, 480, endpoint=False); P = np.stack([np.interp(f, t, o[:, k]) for k in (0, 1)], 1); g = np.exp(-(np.fft.fftfreq(480) * 480 / 26.) ** 2); P = np.real(np.fft.ifft(np.fft.fft(P, axis=0) * g[:, None], axis=0)); a, b = t[2], t[6]; e = np.minimum(f, 1 - f); k = np.clip((e - a) / (b - a), 0, 1); P = P * (1 + .050 * (np.abs(np.sin(k * 9 * np.pi)) ** .5 - .6) * (k > 0) * (k < 1))[:, None]
+    n = 160 if near else 24; j = np.arange(n + 1) * 480 // n % 480; P = P[j]; q = np.linspace(0, 1, 11 if near else 4) ** .7; x, z = W * P[:, 0] * q[:, None], W * ((P[:, 1] + .02) * q[:, None] - .02); lump = sum(h * np.exp(-((np.abs(x) - W * cx) / (W * sx)) ** 2 - ((z - W * cz) / (W * sz)) ** 2) for cx, cz, sx, sz, h in ((0, .13, .10, .09, .010), (0, -.13, .09, .08, .012), (.24, .06, .13, .12, .012), (.17, -.10, .07, .08, .006))); lift = .010
+    y = W * (.185 * np.clip(1 - q[:, None] ** 2.5, 0, 1) ** .72 + lump * np.clip(1.15 - q[:, None], 0, 1)) + lift; uv = at(CRAB, x / (W / 2) * .36 + .5, z / (W * .34) * .33 + .62); sheet(m, np.stack([x, y, z], -1), uv, True, (0, -9, 0)); sheet(m, np.stack([x, lift - W * .055 * np.clip(1 - q[:, None] ** 2, 0, 1) * np.ones(n + 1), z], -1)[::-1], at(CRAB, np.full(x.shape, .12), np.full(x.shape, .12)), True, (0, 9, 0))
+    for s in (-1, 1):
+        for i, (zz, turn_, l) in enumerate(((.13, .42, .40), (.02, .12, .44), (-.09, -.20, .42), (-.19, -.56, .36))):
+            o = W * np.array([s * (.36 - .03 * i), .085, zz]); d = np.array([s * math.cos(turn_), 0, math.sin(turn_)]); knee = o + W * (d * l * .62 + [0, .085, 0]); toe = o + W * d * l * 1.22; toe[1] = .0006; mid = (knee + toe) / 2 + W * (d * .05 + [0, .035, 0]); sd = 7 if near else 4; tube(m, CRAB, curve(o, (o + knee) / 2 + [0, W * .03, 0], knee, n=4 if near else 2), [W * .040, W * .044, W * .032], sd, .02, .20, along=(0, .45)); tube(m, CRAB, curve(knee, mid, toe, n=5 if near else 3), [W * .033, W * .030, W * .020, W * .004], sd, .02, .20, along=(.42, 1))
+        o = W * np.array([s * .25, .085, .20]); c = W * np.array([s * .41, .090, .33]); tube(m, CRAB, curve(o, (o + c) / 2 + [s * W * .05, .002, 0], c, n=4 if near else 2), [W * .050, W * .062, W * .066], 8 if near else 4, .02, .20, along=(0, .35)); tip = W * np.array([s * .085, .040, .435]); M = aim(c, tip - c, s * -14); m.merge(pincer(near, CRAB, W * .40, W * .175), M)
+        if near: tube(m, CRAB, [W * np.array([s * .050, .10, .285]), W * np.array([s * .062, .135, .315])], [W * .013, W * .017], 6, .005, .015, along=(.9, 1))
+    return ground(m)
+
 def hermit(near):
     """A hermit crab in a moon snail's shell, legs and claws out in front."""
     m = Mesh(); s = Mesh(); whorl(s, .024, (52, 12) if near else (18, 6), mouth=False); m.merge(s, T(0, .010, -.012) @ R('x', 24) @ R('y', 200)); sd = 7 if near else 4
     for k, (x, l) in enumerate(((-1, 1.), (1, .92), (-.55, .9), (.55, .86))): o = np.array([x * .007, .012, .010]); toe = np.array([x * .036 * l, .0006, .026 + .016 * (k > 1)]); knee = (o + toe) / 2 + [x * .004, .016, 0]; tube(m, CRAB, curve(o, knee, toe, n=6 if near else 4), [.0036, .0032, .0026, .0008], sd, .02, .10)
-    for k, big in ((1, 1.25), (-1, .85)): o = np.array([k * .005, .012, .012]); w = o + [k * .012, .002, .014]; tip = w + [-k * .004, -.007, .022 * big]; tube(m, CRAB, curve(o, w, n=3), [.0035, .0046 * big], sd, .02, .10); tube(m, CRAB, curve(w, (w + tip) / 2 + [k * .003, .001, 0], tip, n=6 if near else 3), np.array([.0046, .0074, .0062, .0009]) * big, sd, .10, .20)
+    for k, big in ((1, 1.25), (-1, .85)): o = np.array([k * .005, .012, .012]); w = o + [k * .012, .002, .014]; tip = w + [-k * .004, -.007, .022 * big]; tube(m, CRAB, curve(o, w, n=3), [.0035, .0046 * big], sd, .02, .10, along=(0, .4)); m.merge(pincer(near, CRAB, .024 * big, .0135 * big, .72), aim(w, tip - w, k * -12))
     if near: [tube(m, CRAB, [[x * .003, .018, .016], [x * .005, .026, .021]], [.0010, .0014], 5, .005, .015) for x in (-1, 1)]
     return ground(m)
 
@@ -278,7 +300,7 @@ def scrap(k, near):
 
 def models():
     clams(); both('RazorClam', lambda near: razor(near)); both('RazorBit', lambda near: razor(near, False)); both('MusselClump', mussels); both('SlipperStack', slippers); dollars(); snails(); both('SeaStar0', lambda near: star(near, 0, STAR)); both('SeaStar1', lambda near: star(near, 7, STAR2))
-    both('RockCrab', lambda near: crab(near, CRAB, .098, .064, .064, .038, stout=1.25)); both('SpiderCrab', lambda near: crab(near, SPIDER, .074, .078, .150, .060, .42, 1.)); both('HermitCrab', hermit); both('SkatePurse', purse); both('TubeAnemone', anemone); both('HorseshoeCrab', horseshoe, 'SeaLife2'); whelks()
+    both('RockCrab', rockcrab); both('SpiderCrab', lambda near: crab(near, SPIDER, .074, .078, .150, .060, .42, 1.)); both('HermitCrab', hermit); both('SkatePurse', purse); both('TubeAnemone', anemone); both('HorseshoeCrab', horseshoe, 'SeaLife2'); whelks()
     for k in range(2): both(f'TubeWorm{k}', lambda near: tubeworm(near, k)); both(f'Hydroid{k}', lambda near: tuft(near, k))
     for k in range(3): both(f'SteelScrap{k}', lambda near: scrap(k, near))
 
@@ -349,8 +371,8 @@ def limb(u, v, base, tip, joint, seed):
 
 def p_crab(u, v):
     """Rock crab: yellowish shield thickly sprinkled with small purple-brown spots. The strip below is for legs and claws."""
-    x, y = (u - .5) / .36, (v - .62) / .36; d, w = cells(u, v, 105, 260); spot = smooth(.52, .26, d) * (w > .22); cloud = f2(u * 5, v * 5, 5, 261); groove = np.exp(-(np.abs(np.abs(x) - .30 - .10 * np.sin(y * 4)) / .035) ** 2) * (np.abs(y) < .6) + np.exp(-((y - .25 - .15 * np.abs(x)) / .035) ** 2) * (np.abs(x) < .6) * .7; c = mix(C(.420, .290, .145), C(.350, .190, .090), .5 + 1.1 * cloud); c = mix(c, C(.150, .048, .038), spot * .85); c = mix(c, C(.170, .080, .050), groove * .5); c = c * (1 + .08 * f2(u * 120, v * 120, 2, 262))[..., None]; h = .00022 * f2(u * 90, v * 90, 3, 263) - .0009 * groove + .0006 * cloud
-    lc, lh = limb(u, v, C(.400, .235, .110), C(.060, .035, .028), C(.52, .40, .24), 265); l = v < .225; return np.where(l[..., None], lc, c), np.where(l, lh, h), np.full(u.shape, .46, F), (.136, .089)
+    x, y = (u - .5) / .36, (v - .62) / .36; d, w = cells(u, v, 118, 260); spot = smooth(.56, .24, d) * (w > .14); cloud = f2(u * 5, v * 5, 5, 261); groove = np.exp(-(np.abs(np.abs(x) - .30 - .10 * np.sin(y * 4)) / .035) ** 2) * (np.abs(y) < .6) + np.exp(-((y - .25 - .15 * np.abs(x)) / .035) ** 2) * (np.abs(x) < .6) * .7; c = mix(C(.330, .205, .100), C(.240, .115, .058), .5 + 1.1 * cloud); c = mix(c, C(.125, .040, .030), spot * .80); c = mix(c, C(.170, .080, .050), groove * .5); c = c * (1 + .08 * f2(u * 120, v * 120, 2, 262))[..., None]; h = .00022 * f2(u * 90, v * 90, 3, 263) - .0009 * groove + .0006 * cloud
+    lc, lh = limb(u, v, C(.275, .140, .068), C(.030, .021, .019), C(.38, .27, .16), 265); l = v < .225; return np.where(l[..., None], lc, c), np.where(l, lh, h), np.full(u.shape, .46, F), (.136, .089)
 
 def p_spider(u, v):
     """Spider crab: dull brown and furry, with silt and bits of growth caught in the hairs."""
