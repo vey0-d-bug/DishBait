@@ -44,7 +44,8 @@ num = lambda ref, title, v, lo=0.0, hi=1.0: prop(ref, title, 'Vector1', m_Value=
 props = [('BaseMap', tex('_BaseColorMap', 'Skin colour', 0)), ('NormalMap', tex('_NormalMap', 'Scales', 3)), ('MaskMap', tex('_MaskMap', 'Metal, occlusion, smoothness', 0)), ('FilmMap', tex('_CoatNormalMap', 'Wet film', 3)),
     ('ScaleDepth', num('_NormalScale', 'Scale depth', 1.0, 0, 2)), ('FilmDepth', num('_CoatNormalScale', 'Film depth', 1.0, 0, 2)), ('FilmShare', num('_CoatMask', 'Film strength', .3)), ('FilmSmooth', num('_CoatSmoothness', 'Film smoothness', .9)), ('FilmIor', num('_CoatIor', 'Film index of refraction', 1.34, 1, 2)), ('Lid', num('_LidFade', 'Eyelid', 0.0)),
     ('Shade', prop('_BaseColor', 'Shade', 'Color', m_Value={'r': 1.0, 'g': 1.0, 'b': 1.0, 'a': 1.0}, isMainColor=True, m_ColorMode=0)), ('ThinMap', tex('_ThinFilmMap', 'Thin film, 230 to 430 nm', 0)), ('Shimmer', num('_ThinFilm', 'Thin film strength', 0.0)),
-    ('ToothMap', tex('_ToothNormalMap', 'Shark skin', 3)), ('ToothMask', tex('_ToothMaskMap', 'Shark skin, metal, occlusion, smoothness', 0)), ('Teeth', num('_ToothScale', 'Shark skin strength', 0.0, 0, 2))]
+    ('ToothMap', tex('_ToothNormalMap', 'Shark skin', 3)), ('ToothMask', tex('_ToothMaskMap', 'Shark skin, metal, occlusion, smoothness', 0)), ('Teeth', num('_ToothScale', 'Shark skin strength', 0.0, 0, 2)),
+    ('ByScale', num('_CoatByScale', 'Film breaks up over the scales', 0.0)), ('GapAt', num('_ScaleGap', 'Skin smoothness that counts as a gap', .5)), ('MidAt', num('_ScaleMiddle', 'Skin smoothness that counts as a scale', .8)), ('Rim', num('_ThinFilmRim', 'Shimmer only at the rim', 0.0))]
 if FINS: props += [('ClearMap', tex('_ClearMap', 'See-through, white lets light pass', 1)), ('ClearShare', num('_ClearShare', 'How see-through', 0.0))]
 outs = [('Base', 'Vector3', 'BaseColor'), ('Normal', 'Vector3', 'NormalTS'), ('Metal', 'Vector1', 'Metallic'), ('Occl', 'Vector1', 'Occlusion'), ('Smooth', 'Vector1', 'Smoothness'), ('Film', 'Vector3', 'CoatNormalTS'), ('Share', 'Vector1', 'CoatMask'), ('Gloss', 'Vector1', 'CoatSmoothness'), ('Ior', 'Vector1', 'CoatIor'), ('Thin', 'Vector1', 'IridescenceMask'), ('ThinNm', 'Vector1', 'IridescenceThickness')]
 body = '''float4 c = SAMPLE_TEXTURE2D(BaseMap.tex, BaseMap.samplerstate, UV.xy), m = SAMPLE_TEXTURE2D(MaskMap.tex, MaskMap.samplerstate, UV.xy);
@@ -53,9 +54,10 @@ float dark = lerp(0.42, 1.0, smoothstep(0.0, 0.55, UV1.x));
 Base = c.rgb * Shade.rgb * lerp(1.0, dark, Lid); Metal = m.r; Occl = m.g; Smooth = m.a;
 Normal = UnpackNormalScale(SAMPLE_TEXTURE2D(NormalMap.tex, NormalMap.samplerstate, UV.xy), ScaleDepth);
 Film = UnpackNormalScale(SAMPLE_TEXTURE2D(FilmMap.tex, FilmMap.samplerstate, UV.xy), FilmDepth);
-Share = FilmShare; Gloss = FilmSmooth; Ior = FilmIor;
+// Over the scales the film is glossy, in the gaps between them it is dull, so a long glare breaks into glints: roughness 0.2 and 0.5.
+Share = FilmShare; Gloss = lerp(FilmSmooth, lerp(0.50, 0.80, smoothstep(GapAt, MidAt, m.a)), ByScale); Ior = FilmIor;
 // HDRP wants micrometres and takes the film for one with an index of 1.5 (path 3 x thickness). Slime has 1.33 (path 2.66 x thickness), hence the share. The picture says 230 nm at black and 430 at white.
-Thin = Shimmer; ThinNm = lerp(230.0, 430.0, SAMPLE_TEXTURE2D(ThinMap.tex, ThinMap.samplerstate, UV.xy).r) * 0.001 * 1.33 / 1.5;
+float graze = 1.0 - saturate(abs(dot(Normal, normalize(View.xyz)))); Thin = Shimmer * lerp(1.0, graze * graze * graze, Rim); ThinNm = lerp(230.0, 430.0, SAMPLE_TEXTURE2D(ThinMap.tex, ThinMap.samplerstate, UV.xy).r) * 0.001 * 1.33 / 1.5;
 // Shark skin: tiny teeth, 32 to a tile of the second coordinates. They fade out where a pixel holds more than one of them, and the simpler models without second coordinates have none.
 float near = Teeth * step(1e-6, dot(UV1.xy, UV1.xy));
 #ifndef SHADER_STAGE_RAY_TRACING
@@ -74,6 +76,8 @@ made = []; edges = []; fslots = []; link = lambda a, ai, b, bi: edges.append({'m
 pending = []; sid = 0
 for k in range(2):
     s = value(None, 'UV' if k == 0 else 'UV1', sid, 'Vector4', 0); fslots.append(s); o = value(None, 'Out', 0, 'Vector4', 1); u = node('UVNode', 'UV', [o], -900.0, -200.0 + 130 * k, m_OutputChannel=k); made += [o, u]; pending.append((u['m_ObjectId'], sid)); sid += 1
+# Where the eye is, seen from the skin itself (3 is tangent space).
+s = value(None, 'View', sid, 'Vector3', 0); fslots.append(s); o = value(None, 'Out', 0, 'Vector3', 1); u = node('ViewDirectionNode', 'View Direction', [o], -900.0, -460.0, m_Space=3); u['m_SGVersion'] = 1; made += [o, u]; pending.append((u['m_ObjectId'], sid)); sid += 1
 if FINS:
     s = value(None, 'Screen', sid, 'Vector4', 0); fslots.append(s); o = value(None, 'Out', 0, 'Vector4', 1); u = node('ScreenPositionNode', 'Screen Position', [o], -900.0, -330.0, m_ScreenSpaceType=0); made += [o, u]; pending.append((u['m_ObjectId'], sid)); sid += 1
 for n, (arg, p) in enumerate(props):
