@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Whole salmon trips on the real Big Falls river, cast to net, without Unity. Needs git and the .NET SDK 8 or newer.
-# TRIP_BED is the river's bed file, bigfalls.lvh, which is not in git: make it with Tools/water/bigfalls.sh. MATHEMATICS can point to a checkout of Unity.Mathematics.
+# TRIP_BED is the river's bed file, bigfalls.lvh, which is not in git: make it with Tools/water/bigfalls.py. MATHEMATICS can point to a checkout of Unity.Mathematics.
 # run.sh build; run.sh one KG SEED FLOW [print] [strip] [tight]; run.sh all [SEEDS] [KG ...]
 set -euo pipefail
-root="$(cd "$(dirname "$0")/../.." && pwd)"; work="${TRIPTESTS_DIR:-${TMPDIR:-/tmp}/leviathan-triptests}"; mkdir -p "$work"; export TRIP_ROOT="$root"; export TRIP_BED="${TRIP_BED:-$root/Assets/StreamingAssets/bigfalls.lvh}"
+root="$(cd "$(dirname "$0")/../.." && pwd)"; work="${TRIPTESTS_DIR:-${TMPDIR:-/tmp}/leviathan-triptests}"; mkdir -p "$work"; export TRIP_ROOT="$root"; export TRIP_BED="${TRIP_BED:-$root/Assets/StreamingAssets/World/bigfalls.lvh}"
 maths="${MATHEMATICS:-$work/Unity.Mathematics}"; [ -d "$maths/src" ] || git clone -q --depth 1 https://github.com/Unity-Technologies/Unity.Mathematics "$maths"; P="$root/Assets/_Project/Scripts"
 cat > "$work/triptests.csproj" <<X
 <Project Sdk="Microsoft.NET.Sdk">
