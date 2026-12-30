@@ -54,3 +54,7 @@ License check, 2026-12-30. **page**: the recording's own Freesound page says CC0
 | UiClick, BaitTick | [Interface Sounds](https://kenney.nl/assets/interface-sounds) | Kenney | page |
 
 The files are cut from the compressed copies in those repositories, not from the authors' originals, which need a Freesound account.
+
+## Simulated engines
+
+The player's own outboards aren't a recording. They run on [Firing Order](https://github.com/Meenic/firing-order) by Meenic, MIT license, text in `Native/LeviathanOutboard/LICENSE-firing-order.txt`. That text must come with every copy of the game.

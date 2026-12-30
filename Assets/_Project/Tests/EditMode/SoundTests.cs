@@ -44,6 +44,11 @@ namespace Leviathan.Tests
             var b = new BirdCalls(1); int n = 0, terns = 0; for (int i = 0; i < 600 * 60; i++) if (b.Step(Dt, 1, out bool tern, out float e, out float u, out float no)) { n++; if (tern) terns++; Assert.That(Math.Sqrt(e * e + no * no), Is.InRange(17, 76)); Assert.That(u, Is.GreaterThan(5)); } Assert.That(n, Is.InRange(35, 80), "in ten minutes"); Assert.That(terns, Is.InRange(8, n - 8)); for (int i = 0; i < 6000; i++) Assert.That(b.Step(Dt, 0, out _, out _, out _, out _), Is.False);
         }
 
+        [Test] public void EachEarHearsTheSideThatIsNearer()
+        {
+            var (l, r) = EarGain.Of(-2, 0, 0); Assert.That(l, Is.GreaterThan(r * 2)); (l, r) = EarGain.Of(0, 0, 2); Assert.That(l, Is.EqualTo(r).Within(1e-4f)); Assert.That(l, Is.EqualTo(1).Within(.01f)); var (fl, _) = EarGain.Of(0, 0, 35); Assert.That(fl, Is.EqualTo(.1f).Within(.01f), "ten times as far, a tenth as loud"); (l, r) = EarGain.Of(0, 0, 0); Assert.That(float.IsFinite(l + r));
+        }
+
         static int Steps(float speed, float seconds) { var f = new Footfalls(); int n = 0; for (float t = 0; t < seconds; t += Dt) if (f.Step(Dt, t * speed, 0) > 0) n++; return n; }
         [Test] public void FeetFallAtThePaceOfTheWalk() { Assert.That(Steps(0, 10), Is.Zero); Assert.That(Steps(1.4f, 10), Is.InRange(16, 21)); Assert.That(Steps(3.2f, 10), Is.InRange(27, 33)); var f = new Footfalls(); f.Step(Dt, 0, 0); Assert.That(f.Step(Dt, 50, 0), Is.Zero, "a jump to another place is no step"); }
     }

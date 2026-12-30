@@ -21,7 +21,7 @@ namespace Leviathan.Core
         /// <summary>Seconds of idling before the skipper switches it off.</summary>
         public const float IdlesFor = 8; const float Fast = 11;
         /// <summary>0 at idle, 1 at full revs.</summary>
-        public float Revs { get; private set; } /** 0 off, 1 running. */ public float On { get; private set; }
+        public float Revs { get; private set; } /** 0 off, 1 running. */ public float On { get; private set; } /** The engine has been wanted lately. */ public bool Runs => waits < IdlesFor;
         float waits = IdlesFor;
         /// <summary>throttle: -1..1. speed: through the water, m/s. For boats whose throttle nobody knows, pass 0 and drives = true, and the speed tells it.</summary>
         public void Step(float dt, float throttle, float speed, bool drives)
@@ -34,6 +34,17 @@ namespace Leviathan.Core
         public (float Volume, float Pitch) Layer(int i)
         {
             float x = Revs * 2, near = Math.Max(0, 1 - Math.Abs(x - i)); float loud = .42f + .58f * Revs; return ((float)Math.Sin(near * Math.PI / 2) * loud * On, Math.Clamp(1 + (x - i) * .22f, .75f, 1.3f) * (.8f + .2f * On));
+        }
+    }
+
+    /// <summary>How loud each ear hears something at a place, given relative to the head: x right, y up, z ahead, m.</summary>
+    public static class EarGain
+    {
+        /// <summary>Up to here a sound keeps its full loudness, m.</summary>
+        public const float Near = 3.5f;
+        public static (float Left, float Right) Of(float x, float y, float z)
+        {
+            float d = (float)Math.Sqrt(x * x + y * y + z * z), far = Near / Math.Max(Near, d), side = d > .01f ? .75f * x / d : 0, turn = (side + 1) * (float)Math.PI / 4, behind = z < 0 && d > .01f ? 1 + .12f * z / d : 1; return (1.414f * far * behind * (float)Math.Cos(turn), 1.414f * far * behind * (float)Math.Sin(turn));
         }
     }
 
