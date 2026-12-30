@@ -1,0 +1,7 @@
+{
+    "name": "Leviathan.Water",
+    "rootNamespace": "Leviathan.Water",
+    "references": ["Leviathan.Core", "Leviathan.Contracts", "Unity.Mathematics"],
+    "autoReferenced": true,
+    "noEngineReferences": false
+}

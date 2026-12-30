@@ -27,6 +27,12 @@ namespace Leviathan.Contracts
             float3 t = Turn(rotation, local); return new float3(position.x + t.x, position.y + t.y, position.z + t.z);
         }
 
+        /// <summary>Added in version 6. The turn that undoes this one.</summary>
+        public static quaternion Back(quaternion q) => new quaternion { value = new float4(-q.value.x, -q.value.y, -q.value.z, q.value.w) };
+
+        /// <summary>Added in version 6. The other way round from Out: a point in the space around something, as seen from it.</summary>
+        public static float3 In(float3 position, quaternion rotation, float3 outer) => Turn(Back(rotation), new float3(outer.x - position.x, outer.y - position.y, outer.z - position.z));
+
         /// <summary>The body in world space. Give the boat the angler stands on; on foot it isn't used.</summary>
         public static void Body(in AnglerSeat seat, in BoatState boat, out float3 position, out quaternion rotation)
         {

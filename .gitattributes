@@ -9,3 +9,4 @@
 *.mat -text
 *.meta text eol=lf
 *.cmd text eol=crlf
+*.bytes binary
