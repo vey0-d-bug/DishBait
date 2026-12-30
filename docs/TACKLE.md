@@ -87,6 +87,8 @@ Today the host runs every fight. The move, in order:
 
 Other players' rods are still drawn by the existing `TackleView`. `AnglerPose` is relative to the angler's body in `AnglerSeat`, not in world space. The seat is in the space of the boat, so it takes both, plus `CopyBoats` (new in version 4) and `SpaceFormulas`, to reach world space. This workstream doesn't use it yet.
 
+**The bite on a long bait.** A mouth closes on the middle of the bait, so the hook of a jig can still be 5 to 7 cm away. `TackleSim` draws it in at 0.5 m/s (an estimate). It starts again for every fish, also when a second one takes the bait in the same moment. The fish always gets the pull that is really in the leader; only the small work of moving the hook those few centimetres is charged to nobody. Test: `AHookBesideTheMouthIsDrawnInWithoutAJerk`.
+
 ## What was checked
 
 30 checks (44 cases), run on .NET outside Unity with the real `Unity.Mathematics` source. All pass.
