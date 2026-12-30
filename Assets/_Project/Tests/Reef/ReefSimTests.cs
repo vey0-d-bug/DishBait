@@ -25,7 +25,7 @@ namespace Leviathan.Tests.Reef
         sealed class Trip : ISkySource, IDisposable
         {
             public double ClockSeconds { get; private set; } = 9 * 3600; public WeatherState Weather { get; } = new WeatherState { WindSpeed = 4, WindDirection = 200, Cloud = .3f, AirTemp = 22 };
-            public readonly ReefSim Sim; public readonly List<LandedFish> Caught = new(); public readonly Dictionary<uint, ReefAngler> Minds = new(); public readonly List<TackleEvent> Told = new(); public RodHands Mine = new() { AnglerId = Me, FullCrankRpm = 420, DragSetting = .35f }; public float Raise = 43; public double Now;
+            public readonly ReefSim Sim; public readonly List<LandedFish> Caught = new(); public readonly Dictionary<uint, ReefAngler> Minds = new(); public readonly List<TackleEvent> Told = new(); public RodHands Mine = new() { AnglerId = Me, FullCrankRpm = 420, DragSetting = .35f }; public float Raise = 43, Aside; public double Now;
             readonly BoatState[] boats = new BoatState[4]; readonly AnglerBody[] bodies; readonly int count;
 
             public Trip(int anglers, int fish)
@@ -36,6 +36,12 @@ namespace Leviathan.Tests.Reef
                 Sim.Net.Landed += f => { Caught.Add(f); if (Minds.TryGetValue(f.AnglerId, out var m)) m.Rest(14); };
             }
             public void Stock(int fish) { if (fish > 0) Sim.Populate(new[] { new ReefStock { Kind = FishSpecies.SummerFlounder, Count = fish, TypicalKg = 1.5f, MinKg = .4f, MaxKg = 10 } }, default, 130, 5); }
+            /// <summary>The same crowd as ReefPlay.Crowd: most at the wrecks, four patches of flounder on the sand, few elsewhere.</summary>
+            public void Reef()
+            {
+                uint seed = 5; void Add(FishSpecies kind, int n, float x, float z, float radius) => Sim.Populate(new[] { kind == FishSpecies.SummerFlounder ? new ReefStock { Kind = kind, Count = n, TypicalKg = 1.5f, MinKg = .4f, MaxKg = 10 } : new ReefStock { Kind = kind, Count = n, TypicalKg = .9f, MinKg = .25f, MaxKg = 4.5f } }, new float2(x, z), radius, seed += 7717);
+                Add(FishSpecies.SummerFlounder, 150, 4, 14, 40); Add(FishSpecies.SummerFlounder, 40, 69, 14, 30); Add(FishSpecies.SummerFlounder, 40, 4, 79, 30); Add(FishSpecies.SummerFlounder, 40, -61, 14, 30); Add(FishSpecies.SummerFlounder, 40, 4, -51, 30); Add(FishSpecies.SummerFlounder, 40, 4, 14, 130); Add(FishSpecies.BlackSeaBass, 90, 4, 14, 40);
+            }
             public void Step()
             {
                 Now += Frame; ClockSeconds += Frame; float t = (float)Now; var starts = WorldLayout.JerseyBoats;
@@ -45,7 +51,7 @@ namespace Leviathan.Tests.Reef
             }
             AnglerBody Body(uint id, int boat, int spot, float raise)
             {
-                var b = boats[boat]; Vector3 feet = (Vector3)b.Position + (Quaternion)b.Rotation * WorldLayout.BoatDeckSpots[spot]; var facing = Quaternion.Euler(0, ((Quaternion)b.Rotation).eulerAngles.y + (spot % 2 == 0 ? 90 : -90), 0);
+                var b = boats[boat]; Vector3 feet = (Vector3)b.Position + (Quaternion)b.Rotation * WorldLayout.BoatDeckSpots[spot] + Vector3.right * Aside; var facing = Quaternion.Euler(0, ((Quaternion)b.Rotation).eulerAngles.y + (spot % 2 == 0 ? 90 : -90), 0);
                 return new AnglerBody { AnglerId = id, Player = 0, BoatId = (uint)boat, Feet = feet, Facing = facing, Head = feet + Vector3.up * 1.65f, HeadRotation = facing, RodButt = feet + facing * new Vector3(.1f, 1.1f, .3f), RodRotation = facing * Quaternion.Euler(-raise, 0, 0), HasPose = true };
             }
             public void Dispose() => Sim.Dispose();
@@ -63,16 +69,24 @@ namespace Leviathan.Tests.Reef
             using var t = new Trip(0, 40); for (int i = 0; i < 30; i++) t.Step(); int before = t.Sim.Fish.Count; Assert.Greater(before, 25); t.Sim.NewWorld(); t.Stock(40); for (int i = 0; i < 30; i++) t.Step(); Assert.AreEqual(before, t.Sim.Fish.Count);
         }
 
+        [Test] public void A_rod_survives_an_angler_who_is_suddenly_somewhere_else()
+        {
+            foreach (float far in new[] { .5f, 2f, 10f, 60f })
+            {
+                using var t = new Trip(0, 0); for (int i = 0; i < 120; i++) t.Step(); t.Aside = far; for (int i = 0; i < 180; i++) t.Step(); Assert.IsFalse(t.Sim.Rods.Find(Me).RodBroken, $"the rod broke after a jump of {far} m"); Assert.IsFalse(t.Told.Contains(TackleEvent.RigLost) || t.Told.Contains(TackleEvent.SinkerLost), $"the rig was lost after a jump of {far} m");
+            }
+        }
+
         [Test] public void Seventeen_rods_fish_for_ten_minutes()
         {
-            using var t = new Trip(16, 60); var ms = new List<double>(); var bottomed = new HashSet<uint>(); var hooked = new HashSet<uint>(); t.Mine.Reel = new ReelHands { FreeSpool = true };
+            using var t = new Trip(16, 0); t.Reef(); var ms = new List<double>(); var bottomed = new HashSet<uint>(); var hooked = new HashSet<uint>(); var tapped = new HashSet<uint>(); t.Mine.Reel = new ReelHands { FreeSpool = true };
             while (t.Now < 600)
             {
                 t.Step(); ms.Add(t.Sim.LastMs); if (t.Sim.Rods.Find(Me).OnBottom) t.Mine.Reel = default;
-                foreach (var id in t.Minds.Keys) { var r = t.Sim.Rods.Find(id); Assert.IsTrue(math.all(math.isfinite(r.Bait)) && math.all(math.isfinite(r.RodTip)), $"angler {id} broke at {t.Now:0.0} s, {t.Minds[id].Now}"); if (r.State == RigState.Out && r.OnBottom) bottomed.Add(id); if (r.Fight.Fish.Contact == HookContact.Hooked) hooked.Add(id); }
+                foreach (var id in t.Minds.Keys) { var r = t.Sim.Rods.Find(id); Assert.IsTrue(math.all(math.isfinite(r.Bait)) && math.all(math.isfinite(r.RodTip)), $"angler {id} broke at {t.Now:0.0} s, {t.Minds[id].Now}"); if (r.State == RigState.Out && r.OnBottom) bottomed.Add(id); if (r.Fight.Fish.Contact == HookContact.Mouthed) tapped.Add(id); if (r.Fight.Fish.Contact == HookContact.Hooked) hooked.Add(id); }
             }
-            ms.Sort(); TestContext.WriteLine($"one frame: {ms.Average():0.00} ms on average, {ms[(int)(ms.Count * .99)]:0.00} ms at the 99th percentile, {ms[^1]:0.00} ms at worst; {bottomed.Count} of 16 reached the bottom, {hooked.Count} hooked a fish, {t.Caught.Count} landed; now {string.Join(" ", t.Minds.Values.GroupBy(m => m.Now).Select(g => g.Key + " " + g.Count()))}");
-            Assert.AreEqual(16, bottomed.Count, "every AI angler has to get its rig to the bottom"); Assert.Greater(hooked.Count, 0, "nobody hooked a fish in ten minutes");
+            ms.Sort(); TestContext.WriteLine($"one frame: {ms.Average():0.00} ms on average, {ms[(int)(ms.Count * .99)]:0.00} ms at the 99th percentile, {ms[^1]:0.00} ms at worst; {bottomed.Count} of 16 reached the bottom, {tapped.Count} felt a tap, {hooked.Count} hooked a fish, {t.Caught.Count} landed; now {string.Join(" ", t.Minds.Values.GroupBy(m => m.Now).Select(g => g.Key + " " + g.Count()))}");
+            Assert.AreEqual(16, bottomed.Count, "every AI angler has to get its rig to the bottom"); Assert.GreaterOrEqual(tapped.Count, 8, "too few anglers get a tap in ten minutes"); Assert.Greater(hooked.Count, 0, "nobody hooked a fish in ten minutes");
         }
     }
 }

@@ -84,12 +84,20 @@ namespace Leviathan.Client
         static bool IsNew(SpeciesId s) => FishSpecies.Get((ushort)s) != null;
         /// <summary>An old fish that the new simulation has taken over isn't drawn, unless an AI angler has it on the line.</summary>
         public bool Replaces(in FishState f) => On && IsNew(f.Species) && f.Mode != FishMode.Hooked;
-        /// <summary>How many of a kind, and in which circle. These numbers set the pace of the fishing. -reeffish 2 doubles them, for trying out.</summary>
-        static (int Count, float2 Centre, float Radius) Crowd(SpeciesDef d) => d.Id switch { SpeciesId.BlackSeaBass => (More(48), new float2(4, 12), 45), /* round the wrecks */ _ => (More(d.Population), default, 130) };
+        /// <summary>
+        /// How many of a kind, and in which circles. These numbers set the pace of the fishing. Most fish are at the wrecks. Four patches of flounder lie on the open sand, somewhere else in every world, and between them
+        /// there is next to nothing, so it matters where the boat drifts. Measured, see docs/REEF.md. -reeffish 2 doubles them, for trying out.
+        /// </summary>
+        (int Count, float2 Centre, float Radius)[] Crowd(SpeciesDef d)
+        {
+            var wrecks = new float2(4, 14); if (d.Id == SpeciesId.BlackSeaBass) return new[] { (More(90), wrecks, 40f) }; if (d.Id != SpeciesId.SummerFlounder) return new[] { (More(d.Population), wrecks, 130f) };
+            float turn = app.Net.SeaSeed % 90 * Mathf.Deg2Rad; float2 Patch(int i) => wrecks + 65 * new float2(Mathf.Cos(turn + i * Mathf.PI / 2), Mathf.Sin(turn + i * Mathf.PI / 2));
+            return new[] { (More(150), wrecks, 40f), (More(40), Patch(0), 30f), (More(40), Patch(1), 30f), (More(40), Patch(2), 30f), (More(40), Patch(3), 30f), (More(40), wrecks, 130f) };
+        }
         static int More(int n) { var a = Environment.GetCommandLineArgs(); int i = Array.IndexOf(a, "-reeffish"); return i >= 0 && i + 1 < a.Length && float.TryParse(a[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float k) ? Mathf.Clamp(Mathf.RoundToInt(n * k), 0, 1000) : n; }
         void Stock()
         {
-            foreach (var d in Species.All) if (Array.IndexOf(d.Sectors, SectorId.JerseyReef) >= 0 && FishSpecies.Get((ushort)d.Id) is { } kind) { var (count, centre, radius) = Crowd(d); Sim.Populate(new[] { new ReefStock { Kind = kind, Count = count, TypicalKg = d.TypicalKg, MinKg = d.MinKg, MaxKg = d.MaxKg } }, centre, radius, app.Net.SeaSeed ^ 0x51AB1Eu + (uint)d.Id * 977); }
+            foreach (var d in Species.All) if (Array.IndexOf(d.Sectors, SectorId.JerseyReef) >= 0 && FishSpecies.Get((ushort)d.Id) is { } kind) { uint seed = (app.Net.SeaSeed ^ 0x51AB1Eu) + (uint)d.Id * 977; foreach (var (count, centre, radius) in Crowd(d)) Sim.Populate(new[] { new ReefStock { Kind = kind, Count = count, TypicalKg = d.TypicalKg, MinKg = d.MinKg, MaxKg = d.MaxKg } }, centre, radius, seed += 7717); }
         }
 
         // ---- the frame -----------------------------------------------------------------------------------------------------
@@ -221,8 +229,8 @@ namespace Leviathan.Client
             Book(me, species, f.Kg);
         }
         void Book(uint id, SpeciesId species, float kg) => app.Server.Run(w => { if (w.Players.TryGetValue(id, out var p)) p.Session.LandElsewhere(Ecosystem.Guest(Species.Get(species), kg)); });
-        /// <summary>One comes for every one that is taken, so the reef doesn't empty.</summary>
-        void Newcomer(SpeciesId s) { var d = Species.Get(s); var (_, centre, radius) = Crowd(d); Sim.Fish.Populate(FishSpecies.Get((ushort)s), 1, centre, radius, d.TypicalKg, d.MinKg, d.MaxKg, app.Net.SeaSeed + ++born * 6151); }
+        /// <summary>One comes for every one that is taken, so the reef doesn't empty. Over time each circle gets its share.</summary>
+        void Newcomer(SpeciesId s) { var d = Species.Get(s); var crowd = Crowd(d); int all = 0; foreach (var c in crowd) all += c.Count; if (all == 0) return; int turn = (int)((born + 1) * 37 % (uint)all), at = 0; while (turn >= crowd[at].Count) turn -= crowd[at++].Count; Sim.Fish.Populate(FishSpecies.Get((ushort)s), 1, crowd[at].Centre, crowd[at].Radius, d.TypicalKg, d.MinKg, d.MaxKg, app.Net.SeaSeed + ++born * 6151); }
         /// <summary>Keep or let go. True when the fish was one of ours.</summary>
         public bool Resolve(bool keep)
         {
@@ -236,7 +244,9 @@ namespace Leviathan.Client
             if (Sim.Fish.Count > fish.Length) fish = new FishAgentState[Sim.Fish.Count + 64]; fishCount = Sim.Fish.CopyAgents(fish); float late = (float)Sim.Behind; Vector3 cam = app.Cam.transform.position, lure = Rod.Bait; bool wet = Rod.State == RigState.Out && lure.y < 0; gone.Clear(); foreach (var id in drawn.Keys) gone.Add(id);
             for (int i = 0; i < fishCount; i++)
             {
-                ref var f = ref fish[i]; f.Position += f.Velocity * late; Vector3 at = f.Position; if ((at - cam).sqrMagnitude > SeenFrom * SeenFrom && (!wet || (at - lure).sqrMagnitude > 900)) continue;
+                ref var f = ref fish[i]; f.Position += f.Velocity * late; Vector3 at = f.Position;
+                // One sees about 20 ft down there, so a deep fish is only drawn near the camera or the bait. The second number keeps a fish at the edge from coming and going.
+                float seen = at.y > -4 ? SeenFrom : drawn.ContainsKey(f.FishId) ? 18 : 15; if ((at - cam).sqrMagnitude > seen * seen && (!wet || (at - lure).sqrMagnitude > seen * seen)) continue;
                 if (!drawn.TryGetValue(f.FishId, out var v)) { v = FishView.Create(app.Assets, (SpeciesId)f.Species, Species.Get((SpeciesId)f.Species).TypicalKg, root); drawn[f.FishId] = v; } gone.Remove(f.FishId); v.transform.SetPositionAndRotation(at, f.Rotation); v.transform.localScale = Vector3.one * f.LengthM;
                 Sim.Fish.TryGetDetail(f.FishId, out var d); v.Phase = d.TailPhase; v.Speed = Mathf.Clamp01(math.length(f.Velocity) / (f.LengthM * 3)); v.Bend = 0; v.Limp = 0; v.Mouth = d.Jaw; v.Joints(joints, Sim.Fish.CopyJoints(f.FishId, joints));
                 v.Sense = new FishSense { Mode = ModeOf(f.Activity), Stamina = d.Stamina, Light = Mathf.Clamp01(app.Rig.SunElevation / 25f + .02f) * Mathf.Exp(at.y * .08f), HasTarget = d.HasGaze, Target = d.Gaze };

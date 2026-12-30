@@ -7,10 +7,25 @@
 - **Server:** it repeats what the player's PC reports ten times a second (`FishingSession.Repeat`) and books the catch (`LandElsewhere`).
 - **Another kind of fish:** a `FishSpecies` with the number of its `SpeciesId` is enough. `ReefPlay.Stock` finds it by itself.
 
+## How many fish
+
+`ReefPlay.Crowd` holds the numbers: 440 fish, in circles. Flounder: 150 within 40 m of the middle of the wrecks (4, 14), four patches of 40 on the sand (radius 30 m, 65 m out, turned by the world's seed) and 40 spread over 130 m. Sea bass: 90 at the wrecks. Goal: a first tap within about a minute of a good drop, and a clearly slower pace elsewhere.
+
+Measured outside Unity in three worlds of eight minutes each, 1.1 NTU, boats drifting 0.3 m/s, one AI angler per boat:
+
+| Where | Waiting per tap | Tap within a minute | Within two |
+| --- | --- | --- | --- |
+| over the wrecks | 2 minutes | 30 to 57 % of the drops | 73 to 84 % |
+| on the sand, 60 m out | 3 to 5 minutes near a patch, none in the world where every boat missed them | 27 to 50 % near a patch | 50 to 72 % |
+| 100 m out | no tap in 24 minutes | 0 | 0 |
+
+- With the old numbers (44 flounder in a 130 m circle and 48 sea bass) 17 rods got 5 to 15 bites in ten minutes.
+- Twice the fish gives only about a quarter more taps. A flounder can't keep up with a bait that drifts and hops, and fish that were pricked stay wary.
+- Four rods on one boat get fewer taps each than one: the fish go back and forth between neighbouring baits.
+
 ## Known gaps
 
 - The drawn waves and the waves of `ReefWater` are two different seas, so line and net can meet the water a little above or below the picture.
-- Black sea bass still use the older fish code, so the player can't catch one while the new simulation runs.
 - Not measured: 17 rods (limit 1.5 ms on average, 4 ms at worst), the sonar on the graphics card (2.5 ms), the net model.
 - To look at: hands on the raised and lowered rod, which way a hooked fish bends, net against hull, sonar screens on the console.
 - Online play with the new rods is the next step.

@@ -18,12 +18,27 @@ namespace Leviathan.Feel
     /// <summary>Turns hands and rod pose into the control record of the tackle. The rod pose is a pose of its own: nothing here knows where the head looks.</summary>
     public sealed class ControlShaper
     {
-        public float FullCrankRpm = 190, DragSetting = .35f, BrakeDial = .4f; float crank; bool known; float3 butt; quaternion turn;
-        public void Clear() { crank = 0; known = false; }
+        /// <summary>No arm swings a rod faster than this, in rad/s, or brings its butt up to speed faster, in m/s2. A rod that fell behind comes after its angler this much faster, in m/s. Farther than NewPlace, in m, means that the angler is somewhere else now.</summary>
+        const float FastestTurn = 16, FastestStart = 120, CatchUp = 3, NewPlace = 3;
+        public float FullCrankRpm = 190, DragSetting = .35f, BrakeDial = .4f; float crank; bool known; float3 butt; quaternion turn; float3 aim; float pace;
+        public void Clear() { crank = pace = 0; known = false; }
         public AnglerControlInput Step(in ReelHands h, float3 rodButt, quaternion rodRotation, float dt)
         {
             // A hand needs about a third of a second to bring the handle up to speed, and stops it faster.
             float want = Math.Clamp(h.Crank, 0, 1) * FullCrankRpm; crank += Math.Clamp(want - crank, -FullCrankRpm * 8 * dt, FullCrankRpm * 3 * dt); DragSetting = Math.Clamp(DragSetting + h.DragClicks * .05f, 0, 1);
+            // After a stutter, or when an angler comes back, the pose is far from the last one. The rod then follows as fast as an arm could, instead of being torn there and breaking.
+            if (known && dt > 0)
+            {
+                float ax = rodButt.x - aim.x, ay = rodButt.y - aim.y, az = rodButt.z - aim.z; pace = Math.Min((float)Math.Sqrt(ax * ax + ay * ay + az * az) / dt, pace + FastestStart * dt); aim = rodButt;
+                float x = rodButt.x - butt.x, y = rodButt.y - butt.y, z = rodButt.z - butt.z, far = (float)Math.Sqrt(x * x + y * y + z * z), most = (pace + CatchUp) * dt; if (far > NewPlace) known = false;
+                else
+                {
+                    if (far > most) { float k = most / far; rodButt = new float3(butt.x + x * k, butt.y + y * k, butt.z + z * k); }
+                    var back = new quaternion { value = new float4(-turn.value.x, -turn.value.y, -turn.value.z, turn.value.w) }; float4 e = SpaceFormulas.Turn(rodRotation, back).value; float g = e.w < 0 ? -1 : 1, sin = (float)Math.Sqrt(e.x * e.x + e.y * e.y + e.z * e.z);
+                    if (2 * Math.Atan2(sin, Math.Abs(e.w)) > FastestTurn * dt) { float half = FastestTurn * dt * .5f, m = g * (float)Math.Sin(half) / sin; rodRotation = SpaceFormulas.Turn(new quaternion { value = new float4(e.x * m, e.y * m, e.z * m, (float)Math.Cos(half)) }, turn); }
+                }
+            }
+            if (!known) { aim = rodButt; pace = 0; }
             var o = new AnglerControlInput { RodButt = rodButt, RodRotation = rodRotation, CrankRpm = crank, DragSetting = DragSetting, ThumbPressure = Math.Clamp(h.Thumb, 0, 1), BrakeDial = BrakeDial, FreeSpool = (byte)(h.FreeSpool ? 1 : 0) };
             if (known && dt > 0)
             {
