@@ -1,0 +1,66 @@
+using System.Collections;
+using System.Collections.Generic;
+using Leviathan.Contracts;
+using Leviathan.Core;
+using Leviathan.FishSim;
+using Leviathan.Landing;
+using Leviathan.Tackle;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
+
+namespace Leviathan.Client
+{
+    /// <summary>-reeftest: one trip with the new fishing of the Jersey reef, played with real key presses: drop, bite, fight, net, catch. It checks each step, takes pictures and measures what the parts cost.</summary>
+    public sealed class ReefTest : MonoBehaviour
+    {
+        App app; string dir; Keyboard kb; Mouse ms; int passed, failed; readonly HashSet<Key> down = new(); bool left, right; PlayerRig P => app.Player; ReefPlay R => app.Reef; TackleSim Rod => R.Rod;
+        public void Begin(App a, string shots) { app = a; dir = shots; StartCoroutine(Run()); }
+        void Check(string what, bool ok) { if (ok) passed++; else failed++; Debug.Log($"[LVN] reef {(ok ? "PASS" : "FAIL")}: {what}"); }
+        void Hold(Key k, bool on) { if (on ? !down.Add(k) : !down.Remove(k)) return; var s = new KeyboardState(); foreach (var d in down) s.Set(d, true); InputSystem.QueueStateEvent(kb, s); }
+        IEnumerator Tap(Key k) { Hold(k, true); yield return new WaitForSecondsRealtime(.07f); Hold(k, false); yield return null; yield return null; }
+        void Hands(bool l, bool r, Vector2 move = default) { if (l == left && r == right && move == default) return; left = l; right = r; var s = new MouseState { delta = move }; if (l) s = s.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Left); if (r) s = s.WithButton(UnityEngine.InputSystem.LowLevel.MouseButton.Right); InputSystem.QueueStateEvent(ms, s); }
+        IEnumerator Picture(string n) { yield return new WaitForEndOfFrame(); var old = RenderTexture.active; RenderTexture.active = app.Final; var t = new Texture2D(app.Final.width, app.Final.height, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, t.width, t.height), 0, 0); t.Apply(); RenderTexture.active = old; System.IO.Directory.CreateDirectory(dir); System.IO.File.WriteAllBytes($"{dir}/{n}.png", t.EncodeToPNG()); Destroy(t); }
+        static IEnumerator Until(System.Func<bool> f, float sec) { float end = Time.unscaledTime + sec; while (!f() && Time.unscaledTime < end) yield return null; }
+        float frame; IEnumerator Frames(string what, float sec) { yield return new WaitForSecondsRealtime(1.5f); int n = 0; float t = 0, slowest = 0; while (t < sec) { yield return null; t += Time.unscaledDeltaTime; n++; slowest = Mathf.Max(slowest, Time.unscaledDeltaTime); } frame = t * 1000 / n; Debug.Log($"[LVN] reef frames, {what}: {frame:0.0} ms, {n / t:0} fps, slowest {slowest * 1000:0} ms, graphics card {app.GpuMs:0.0} ms"); }
+
+        IEnumerator Run()
+        {
+            yield return new WaitUntil(() => app.Net != null); InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus; Application.runInBackground = true; foreach (var d in InputSystem.devices.ToArray()) InputSystem.DisableDevice(d); ms = InputSystem.AddDevice<Mouse>("TestMouse"); ms.MakeCurrent(); kb = InputSystem.AddDevice<Keyboard>("TestKeyboard"); kb.MakeCurrent();
+            int errors = 0; string first = null; Application.logMessageReceived += (t, _, k) => { if (k is LogType.Exception or LogType.Error or LogType.Assert) { errors++; first ??= t; } }; yield return new WaitUntil(() => app.Net.Ready); if (app.Net.World.Sector != SectorId.JerseyReef) app.Net.Travel(SectorId.JerseyReef); yield return Until(() => app.Net.World.Sector == SectorId.JerseyReef && !app.Loading && app.Rig != null, 60); yield return new WaitForSecondsRealtime(6);
+            bool on = R is { On: true }; if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-oldreef") >= 0) { yield return Frames("older fishing, on deck", 12); Debug.Log("[LVN] reef test done: only the frame rate"); Application.Quit(); yield break; }
+            Check("the new fishing runs", on); if (!on) { Debug.Log($"[LVN] reef test done: {passed} passed, {failed} failed, {errors} errors, {first}"); Application.Quit(); yield break; }
+            void Face(float deck) { P.Yaw = P.Heading = P.Boat.transform.eulerAngles.y + deck; } Face(90); P.Pitch = 8; yield return new WaitForSecondsRealtime(1); yield return Picture("reef_rest"); Hands(false, true); yield return new WaitForSecondsRealtime(1); yield return Picture("reef_raised"); float high = P.RodTurn.eulerAngles.x; Hands(false, false); Hold(Key.LeftCtrl, true); yield return new WaitForSecondsRealtime(1); yield return Picture("reef_lowered"); Hold(Key.LeftCtrl, false); float low = P.RodTurn.eulerAngles.x; Check($"the rod goes from {360 - low:0} to {360 - high:0} degrees", 360 - high > 70 && 360 - low < 20);
+            yield return Frames("on deck, rig at the rod", 8);
+            // Down to the bottom.
+            Hands(true, false); yield return new WaitForSecondsRealtime(.2f); Hands(false, false); float t0 = Time.time; yield return Until(() => Rod.OnBottom, 40); Check($"the rig is on the bottom at {-Rod.Sinker.y * 3.281f:0} ft after {Time.time - t0:0} s", Rod.OnBottom); yield return new WaitForSecondsRealtime(2); yield return Picture("reef_bottom");
+            var sea = R.Sim.Sea; float seen = 0; for (int i = 0; i < 60; i++) { yield return null; Vector3 p = P.Boat.transform.position; seen = Mathf.Max(seen, Mathf.Abs(sea.Sample(p.x + 3, p.z, R.Sim.Time + R.Sim.Behind).Height - app.Rig.Height(p.x + 3, p.z))); } Check($"line and net meet the drawn water within {seen * 100:0.0} cm", seen < .12f);
+            yield return Frames("rig on the bottom, sonar on", 8); float with = frame; if (R.Sim.Screen != null) { foreach (var v in new[] { SonarView.Chirp2D, SonarView.DownScan }) R.Sim.Screen.SetView(v, false); yield return Frames("the same without sonar", 8); Debug.Log($"[LVN] reef: the sonar costs {with - frame:0.00} ms a frame"); foreach (var v in new[] { SonarView.Chirp2D, SonarView.DownScan }) R.Sim.Screen.SetView(v, true); }
+            yield return Tap(Key.C); yield return new WaitForSecondsRealtime(1.5f); Check("the big Lure Cam opens", P.LureCam); yield return Picture("reef_lurecam");
+            // A few hungry flounder beside the bait, so that the test doesn't have to wait for luck. Whether one bites is still its own decision.
+            Vector3 bait = Rod.Bait; for (int i = 0; i < 6; i++) { float a = i * 1.05f; R.Sim.Fish.Add(FishSpecies.SummerFlounder, 1.2f + .2f * i, new float3(bait.x + 1.6f * Mathf.Cos(a), bait.y, bait.z + 1.6f * Mathf.Sin(a)), (uint)(77 + i)); }
+            bool hooked = false; float began = Time.time; int bites = 0; while (!hooked && Time.time - began < 180)
+            {
+                yield return Until(() => Rod.Fight.Fish.Contact is HookContact.Mouthed or HookContact.Hooked, 25); if (Rod.State != RigState.Out) break; if (Rod.Fight.Fish.Contact is not (HookContact.Mouthed or HookContact.Hooked)) { Hands(false, true); yield return new WaitForSecondsRealtime(.35f); Hands(false, false); continue; }
+                bites++; if (bites == 1) yield return Picture("reef_bite"); yield return new WaitForSecondsRealtime(1.1f); Hands(true, true); yield return Until(() => Rod.Fight.Fish.Contact == HookContact.Hooked, 2.5f); hooked = Rod.Fight.Fish.Contact == HookContact.Hooked; Hands(false, false); if (!hooked && Rod.State == RigState.Out) { yield return Until(() => Rod.OnBottom, 15); }
+            }
+            Check($"a fish is on after {Time.time - began:0} s and {bites} bites", hooked); if (P.LureCam) yield return Tap(Key.C);
+            // The fight: wind while the pull allows it, and lead the head to the surface.
+            began = Time.time; bool pictured = false; HookedView f = default; bool On() => R.Sim.Fish.TryGetCatch(app.Net.Id, out f) && f.Contact == HookContact.Hooked;
+            while (hooked && On() && R.Caught == null && Time.time - began < 240 && !(Rod.LineOut < 3.6 && f.Mouth.y > -.9f)) { Vector3 to = (Vector3)f.Mouth - P.Pos; P.Yaw = P.Heading = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg; Hands(Rod.TensionN < 24, Rod.LineOut < 4 && f.Mouth.y < -.6f); if (!pictured && Time.time - began > 6) { pictured = true; yield return Picture("reef_fight"); } yield return null; }
+            Check($"the fish is beside the boat after {Time.time - began:0} s, {Rod.LineOut:0.0} m of line", hooked && On());
+            // The net, as a hand with a mouse would move it.
+            Hold(Key.F, true); yield return null; float lifting = 0, nettime = Time.time; bool netpic = false, bagpic = false; float cost0 = 0; int costN = 0;
+            while (hooked && On() && R.Caught == null && Time.time - nettime < 120)
+            {
+                var wish = R.NetWish; Vector3 r3 = Quaternion.Euler(0, P.Heading, 0) * Vector3.right, a3 = Quaternion.Euler(0, P.Heading, 0) * Vector3.forward, to = (Vector3)f.Middle - P.Pos; Vector2 off = new(Vector3.Dot(to, r3) - wish.Side, Vector3.Dot(to, a3) - wish.Out); bool have = R.Sim.Net.TryGetNet(app.Net.Id, out var n), over = have && math.length((f.Middle - n.Hoop).xz) < .22f && Mathf.Min(f.Mouth.y, f.Middle.y) > n.Hoop.y; if (over) lifting = .8f; lifting -= Time.deltaTime;
+                Hands(lifting > 0 || f.Hold.Any, f.Mouth.y < -.25f, Vector2.ClampMagnitude(off / NetHands.MetresPerPixel * .3f, 40)); Hold(Key.LeftCtrl, f.Mouth.y > .05f && !f.Hold.Any); cost0 += Time.unscaledDeltaTime; costN++; if (!netpic && Time.time - nettime > 1.2f) { netpic = true; yield return Picture("reef_net"); } if (!bagpic && f.Hold.Any) { bagpic = true; yield return Picture("reef_bag"); } yield return null;
+            }
+            Debug.Log($"[LVN] reef frames, net in hand: {cost0 * 1000 / Mathf.Max(1, costN):0.0} ms"); Check($"the fish is in the boat after {Time.time - nettime:0} s with the net", R.Caught != null); Hold(Key.F, false); Hold(Key.LeftCtrl, false); Hands(false, false);
+            if (R.Caught != null) { int log = app.Net.Profile.Logbook.Count; yield return new WaitForSecondsRealtime(2.5f); Check("the catch screen is up", app.Net.Self.State == AnglerState.TrophyReveal && P.Reveal != null); yield return Picture("reef_catch"); yield return Tap(Key.K); yield return Until(() => app.Net.Profile.Logbook.Count > log, 6); Check("the catch is in the logbook", app.Net.Profile.Logbook.Count > log); yield return new WaitForSecondsRealtime(1); Check("the rod is ready again", app.Net.Self.State == AnglerState.Idle && Rod.State == RigState.AtRod); }
+            yield return Tap(Key.Y); yield return new WaitForSecondsRealtime(1); yield return Picture("reef_replay"); yield return Tap(Key.Y); if (Rod.State != RigState.AtRod) { Hold(Key.Q, true); yield return new WaitForSecondsRealtime(1.2f); Hold(Key.Q, false); }
+            yield return Frames("on deck again", 8); yield return new WaitForSecondsRealtime(32); Check($"no errors in the log ({errors}{(first != null ? ": " + first : "")})", errors == 0); Debug.Log($"[LVN] reef test done: {passed} passed, {failed} failed"); Application.Quit();
+        }
+    }
+}

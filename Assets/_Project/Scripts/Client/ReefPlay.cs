@@ -36,6 +36,8 @@ namespace Leviathan.Client
         public FishState? Caught => caught != null ? shown : null;
         /// <summary>The player holds the landing net: the mouse moves the hoop, not the view.</summary>
         public bool NetInHand => On && netHands.Now.Held;
+        /// <summary>Where the hands want the net to be.</summary>
+        public NetInput NetWish => netHands.Now;
         public TackleSim Rod => Sim.Rods.Find(me);
         public double ClockSeconds => app.Net.World.ClockSeconds; public WeatherState Weather => app.Net.World.Weather;
 

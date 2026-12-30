@@ -22,7 +22,7 @@ namespace Leviathan.Tests
         public SonarWorld(int n, float texel, Func<float, float, float> height, Func<float, float, SubstrateId> bottom)
         {
             var h = new float[n * n]; var g = new byte[n * n]; float half = (n - 1) * texel / 2; for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) { h[j * n + i] = height(i * texel - half, j * texel - half); g[j * n + i] = (byte)bottom(i * texel - half, j * texel - half); }
-            DepthM = -h[n * n / 2]; bed = new Texture2D(n, n, TextureFormat.RFloat, false, true); bed.SetPixelData(h, 0); bed.Apply(false, false); ground = new Texture2D(n, n, GraphicsFormat.R8_UInt, TextureCreationFlags.None); ground.SetPixelData(g, 0); ground.Apply(false, false);
+            DepthM = -h[n * n / 2]; bed = new Texture2D(n, n, TextureFormat.RFloat, false, true); bed.SetPixelData(h, 0); bed.Apply(false, false); ground = new Texture2D(n, n, GraphicsFormat.R8_UNorm, TextureCreationFlags.None); ground.SetPixelData(g, 0); ground.Apply(false, false);
             constants = new GraphicsBuffer(GraphicsBuffer.Target.Constant, 1, WaterGpuConstants.SizeInBytes); constants.SetData(new[] { new WaterGpuConstants { MapOrigin = new float2(-half, -half), MapSize = 2 * half, MapTexel = texel } });
             Shader.SetGlobalTexture("_LvnBedHeight", bed); Shader.SetGlobalTexture("_LvnSubstrate", ground); Shader.SetGlobalConstantBuffer("LvnWater", constants, 0, WaterGpuConstants.SizeInBytes);
             Sonar = new SonarModule(this, this, Program); sources = new IAcousticProxySource[] { this };

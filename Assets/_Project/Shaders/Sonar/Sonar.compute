@@ -112,7 +112,7 @@ void MeetBed(float3 o, float3 d, inout Hit hit)
     float fall = max(0.02, length(d.xz) - d.y), t = 0, gap = 1; float2 slope = 0; float3 p = o;
     [loop] for (int i = 0; i < 48; i++) { p = o + d * t; gap = p.y - BedAt(p.xz, slope); if (abs(gap) < 0.002 || t > hit.t) break; t += gap / fall; if (t < 0) return; }
     if (t >= hit.t || abs(gap) > 0.05) return;
-    uint w, h; _LvnSubstrate.GetDimensions(w, h); int2 q = clamp((int2)((p.xz - _LvnMapOrigin) / _LvnMapTexel + 0.5), 0, int2(w, h) - 1); float4 g = _Ground[min(_LvnSubstrate.Load(int3(q, 0)), 8u)];
+    uint w, h; _LvnSubstrate.GetDimensions(w, h); int2 q = clamp((int2)((p.xz - _LvnMapOrigin) / _LvnMapTexel + 0.5), 0, int2(w, h) - 1); float4 g = _Ground[min(LvnSubstrateAt(q), 8u)];
     hit.t = t; hit.n = normalize(float3(-slope.x, 1, -slope.y)); hit.reflection = g.x; hit.rough = g.y; hit.body = -1;
 }
 
