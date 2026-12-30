@@ -63,6 +63,16 @@ namespace Leviathan.Client
             Debug.Log($"[LVN] reef test done: {n} flounder"); Application.Quit();
         }
 
+        /// <summary>-boatlook: photographs the player's boat from outside and from the wheel, there also straight through the windshield. All places in the boat's own measures.</summary>
+        IEnumerator BoatLook()
+        {
+            app.HudOn = false; var boat = P.Boat.transform; var target = new GameObject("Boat picture target").transform; target.SetParent(boat, false);
+            foreach (var (name, eye, at) in new[] { ("quarter", new Vector3(6.5f, 3.2f, -9.5f), new Vector3(0, .9f, -1)), ("side", new Vector3(11, 1.6f, 0), new Vector3(0, .9f, 0)), ("bow", new Vector3(3.6f, 1.0f, 8.0f), new Vector3(0, .5f, 3.4f)), ("stem", new Vector3(1.7f, .7f, 5.4f), new Vector3(0, .15f, 3.7f)), ("engines", new Vector3(2.0f, 1.8f, -8.0f), new Vector3(0, .5f, -5.6f)), ("deck", new Vector3(.2f, 2.5f, -4.4f), new Vector3(0, 1.3f, 0)), ("wheel", new Vector3(.17f, 2.28f, -1.05f), new Vector3(0, 1.35f, -.1f)), ("windshield", new Vector3(.0f, 2.05f, -.80f), new Vector3(0, 1.85f, 4)), ("far", new Vector3(30, 5, -30), new Vector3(0, .8f, 0)) })
+            {
+                target.localPosition = at; for (float t = 0; t < 1.4f; t += Time.deltaTime) { from = boat.TransformVector(eye - at); watched = target; yield return null; } from = boat.TransformVector(eye - at); yield return Picture("boat_" + name);
+            }
+            watched = null; Debug.Log("[LVN] reef test done: the boat"); Application.Quit();
+        }
         /// <summary>A quick series of pictures. They are kept in memory and saved at the end: saving each at once would hold up the very movement that is being filmed.</summary>
         IEnumerator Film(string n, int count, float every)
         {
@@ -123,6 +133,7 @@ namespace Leviathan.Client
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-reefperf") >= 0) { yield return new WaitForSecondsRealtime(45); yield return Frames("everybody fishing", 65); Debug.Log("[LVN] reef test done: only the costs"); Application.Quit(); yield break; }
             { var a = System.Environment.GetCommandLineArgs(); int i = System.Array.IndexOf(a, "-armlook"); if (i >= 0) { yield return Arms(a[i + 1]); yield break; } }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-fishlook") >= 0) { yield return FishLook(); yield break; }
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-boatlook") >= 0) { yield return BoatLook(); yield break; }
             if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-swimlook") >= 0) { yield return SwimLook(); yield break; }
             Check("the new fishing runs", on); if (!on) { Debug.Log($"[LVN] reef test done: {passed} passed, {failed} failed, {errors} errors, {first}"); Application.Quit(); yield break; }
             void Face(float deck) { P.Yaw = P.Heading = P.Boat.transform.eulerAngles.y + deck; } Face(90); P.Pitch = 8; yield return new WaitForSecondsRealtime(1); for (int i = 0; i < 6; i++) { Face(i % 2 == 0 ? -60 : 90); yield return new WaitForSecondsRealtime(.45f); } Check("a quick turn does not fling the rig off", !Rod.SinkerGone && Rod.State == RigState.AtRod); yield return new WaitForSecondsRealtime(1); yield return Picture("reef_rest"); Hands(false, true); yield return new WaitForSecondsRealtime(1); yield return Picture("reef_raised"); float high = P.RodTurn.eulerAngles.x; Hands(false, false); Hold(Key.LeftCtrl, true); yield return new WaitForSecondsRealtime(1); yield return Picture("reef_lowered"); Hold(Key.LeftCtrl, false); float low = P.RodTurn.eulerAngles.x; P.Pitch = 34; yield return new WaitForSecondsRealtime(.6f); yield return Picture("reef_lookdown"); P.Pitch = 8; Check($"the rod goes from {360 - low:0} to {360 - high:0} degrees", 360 - high > 70 && 360 - low < 20);

@@ -12,7 +12,7 @@ namespace Leviathan.Client
         public static string Name(string[] args)
         {
             bool Has(string s) => Array.IndexOf(args, s) >= 0;
-            if (Has("-reeftest")) return Has("-armlook") ? "pictures of the hands with every fish" : Has("-swimlook") ? "films of flounder swimming and startled" : Has("-fishlook") ? "pictures of fish and baits from close up" : Has("-reefperf") ? "how fast the game runs with everybody fishing" : Has("-oldreef") ? "how fast the older fishing runs" : Has("-smallcam") ? "a whole fishing trip with the small camera" : "a whole fishing trip with the big camera";
+            if (Has("-reeftest")) return Has("-armlook") ? "pictures of the hands with every fish" : Has("-boatlook") ? "pictures of the boat" : Has("-swimlook") ? "films of flounder swimming and startled" : Has("-fishlook") ? "pictures of fish and baits from close up" : Has("-reefperf") ? "how fast the game runs with everybody fishing" : Has("-oldreef") ? "how fast the older fishing runs" : Has("-smallcam") ? "a whole fishing trip with the small camera" : "a whole fishing trip with the big camera";
             return Has("-shots") ? "pictures of the places" : Has("-bodytest") ? "walking and swimming" : Has("-menutest") ? "the menus" : Has("-talktest") ? "talking at the marina" : Has("-motiontest") ? "smooth movement" : Has("-stereotest") ? "the boat stereo" : null;
         }
         /// <summary>Called every frame until the window is there.</summary>
