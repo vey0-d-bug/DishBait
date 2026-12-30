@@ -67,6 +67,25 @@ namespace Leviathan.Client
             AnglerState.TrophyReveal => "[K] Keep|[L] Catch & Release", AnglerState.Fighting => "[LMB] Reel|[RMB] Raise rod|[Ctrl] Lower|[R] Drag|[F] Net|[Q] Hold: Let go", AnglerState.Idle => "[LMB] Drop rig" + Boat(app.Player.Boat) + "|[Y] Last cast|[Tab] Tackle|[M] Map",
             _ => app.Player.LureCam ? "[Mouse] Look round|[Wheel] Zoom|[LMB] Slow reel|[RMB] Raise rod|[C] Back to rod" : "[LMB] Reel|[RMB] Raise / Strike|[Ctrl] Lower|[Q] Reset|[C] Lure-Cam|[X] Anchor"
         });
+        /// <summary>The list of every key that works right now, at the left edge. It stays up until F1 puts it away, and the choice is remembered.</summary>
+        public static bool KeyList { get => PlayerPrefs.GetInt("hud.keylist", 1) == 1; set => PlayerPrefs.SetInt("hud.keylist", value ? 1 : 0); }
+        VisualElement keyList; string listed = "";
+        void AllKeys(AnglerState state)
+        {
+            if (keyList == null) keyList = Box<VisualElement>(hud, 52, 372, null, null, 326, null, s => { GlassBox(s); s.paddingLeft = 16; s.paddingRight = 10; s.paddingTop = 9; s.paddingBottom = 9; });
+            bool on = KeyList; keyList.style.display = on ? DisplayStyle.Flex : DisplayStyle.None; if (!on) return; bool reef = app.Reef is { On: true }, net = reef && app.Reef.NetInHand, cam = app.Player.LureCam, drops = reef || app.Net.Profile.Gear.ReelDef.Drops; var b = app.Player.Boat;
+            string s = state switch
+            {
+                AnglerState.TrophyReveal => "[K] Keep and sell\n[L] Catch & Release",
+                _ when net => "[Mouse] Move the net\n[LMB] Lift the net\n[RMB] Raise rod|[Ctrl] Lower\n[F] Let go: Put net down",
+                AnglerState.Fighting or AnglerState.HookSet => "[LMB] Reel\n[RMB] Raise rod" + (reef ? "|[Ctrl] Lower" : "") + "\n[R] More drag|[Shift R] Less" + (reef ? "\n[F] Hold: Net, fish by the boat" : "") + "\n[Q] Hold: Let the fish go",
+                AnglerState.Idle => (drops ? "[LMB] Drop rig" : "[LMB] Hold and let go: Cast") + (reef ? "|[Y] Last cast" : ""),
+                _ => (cam ? "[LMB] Slow reel" : "[LMB] Reel") + "\n[RMB] Raise / Strike" + (reef ? "|[Ctrl] Lower" : "") + "\n[R] More drag|[Shift R] Less\n[Q] Reset line"
+            };
+            if (state != AnglerState.TrophyReveal && !net) s += (state == AnglerState.Idle ? "" : cam ? "\n[C] Back to rod|[Wheel] Zoom" : "\n[C] Big Lure-Cam|[P] Small") + "\n[WASD] Walk|[Shift] Run" + (state == AnglerState.Idle ? "\n[Space] Jump|[E] Talk" : "") + (b == null ? "" : (b.Anchor is Core.AnchorState.Up or Core.AnchorState.Rising ? "\n[Arrows] Drive|[X] Anchor" : "\n[X] Haul anchor, then drive") + (b.Tied ? "\n[T] Cast off" : b.FriendNear ? "\n[T] Tie up" : "") + "\n[B] Stereo|[N] Next song\n[+] [-] Stereo volume");
+            s += "\n[V] View|[Tab] Tackle|[M] Map\n[Esc] Menu and sound\n[H] Hide all|[F1] Hide this list"; if (s == listed) return; listed = s; keyList.Clear();
+            foreach (var line in s.Split('\n')) { var r = Row(keyList); r.style.height = 23; foreach (var k in line.Split('|')) { int i = k.LastIndexOf(']') + 1; Text(r, k[..i], 15.5f, Ink, true); var t = Text(r, k[i..].Trim(), 15.5f, Ink); t.style.marginLeft = 5; t.style.marginRight = 11; } }
+        }
         public void Note(string s, float sec = 2.5f) { note.text = s; noteT = sec; }
         public void Banner(string s) { bannerText.text = s; banner.visible = true; bannerT = 7; }
         public void Show(bool on) => hud.visible = on;
@@ -81,7 +100,7 @@ namespace Leviathan.Client
             string fs = n.Feed.Count + (n.Feed.Count > 0 ? n.Feed[^1].Angler + n.Feed[^1].Kg : ""); if (fs != feedSig) { feedSig = fs; feedBox.Clear(); Text(feedBox, "RECENT CATCHES:", 16, Dim).style.marginBottom = 3; for (int i = n.Feed.Count - 1; i >= Mathf.Max(0, n.Feed.Count - 4); i--) { var c = n.Feed[i]; var l = Text(feedBox, $"{c.Angler} caught {c.Kg:0.0} kg {Species.Get(c.Species).Name}", 14.2f, Ink); l.style.whiteSpace = WhiteSpace.NoWrap; l.style.overflow = Overflow.Hidden; } if (n.Feed.Count == 0) Text(feedBox, "No catches yet", 15.5f, Ink); }
             float under = bed != null ? bed.DepthAt(sonarAt.x, sonarAt.z) : 0; bool feet = w.Sector == SectorId.JerseyReef; string D(float m) => feet ? $"{m * 3.2808f:0} ft" : $"{m:0.0}m"; sonarDepth.text = D(under); thermo.text = $"THERMO {D(w.ThermoDepth)}"; depth.text = $"{(s.OnBottom && s.LureWet ? "BOTTOM" : "LINE DEPTH")}: {D(s.LineDepth)}"; if (bed != null) sonar.Set(bed, sonarAt, heading, echoes, w.ThermoDepth, s.LureWet ? s.LineDepth : -1, Vector3.Dot(s.Lure - sonarAt, heading));
             string spot = under > 60 ? "ABYSSAL TROUGH" : under > 20 ? "DEEP POOL" : under > 6 ? "DROP-OFF" : under > .5f ? "SHALLOWS" : "SHORE"; compassNote.text = $"{spot} [{Vector3.Distance(camPos, s.Lure):0}m]  ·  O₂ {w.OxygenSurface:0.0} mg/l  ·  {w.Weather.Pressure:0} hPa";
-            ReefHud(); Drift(app.Player.Boat); LureFrame(s, w.Sector == SectorId.JerseyReef); if (app.Reef is { On: true } reef) ReefKeys(reef, s.State); else Keys(s.State switch { AnglerState.Fighting => "[LMB] Reel|[RMB] Pump Rod|[R] Drag|[C] Lure-Cam|[Q] Hold: Let go", AnglerState.BiteAlert => "[RMB] STRIKE NOW", AnglerState.LureInWater => app.Player.LureCam ? "[Mouse] Look round|[Wheel] Zoom|[LMB] Slow reel|[RMB] Strike|[C] Back to rod" : "[LMB] Reel|[RMB] Jig / Strike|[Q] Reset Line|[C] Big Lure-Cam" + Boat(app.Player.Boat), AnglerState.TrophyReveal => "[K] Keep|[L] Catch & Release", _ => n.Profile.Gear.ReelDef.Drops ? "[LMB] Drop rig" + Boat(app.Player.Boat) + "|[Tab] Tackle|[M] Map" : "[LMB] Cast" + Boat(app.Player.Boat) + "|[Space] Jump|[Tab] Tackle|[M] Map" });
+            ReefHud(); AllKeys(s.State); Drift(app.Player.Boat); LureFrame(s, w.Sector == SectorId.JerseyReef); if (app.Reef is { On: true } reef) ReefKeys(reef, s.State); else Keys(s.State switch { AnglerState.Fighting => "[LMB] Reel|[RMB] Pump Rod|[R] Drag|[C] Lure-Cam|[Q] Hold: Let go", AnglerState.BiteAlert => "[RMB] STRIKE NOW", AnglerState.LureInWater => app.Player.LureCam ? "[Mouse] Look round|[Wheel] Zoom|[LMB] Slow reel|[RMB] Strike|[C] Back to rod" : "[LMB] Reel|[RMB] Jig / Strike|[Q] Reset Line|[C] Big Lure-Cam" + Boat(app.Player.Boat), AnglerState.TrophyReveal => "[K] Keep|[L] Catch & Release", _ => n.Profile.Gear.ReelDef.Drops ? "[LMB] Drop rig" + Boat(app.Player.Boat) + "|[Tab] Tackle|[M] Map" : "[LMB] Cast" + Boat(app.Player.Boat) + "|[Space] Jump|[Tab] Tackle|[M] Map" });
             if (atlas.visible) TickAtlas(n); if (bench.visible) TickBench(n);
         }
 
