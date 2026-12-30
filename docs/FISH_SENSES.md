@@ -376,4 +376,20 @@ With the old way of turning, over the nose, fewer snaps were lost to the jerk (h
 
 A netted fish sometimes moved 13 to 14 cm in a sixtieth of a second: 8 of 276 fights. Two causes, both in the mesh. A fish that lay folded in the bag was moved out of the mesh gently for 0.15 s and then put right all at once; now it is always moved no faster than 2.5 m/s on top of the net's own speed. And the mesh threw it back like steel, so that it bounced about in the bag at up to 10 m/s; now the mesh swallows most of the swing (`SpineInput.Swallow` [E]). 276 fights: no jump. 24 landings of 0.6 to 3 kg: no part more than 3 cm outside the bag, before in 3 frames.
 
-Known, not changed: a fish in the water beside the net can shoot off at 11 to 12 m/s for a tenth of a second. Seen in two different fights over several rounds of 227. The one that was traced had fallen back from 0.7 m up, with a slack line and no net near it, and the push came from the water's forces on its body.
+### Fish that shot off when they fell back in
+
+A fish that dropped back into the water could shoot off at 11 to 16 m/s for a moment. Dropping fish without rod or net showed it: 400 drops a kind in random positions with some muscle work made 52 flounder and 65 skates faster than their fall allows. Sea bass, dogfish and bluefish never did it.
+
+Cause: water that has to move aside joins a body part's inertia when the part gets wet, but nothing slowed the part down for it, so the motion of that water was free. `Spine.Sub` now gives a part that is diving in the force that gets the water moving (only while the part is partly wet, so a fish under water moves exactly as before). `SpineTests.AFishThatFallsInDoesntComeOutFaster` checks it.
+
+| | before | after |
+|---|---|---|
+| 400 swimming flounder / skates dropped in, faster than the fall allows | 52 / 65 | 0 / 0 |
+| 400 limp flounder / skates | 14 / 8 | 0 / 2 (those two reach 2.6 to 4.1 m/s) |
+| 24 flounder trips: bites, hooked | 26, 21 | 26, 21 |
+| 120 whole fights, landed | 119 | 119 |
+| middle fight: flounder 1 kg, flounder 2.5 kg, sea bass, dogfish, skate, bluefish | 28, 47, 16, 31, 79.5, 18.5 s | 26, 46, 16, 30, 79, 18 s |
+| 227 net fights at close range: landed, middle, mean, slowest tenth from | 227, 35.2, 36.0, 48.0 s | 227, 35.8, 37.7, 52.6 s |
+| time for a fish (cloud, no Burst) | about 0.035 ms a step | the same |
+
+Known, not changed: a flounder thrashing in the lifted net, fully out of the water, can reach 6 to 7 m/s for a moment (2 of 227). It stays in the net.
