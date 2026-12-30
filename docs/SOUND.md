@@ -1,0 +1,38 @@
+# Sound
+
+All sounds are recordings in the public domain, cut by `Tools/sound/build_sounds.py`. Sources and licenses: [CREDITS.md](../Assets/_Project/Audio/CREDITS.md). The game still starts muted; the Esc menu or `-sound` turns the sound on.
+
+## Who plays what
+
+| Part | Plays | Driven by |
+|---|---|---|
+| `Feel/SoundSynth.cs` | Drag clicks, reel, sinker entering the water, net, fish against the hull | The 240 Hz simulation. Each drag click starts at the sample where the spool passes the next click. The reel recording follows the spool's speed. |
+| `Client/SeaSound.cs` | Outboard, bow wave, slaps on the hull, of the five nearest boats | Speed and throttle. A slap sounds when the sea really rises against the bow or a side, and harder when it rises faster. |
+| `Client/AudioDirector.cs` | Wind, rain, swell, surf, underwater, gulls and terns, steps, splashes, thunder | Weather, hour, place, and what happens in the game. A far sound arrives late, at 343 m/s. Under water the air goes dull and the hydrophone recording takes over. |
+
+The rules that can be tested without Unity are in `Core/SoundLogic.cs`. `Feel/Takes.cs` holds the recordings as plain samples for the simulation; without them `SoundSynth` makes its older synthetic sounds.
+
+A name ending in a number is one take of a family: `Audio.At("Splash", ...)` picks one of `Splash0` to `Splash3`, never the same twice in a row, at a slightly different pitch.
+
+## Joining
+
+1. Merge `sound-design`. It sits on `fifth-reef`.
+2. `AudioForge` is gone. `Generated/Audio` in an old checkout is unused and can be deleted.
+3. Run the build step that fills `GameAssets`. The old asset bank points at the old sounds. The step stops with an error if recordings are missing.
+
+## Checked, and not checked
+
+- `Tools/soundtests/run.sh`: 65 tests of the rules and the simulation's sound, outside Unity.
+- All scripts were compared before and after against Unity 2021.3 libraries: no new compile errors. HDRP and the Input System were not there, so this doesn't replace a compile in Unity 7.
+- Not done: compiled in Unity 7, run in the game, or listened to in the game. Levels were set by measurement and need an ear.
+
+## To check in Unity
+
+- [ ] Compiles, and the tests pass.
+- [ ] The log has no line `[LVN] sound: ... can't be read`. If it does, the reef falls back to the synthetic sounds.
+- [ ] Drag clicks are single clicks at slow slip and a buzz in a fast run, and are heard once, not twice.
+- [ ] The engine follows the throttle without steps between the three recordings.
+- [ ] Hull slaps fit what the boat does in a chop, and are not too many.
+- [ ] Wind doesn't drown the drag. Going under water and coming up sounds right.
+- [ ] Frame time with sound on against muted.
+- [ ] Our boat has four-stroke outboards; the engine recordings are of other outboards and a fishing boat.

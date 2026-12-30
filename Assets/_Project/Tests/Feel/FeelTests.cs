@@ -163,6 +163,26 @@ namespace Leviathan.Tests
         // ---- the spool
         static Func<int, TactileTelemetryFrame> Reel(Func<double, TactileTelemetryFrame> at) => i => { var f = at(i / 240.0); f.Time = i / 240.0; return f; };
         static float[] Ear(SoundSynth s, float rpm, int steps, GearFeel gear) { var o = new List<float>(); var b = new float[400]; for (int i = 0; i < steps; i++) { s.Render(default, new TouchLevels { SpoolRpm = rpm }, gear, 0, 0, 0, false, b); for (int k = 0; k < 400; k += 2) o.Add(b[k]); } return o.ToArray(); }
+        // ---- recordings
+        static float[] Tone(float hz, int n) => Enumerable.Range(0, n).Select(i => (float)Math.Sin(2 * Math.PI * hz * i / 48000) * .5f).ToArray();
+        static Takes Recorded() { var t = new Takes(); t.Set(Take.DragClick, Enumerable.Range(0, 200).Select(i => i == 0 ? 1f : 0f).ToArray()); t.Set(Take.Splash, Tone(700, 9600)); t.Set(Take.Plop, Tone(1900, 9600)); t.SetReel(Tone(500, 48000)); return t; }
+        [Test] public void EveryClickOfTheDragPlaysOneRecording()
+        {
+            var s = new SoundSynth { Takes = Recorded() }; var b = new float[400]; int heard = 0; for (int i = 0; i < 240; i++) { s.Render(i % 4 == 0 ? new[] { new Cue { Kind = CueKind.DragClick, Strength = 1, Offset = .5f } } : default, default, GearFeel.Default, 0, 0, 0, false, b); if (i < 40) continue; for (int k = 0; k < 400; k += 2) if (Math.Abs(b[k]) > .1f) { heard++; if (i % 4 == 0) Assert.That(k / 2, Is.EqualTo(100), "at its own sample"); } } Assert.That(heard, Is.EqualTo(50));
+        }
+        [Test] public void TheRecordedReelTurnsWithTheSpool()
+        {
+            float[] Turn(float rpm) => Ear(new SoundSynth { Takes = Recorded() }, rpm, 96, GearFeel.Default).Skip(9600).ToArray(); double Hz(float rpm) => Loudest(Turn(rpm), 100, 1600);
+            Assert.That(Hz(Takes.ReelRpm), Is.EqualTo(500).Within(15)); Assert.That(Hz(-1400), Is.GreaterThan(Hz(-Takes.ReelRpm) * 1.4)); Assert.That(Rms(Turn(-420)), Is.GreaterThan(.02), "winding in is heard"); Assert.That(Rms(Turn(0)), Is.Zero);
+            var s = new SoundSynth { Takes = Recorded() }; Ear(s, 900, 96, GearFeel.Default); var stop = Ear(s, 0, 96, GearFeel.Default); double jump = 0; for (int i = 1; i < stop.Length; i++) jump = Math.Max(jump, Math.Abs(stop[i] - stop[i - 1])); Assert.That(jump, Is.LessThan(.1), "it ends without a click"); Assert.That(Rms(stop.Skip(9600)), Is.LessThan(1e-3));
+        }
+        [Test] public void ASinkerPlopsAndANetSplashes()
+        {
+            double Heard(SourceTag from) { var s = new SoundSynth { Takes = Recorded() }; s.Hear(new AcousticImpulseEvent { Origin = new float3(3, 0, 0), Type = ImpulseType.Splashdown, SplDb = 165, FreqHzBand = new float2(200, 2000), DurationSeconds = .1f, Source = from }, new Ears { Position = new float3(0, 2, 0), Rotation = Ahead }); return Loudest(Ear(s, 0, 40, GearFeel.Default), 300, 2600); }
+            Assert.That(Heard(SourceTag.Tackle), Is.EqualTo(1900).Within(130)); Assert.That(Heard(default), Is.EqualTo(770).Within(60));
+        }
+        [Test] public void ManyRecordingsAtOnceStayWithinBounds() { var s = new SoundSynth { Takes = Recorded() }; var ears = new Ears { Position = new float3(0, 2, 0), Rotation = Ahead }; for (int i = 0; i < 200; i++) s.Hear(new AcousticImpulseEvent { Origin = new float3(1, 0, 0), Type = ImpulseType.Splashdown, SplDb = 190, FreqHzBand = new float2(200, 2000), DurationSeconds = .1f }, ears); Assert.That(Ear(s, 9000, 60, GearFeel.Default).Max(Math.Abs), Is.LessThanOrEqualTo(1)); }
+
         [Test] public void TheWhineFollowsTheSpool()
         {
             foreach (float rpm in new[] { 1100f, 6000f, 15000f }) { double want = rpm / 60 * GearFeel.Default.WhinePerTurn; var x = Ear(new SoundSynth(), rpm, 72, GearFeel.Default).Skip(4800).ToArray(); Assert.That(Loudest(x, want * .5, want * 1.5), Is.EqualTo(want).Within(want * .03)); }

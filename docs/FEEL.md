@@ -39,7 +39,7 @@ Nothing here changes the mute at start: the sound goes through the game's listen
 
 ## Old code this replaces
 
-- `AudioDirector`: the `DragClicks` and `ReelTurn` loops. Left on, drag clicks sound twice.
+- `AudioDirector`: its `DragRun` and `ReelTurn` loops stay silent on the reef. Left on, drag clicks sound twice. The simulation plays recordings now, see [SOUND.md](SOUND.md).
 - Any direct `SetMotorSpeeds` call. On a DualSense by USB it switches fine vibration off.
 - The mouse and keyboard reel values in `PlayerControls`, which go through `ReelHands` instead.
 

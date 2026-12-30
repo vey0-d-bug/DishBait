@@ -46,7 +46,7 @@ namespace Leviathan.Client
         public ReefPlay(App a, Bathymetry seabed)
         {
             app = a; bed = seabed; me = a.Net.Id; root = new GameObject("Reef simulation").transform; UnityEngine.Object.DontDestroyOnLoad(root.gameObject);
-            Sim = new ReefSim(bed, this, a.Net.SeaSeed, a.Assets.Sonar, Helpers) { LocalAngler = me }; gpu = new WaterGpu(Sim.Sea); devices = FeelDevices.Create(Sim.Feel); Sim.Feel.Angler = me;
+            Sim = new ReefSim(bed, this, a.Net.SeaSeed, a.Assets.Sonar, Helpers) { LocalAngler = me }; gpu = new WaterGpu(Sim.Sea); devices = FeelDevices.Create(Sim.Feel); Sim.Feel.Angler = me; Sim.Feel.Sound.Takes = AudioDirector.TakesOf(a.Assets);
             if (a.Assets.HasNew("LandingNet")) { net = a.Assets.Spawn("LandingNet", root).GetComponent<LandingNetModel>(); net.Hide(); }
             Replay = new ReplayView(Sim.Feel, a.Hud.Root, "[Y] What happened?"); Panel = new FeelPanel(devices); a.Hud.AddReef(this); Sim.Net.Raised += OnNet; Sim.Net.Landed += OnLanded; Wrecks(); Stock();
         }
@@ -236,7 +236,7 @@ namespace Leviathan.Client
         {
             switch (e)
             {
-                case TackleEvent.Splash: Vector3 at = r.Sinker; at.y = 0; app.Audio.At("Plop1", at, 1); app.Ripples?.Splash(at, .16f, .075f, .5f); app.Fx.Spray(at + Vector3.up * .03f, Vector3.up * 1.7f, 26, .05f, .45f); break;
+                case TackleEvent.Splash: Vector3 at = r.Sinker; at.y = 0; /* the simulation makes the sound of it */ app.Ripples?.Splash(at, .16f, .075f, .5f); app.Fx.Spray(at + Vector3.up * .03f, Vector3.up * 1.7f, 26, .05f, .45f); break;
                 case TackleEvent.Bottom: if (open) { open = false; Say("On the bottom. Raise and lower the rod to work the bait.", 3); } break;
                 case TackleEvent.Snagged: Say("Hung up. Work the rod up and down to shake it loose, or drive back over it.", 4); break;
                 case TackleEvent.Freed: Say("It came free.", 2); break;
@@ -252,9 +252,16 @@ namespace Leviathan.Client
         public bool Biting => On && caught == null && Rod.State == RigState.Out && Rod.Fight.Fish.Contact == HookContact.Mouthed;
         void Fight(TackleSim r)
         {
-            if (Biting) Say("BITE!  Raise the rod and reel", .5f);
+            if (Biting) Say("BITE!  Raise the rod and reel", .5f); Thrash(r);
             bool on = r.State == RigState.Out && r.Fight.Fish.Contact == HookContact.Hooked; if (on && !hooked) { open = false; Say("Fish on!", 2); } hooked = on;
             if (on && r.Bait.y > -3.5f && !NetInHand && Time.time - notedAt > 25) { notedAt = Time.time; Say("Hold F for the net. Move it with the mouse, and lift with the left button.", 5); }
+        }
+        float thrash; Vector3 thrashAt;
+        /// <summary>A hooked fish at the top breaks the surface: heard, and seen as ripples and spray. The faster it moves, the harder and the more often.</summary>
+        void Thrash(TackleSim r)
+        {
+            float dt = Time.deltaTime; Vector3 at = r.Bait; float v = dt > 1e-4f ? (at - thrashAt).magnitude / dt : 0; thrashAt = at; thrash -= dt; if (!hooked || r.State != RigState.Out || thrash > 0 || v < .45f || v > 12) return; float top = Sim.Sea.Sample(at.x, at.z, Sim.Time).Height; if (at.y < top - .4f || at.y > top + .5f) return;
+            thrash = UnityEngine.Random.Range(.35f, 1.1f) / Mathf.Clamp(v, .7f, 2.2f); at.y = top; app.Audio.At("FishSplash", at, Mathf.Clamp(.3f + .3f * v, .35f, 1)); app.Ripples?.Splash(at, .22f, .05f, .7f); app.Fx.Spray(at + Vector3.up * .05f, Vector3.up * (1.2f + v * .5f), 9, .12f, .7f);
         }
         void OnNet(uint angler, LandingEvent e)
         {

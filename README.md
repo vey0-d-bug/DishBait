@@ -2,7 +2,7 @@
 
 A fishing game for Windows PC, built in Unity 7 with the High Definition Render Pipeline. Fish live in a simulated ecosystem and remember the lures that hooked them. The line, rod, drag, tide and boats run on physics, and AI anglers fish next to you.
 
-Every model, texture, landscape and sound is made by code in this repository or by our own Blender scripts. There are no bought or downloaded assets.
+Every model, texture and landscape is made by code in this repository or by our own Blender scripts. The sounds are cut from free recordings in the public domain ([credits](Assets/_Project/Audio/CREDITS.md)). There are no bought assets.
 
 ![Jersey Shore: the drift rod in hand](docs/screenshots/11_jersey_drift_outfit.png)
 

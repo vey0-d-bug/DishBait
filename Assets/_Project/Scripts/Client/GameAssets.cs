@@ -21,6 +21,13 @@ namespace Leviathan.Client
         public GameObject Prefab(string n) => (p ??= Map(Prefabs, "")).TryGetValue(HasNew(n) ? "New" + n : n, out var g) ? g : throw new ArgumentException("no prefab " + n);
         public Material Mat(string n) => (m ??= Map(Materials, "M_")).TryGetValue(n, out var g) ? g : throw new ArgumentException("no material " + n);
         public AudioClip Clip(string n) => (c ??= Map(Clips, "")).TryGetValue(n, out var g) ? g : throw new ArgumentException("no clip " + n);
+        Dictionary<string, AudioClip[]> takes;
+        /// <summary>All recordings of one sound: Gull gives Gull0, Gull1 and so on. A number at the end of the asked name is ignored.</summary>
+        public AudioClip[] Sounds(string n)
+        {
+            if (takes == null) { var d = new SortedDictionary<string, List<AudioClip>>(StringComparer.Ordinal); foreach (var x in Clips) if (x != null) { string k = x.name.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9'); if (!d.TryGetValue(k, out var l)) d[k] = l = new List<AudioClip>(); l.Add(x); } takes = new Dictionary<string, AudioClip[]>(); foreach (var (k, l) in d) { l.Sort((a, b) => string.CompareOrdinal(a.name, b.name)); takes[k] = l.ToArray(); } }
+            return takes.TryGetValue(n.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9'), out var g) ? g : throw new ArgumentException("no sound " + n);
+        }
         public GameObject Spawn(string n, Transform parent = null) { var g = Instantiate(Prefab(n), parent, false); g.name = n; return g; }
     }
 }
