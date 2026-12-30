@@ -23,6 +23,7 @@ One bottom rig on a conventional reel, for drift fishing in 20 to 40 m: rod, ree
 - Wreck plates are 5 cm thick, so every piece of line looks for the spot where it comes closest to steel (`TackleSim.Closest`), and an edge pushes the line straight across itself. Each piece has one such spot at a time.
 - Close to steel, line that moves more than 2 mm is looked up again at every step (`Follow`), not 60 times a second. A leader behind a running fish moves 4 cm in a 60th. A piece that does get inside is lifted out to the side it came from and asked again there, because inside a corner or a plate the nearest way out flips. If a new look finds it deeper than the last one, that depth is not pushed out like a spring; the surface eases back at 0.7 m/s (`Meet`). Near a joint of two pieces the push stands halfway between them (`Bend`), as with a real line running round a corner. Before this, line sank up to 6 cm into steel and was thrown out again, with false jolts of over 100 N.
 - `Follow` asks `ITackleContext.Solids` from inside a step, on the thread that solves the rod. The shapes must not change during a step.
+- Teeth: `TackleModule.Teeth(anglerId, work)` takes the newton-metres of a hooked fish's teeth sliding over the leader since the last call. They cut the piece at the hook in proportion to its area and by its material (`LineSpec.ToothWork`): 15 N m for fluorocarbon of 0.5 mm, 60 for 1 mm, about 680 for wire of 0.33 mm. The line parts when what is left can't hold the pull, or when it is cut through, with `RigLost` as usual. `TackleSim.Bitten` shows how far it is. `LineSpec.WireLeader` is ready to use; nothing in the game offers it yet.
 - The first 0.03 % of stretch in the line builds up gently, as strands bed in, instead of switching from slack to taut.
 - AI anglers use the same physics with fewer pieces (`light: true`), at the same 240 steps a second. At 60 steps they failed on a rocking boat. The ADR planned separate simple formulas for them; one solver means one set of rules, and 16 of them are cheap enough.
 
@@ -71,7 +72,7 @@ Other players' rods are still drawn by the existing `TackleView`. `AnglerPose` i
 
 ## What was checked
 
-27 checks (41 cases), run on .NET outside Unity with the real `Unity.Mathematics` source. All pass.
+28 checks (42 cases), run on .NET outside Unity with the real `Unity.Mathematics` source. All pass.
 
 | Check | Result |
 |---|---|
@@ -119,6 +120,7 @@ These have no source I could check. They are set so that the result is plausible
 
 - the strain at which the blank breaks (0.9 %) and its damping (4 %, hands included)
 - how often steel and stone catch a rig, and how hard they hold it
+- how much work teeth need to cut a leader. No measurement was found. Rusty steel needs about 30 times as much as the 15 N m set for teeth.
 - wear per rub of each kind of bottom, and the loudness of knocks
 - the size of bumps on the bottom. Sand ripples are 1.2 cm high. They were 0.4 cm until sand and silt turned out to feel the same at the tip. Now the pull trembles 5.5 mN over sand, 4.3 over silt and 67 over gravel, so sand and silt are still close.
 - friction in the rings, the strength of thumb and hand, the brake knob, six loose turns before a tangle and 2.5 turns a second to pick it out
