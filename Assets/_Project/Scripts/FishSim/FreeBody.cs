@@ -12,9 +12,11 @@ namespace Leviathan.FishSim
         public static float Girth(FishSpecies s, float length) => math.max(s.DepthShare, s.WidthShare) * 0.5f * length;
 
         /// <summary>Is there room to swim this way? It feels the water that a wall throws back, with the side line, and that reaches about one body length past the nose.</summary>
-        static bool Open(IWaterField water, ISolidField solids, float3 p, float2 d, float length, float room, float need)
+        /// <summary>Metres from y = 0 down to the bed. A river says 0 for dry land, which may lie above its bed or below it, and there is no oxygen there.</summary>
+        public static float Room(FishSpecies s, in WaterColumnSample w) => s.River && w.DissolvedOxygenMgL <= 0f ? -99f : w.Depth;
+        static bool Open(FishSpecies s, IWaterField water, ISolidField solids, float3 p, float2 d, float length, float room, float need)
         {
-            var to = new float3(d.x, 0, d.y) * (1.5f * length); if (water.Sample(p + to).Depth <= need) return false;
+            var to = new float3(d.x, 0, d.y) * (1.5f * length); if (Room(s, water.Sample(p + to)) <= need) return false;
             for (int k = 1; k <= 3; k++) if (solids.Sample(p + to * (k / 3f)).Distance < room) return false; return true;
         }
 
@@ -25,18 +27,21 @@ namespace Leviathan.FishSim
             bool dig = want.Activity == FishActivity.Rest || want.Activity == FishActivity.Buried; bool loose = here.Substrate == SubstrateId.Sand || here.Substrate == SubstrateId.Silt || here.Substrate == SubstrateId.Gravel;
             f.Bury = math.saturate(f.Bury + dt * (dig && loose && s.Flat && f.Pos.y < bed + 0.1f ? 1f / 6f : -1f / 0.8f)); if (f.Bury <= 0f) f.Emerging = 0;
 
+            // On a hump or a ledge in the river it wriggles off towards the deepest side, whatever it had in mind.
+            bool aground = s.River && here.Depth + surface < 0.35f && !want.Snap; if (aground) { float lowest = float.MinValue; for (int k = 0; k < 8; k++) { float a = k * math.PI / 4f; var to = new float3(math.cos(a), 0, math.sin(a)); float room = Room(s, water.Sample(f.Pos + to * 0.6f)) + 2f * Room(s, water.Sample(f.Pos + to * 0.15f)); if (room > lowest) { lowest = room; go = to; } } speed = math.max(speed, 0.8f); still = false; }
+
             // Steer round wrecks, weighing the straight way first and then wider and wider turns.
-            if (!still)
+            if (!still && !aground)
             {
                 float2 h = new float2(go.x, go.z); float m = math.length(h);
                 if (m > 0.05f)
                 {
-                    h /= m; float need = 0.3f + L * 0.3f, room = Girth(s, L) * 1.15f; float2 pick = h; bool found = false;
-                    if (Open(water, solids, f.Pos, h, L, room, need)) { f.Detour -= dt; found = f.Detour <= 0; }
+                    h /= m; float need = 0.3f + L * 0.3f - surface; float room = Girth(s, L) * 1.15f; float2 pick = h; bool found = false;
+                    if (Open(s, water, solids, f.Pos, h, L, room, need)) { f.Detour -= dt; found = f.Detour <= 0; }
                     else { if (f.Detour <= 0) f.DetourSide = f.Hand; f.Detour = 1.2f; }
                     for (int side = 0; side < 2 && !found; side++)
                     {   // Having picked a side, it keeps to it until the way is clear, or it would dither in front of a wall.
-                        for (int k = 1; k <= 9 && !found; k++) { float a = math.radians(k * 18f) * f.DetourSide; float2 d = new float2(h.x * math.cos(a) - h.y * math.sin(a), h.x * math.sin(a) + h.y * math.cos(a)); if (Open(water, solids, f.Pos, d, L, room, need)) { pick = d; found = true; } }
+                        for (int k = 1; k <= 9 && !found; k++) { float a = math.radians(k * 18f) * f.DetourSide; float2 d = new float2(h.x * math.cos(a) - h.y * math.sin(a), h.x * math.sin(a) + h.y * math.cos(a)); if (Open(s, water, solids, f.Pos, d, L, room, need)) { pick = d; found = true; } }
                         if (!found) f.DetourSide = -f.DetourSide;
                     }
                     if (!found) speed = 0; go.x = pick.x * m; go.z = pick.y * m;
@@ -46,7 +51,7 @@ namespace Leviathan.FishSim
             // Wanted speed over ground, and the swimming that takes in this current.
             float3 ground = go * speed; float lie = s.Flat ? s.WidthShare * L * 0.5f * (1f - 1.2f * f.Bury) : 0.3f * L, high = still ? lie : s.Flat ? 0.04f + 0.12f * L : 0.25f; bool down = f.Pos.y < bed + lie + 0.03f;
             if (want.HugBottom) ground.y = math.clamp((bed + high - f.Pos.y) * 3f, still ? -0.25f : -0.6f, 0.6f);
-            bool resting = still && down; float3 flow = here.Flow, swim = ground - flow; float cap = want.Snap || want.Activity == FishActivity.Flee ? s.BurstFor(L) : math.max(s.Shamble * 1.3f, speed * 1.2f), sm = math.length(swim); if (sm > cap) swim *= cap / sm;
+            bool resting = still && down; float3 flow = here.Flow, swim = ground - flow; float cap = want.Snap || want.Activity == FishActivity.Flee ? s.BurstFor(L) : math.max(s.Shamble * 1.3f, speed * 1.2f), sm = math.length(swim); if (s.River && !still) cap = math.max(cap, math.min(math.length(flow) + 0.5f, 0.6f * s.BurstFor(L))); if (sm > cap) swim *= cap / sm;
             float3 aim = resting ? new float3(0, ground.y, 0) : swim + flow;
             float push = s.ThrustN * math.pow(f.Kg, 2f / 3f) * f.Vigour * (0.35f + 0.65f * f.White) / (f.Kg * 1.3f); float3 dv = aim - f.Vel; float dm = math.length(dv), most = push * dt * (resting ? 2f : 1f); f.Vel += dm > most ? dv * (most / dm) : dv;
             // Effort: easy swimming is free, sprinting drains the fast muscle.
@@ -59,7 +64,7 @@ namespace Leviathan.FishSim
             if (angle > 1e-3f) { float3 side = face - f.Forward * math.dot(face, f.Forward); if (math.lengthsq(side) < 1e-6f) side = math.cross(new float3(0, 1, 0), f.Forward) * f.Hand; float a = math.min(turn, angle); f.Forward = math.normalize(f.Forward * math.cos(a) + math.normalize(side) * math.sin(a)); }
             float3 up = new float3(0, 1, 0); f.Up = math.normalizesafe(up - f.Forward * math.dot(up, f.Forward), up);
 
-            float3 next = f.Pos + f.Vel * dt; bool moves = math.lengthsq(f.Vel) > 1e-6f; if (moves && water.Sample(next).Depth < 0.2f) { f.Vel.x = f.Vel.z = 0; next = f.Pos + f.Vel * dt; }
+            float3 next = f.Pos + f.Vel * dt; bool moves = math.lengthsq(f.Vel) > 1e-6f; if (moves && Room(s, water.Sample(next)) + surface < (s.River ? math.min(0.2f, here.Depth + surface - 0.03f) : 0.2f)) { f.Vel.x = f.Vel.z = 0; next = f.Pos + f.Vel * dt; }
             if (moves) next = Outside(solids, next, f.Forward, L, Girth(s, L), ref f.Vel);
             var there = water.Sample(next); float floor = -there.Depth + lie; if (next.y < floor) { next.y = floor; f.Vel.y = math.max(0, f.Vel.y); }
             float top = s.River ? surface + (want.Snap ? 0.1f * L : -0.05f - 0.12f * L) : -0.1f - L * 0.2f; /* a salmon that takes a fly on the surface shows its back */ if (next.y > top) { next.y = math.max(floor, top); f.Vel.y = math.min(0, f.Vel.y); }

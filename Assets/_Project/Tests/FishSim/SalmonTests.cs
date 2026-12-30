@@ -14,7 +14,7 @@ namespace Leviathan.Tests.FishSim
     {
         static readonly FishSpecies S = FishSpecies.AtlanticSalmon;
         public static FishCore Core(FishLab w, uint id) { var bytes = new byte[FishModule.PacketBytes]; Assert.Greater(w.Fish.Pack(id, w.Player, bytes), 0); return FishModule.Peek(bytes); }
-        public static RigDescriptor Fly(uint id = 1, float length = 0.035f) => new RigDescriptor { RigId = id, LengthM = length, SilhouetteAreaM2 = length * length * 0.35f, MassKg = 0.0005f, LeaderDiameterMm = 0.28f, Reflectance = new float3(0.12f, 0.10f, 0.12f), Scent = CompoundProfile.None, Feel = MouthFeel.SoftPlastic };
+        public static RigDescriptor Fly(uint id = 1, float length = 0.035f) => new RigDescriptor { RigId = id, LengthM = length, SilhouetteAreaM2 = length * length * 0.35f, MassKg = 0.0005f, LeaderDiameterMm = 0.28f, Reflectance = new float3(0.12f, 0.10f, 0.12f), Scent = CompoundProfile.None, Feel = MouthFeel.Fly, HookGapMm = 9 };
         /// <summary>A run 1.8 m deep, slower near the bottom.</summary>
         static FishLab Run(float speed = 0.7f) { var w = new FishLab { Murk = 0.5f, Temp = 13, Oxygen = 10, Lux = 20000 }; w.Shape = p => (1.8f, new float3(speed * math.pow(math.saturate(math.max(0.02f, p.y + 1.8f) / 1.8f), 0.3f), 0, 0), 0.05f); return w; }
 

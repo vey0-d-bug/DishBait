@@ -167,7 +167,7 @@ namespace Leviathan.FishSim
             Burst = 4.1f, BurstGrows = 0.5f,                                         // [M] Colavecchia 1998: 4.13 m/s was the fastest of wild fish of about 50 cm; growth with length [E]
             TempOpt = 12f, TempWidth = 5.5f, MinOxygen = 3.5f,                         // [E], so that the urge falls from 16 C on and is mostly gone at 20: rod catches were best below 16 C in one river study, and in Newfoundland fell as the river warmed [M]
             BestPrey = 0.06f, LargestPrey = 0.3f, MealShare = 0f, DigestHours = 1f, Wariness = 0.3f, LineShy = 0.6f, // [E]
-            Urge = 0.44f, Reach = 1.6f, FlyPace = 0.6f, FreshDays = 5f, LieFlow = 0.3f, TurnSeconds = 0.9f, KeepsFly = 2.2f, // [E]; it lies in about 0.2 m/s, 1.3 m deep and within a metre of a boulder [M]
+            Urge = 0.44f, Reach = 1.6f, FlyPace = 0.6f, FreshDays = 5f, LieFlow = 0.3f, TurnSeconds = 0.9f, KeepsFly = 2.5f, // [E]; it lies in about 0.2 m/s, 1.3 m deep and within a metre of a boulder [M]
             GapeShare = 0.12f, GrabRadius = 0.08f, JawN = 38f, Quick = 2.2f, Power = 2f,                      // [E]
             ThrustN = 26f, WhiteSeconds = 24f, RecoverSeconds = 700f, TrophyKg = 9f,                // [E]
         };

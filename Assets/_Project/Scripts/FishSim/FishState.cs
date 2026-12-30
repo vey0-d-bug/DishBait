@@ -36,7 +36,7 @@ namespace Leviathan.FishSim
         public float Stale, StaleSize, StaleBright, StaleFlash, StaleWobble; // 0..1: how used it is to a thing that looks and moves like this
         public LeapStage Leap; public byte Tries; public float LeapTimer, LeapRise, LeapGap; public float3 LeapAt, LeapGo; // leaping: where it breaks the surface and which way
         // fight
-        public float Effort, ShakeTimer, LastPull; public byte Running, ShakeCount; public double HookedAt;
+        public float Effort, ShakeTimer, LastPull; public byte Running, ShakeCount, Beaten; /* Beaten: its fast muscle is empty, and a few minutes of rest won't fill it. Only a fright gets another run out of it */ public double HookedAt;
         public BadMemory M0, M1, M2, M3, M4, M5;
 
         public Span<BadMemory> Memories => MemoryMarshal.CreateSpan(ref M0, 6);
