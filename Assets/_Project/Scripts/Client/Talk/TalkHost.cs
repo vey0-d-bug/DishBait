@@ -19,13 +19,14 @@ namespace Leviathan.Client
     public sealed class TalkHost : MonoBehaviour
     {
         const string Setting = "talk.live"; const int FreeCardMb = 4096; public const float Reach = 3f;
-        App app; MarinaTalk talk; LocalModel model; bool starting, tried, justLost, busy; int visit; float pollT; SectorId trip = SectorId.JerseyReef; string log; Townsfolk.Resident near;
+        App app; MarinaTalk talk; LocalModel model; bool starting, tried, justLost, busy; int visit, failures; float pollT; SectorId trip = SectorId.JerseyReef; string log; Townsfolk.Resident near;
         /// <summary>Where the model runs. The graphics card answers faster, the processor leaves the frame rate alone.</summary>
         public static bool OnCard { get => PlayerPrefs.GetInt("talk.card", 1) == 1; set => PlayerPrefs.SetInt("talk.card", value ? 1 : 0); }
         /// <summary>For the test: what to talk about instead of the real world.</summary>
         public Func<TalkInput, TalkInput> Pretend;
         public static bool Live { get => PlayerPrefs.GetInt(Setting, 1) == 1; set => PlayerPrefs.SetInt(Setting, value ? 1 : 0); }
-        public Townsfolk.Resident Near => near; public bool Ready => model != null && model.Ready; public bool Busy => busy; public Spoken Last { get; private set; } public string Why { get; private set; } = "not started";
+        public Townsfolk.Resident Near => near; public bool Ready => model != null && model.Ready; public bool Busy => busy; /// <summary>How often the helper stopped answering on this visit.</summary>
+        public int Failures => failures; public Spoken Last { get; private set; } public string Why { get; private set; } = "not started";
 
         public void Init(App a)
         {
@@ -39,7 +40,9 @@ namespace Leviathan.Client
         void Update()
         {
             if (app == null || app.Net == null || !app.Net.Ready) return; var s = app.Net.World.Sector; bool here = s == SectorId.TimberlineMarina && !app.Loading; if (s != SectorId.TimberlineMarina) trip = s;
-            if (here && Live && app.Shots == null) { if (!starting && !tried && model == null) StartModel(); } else if (s != SectorId.TimberlineMarina || !Live) { StopModel(); tried = false; }
+            if (here && Live && app.Shots == null) { if (!starting && !tried && model == null) StartModel(); } else if (s != SectorId.TimberlineMarina || !Live) { StopModel(); tried = false; failures = 0; }
+            // A helper that has stopped answering is started once more, on the processor. If that fails too, the written lines do the rest of the visit.
+            if (model != null && talk.Broken && !busy) { StopModel(); Why = "the helper stopped answering"; Debug.LogWarning("[LVN] marina talk: " + Why + (failures == 0 ? ", starting it again on the processor" : ", using the written lines")); tried = failures++ > 0; }
             if (model != null && !model.Ready && (pollT -= Time.unscaledDeltaTime) < 0) { pollT = .5f; _ = Poll(model); }
             near = here && app.Net.Self.State == AnglerState.Idle && !app.InBench && Townsfolk.Instance != null ? Townsfolk.Instance.Closest(app.Player.Pos, app.Player.Flat, Reach) : null; app.Hud.TalkHint(near != null && !app.Hud.ModalOpen ? Persona.At(near.Index, near.Pose).Name : null);
             if (app.Player.Controls.Talk) { if (app.Hud.TalkOpen) Close(); else if (near != null && !app.Hud.ModalOpen) Open(); } if (app.Hud.TalkOpen && !here) Close();
@@ -70,13 +73,13 @@ namespace Leviathan.Client
 
         async void StartModel()
         {
-            starting = tried = true; int mine = ++visit; bool card = OnCard; talk.Patience = card ? 1.5f : 2.5f; string dir = Folder(); if (dir == null) { starting = false; Why = "no model on this PC"; Debug.Log("[LVN] marina talk: " + Why + ", using the written lines"); return; }
+            starting = tried = true; int mine = ++visit; bool card = OnCard && failures == 0; talk.Mend(); string helperLog = Path.Combine(Path.GetDirectoryName(log), card ? "marina_helper_card.log" : "marina_helper_processor.log"); talk.Patience = card ? 1.5f : 2.5f; string dir = Folder(); if (dir == null) { starting = false; Why = "no model on this PC"; Debug.Log("[LVN] marina talk: " + Why + ", using the written lines"); return; }
             var (m, why) = await Task.Run(() =>
             {
                 try
                 {
                     int free = card ? CardFree() : FreeCardMb; if (free < FreeCardMb) return ((LocalModel)null, $"{free} MB of graphics memory free, {FreeCardMb} needed"); var l = new TcpListener(IPAddress.Loopback, 0); l.Start(); int port = ((IPEndPoint)l.LocalEndpoint).Port; l.Stop();
-                    return (LocalModel.Launch(Path.Combine(dir, "llama", "llama-server.exe"), Path.Combine(dir, "models", ModelFile), port, card ? 99 : 0), (string)null);
+                    return (LocalModel.Launch(Path.Combine(dir, "llama", "llama-server.exe"), Path.Combine(dir, "models", ModelFile), port, card ? 99 : 0, 4, helperLog), (string)null);
                 }
                 catch (Exception e) { return (null, e.GetType().Name + ": " + e.Message); }
             });
@@ -93,7 +96,7 @@ namespace Leviathan.Client
             catch (System.ComponentModel.Win32Exception) { return 0; }
         }
         /// <summary>Stops the helper, so that the next visit or frame starts it again with new settings.</summary>
-        public void Restart() { StopModel(); tried = false; }
+        public void Restart() { StopModel(); tried = false; failures = 0; }
         /// <summary>Speaks as one of the six characters, whoever stands nearby. For the test.</summary>
         public void Become(Persona p) => who = p;
         void OnApplicationQuit() => StopModel(); void OnDestroy() => StopModel();

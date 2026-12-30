@@ -10,11 +10,14 @@ namespace Leviathan.Talk
         LocalModel(string address, string key, Process p) : this(address, key) { proc = p; }
 
         /// <summary>Starts the helper. gpuLayers 0 keeps it off the graphics card, 99 puts it all there. It listens on this PC only, with a random key.</summary>
-        public static LocalModel Launch(string exe, string model, int port, int gpuLayers, int threads = 4)
+        public static LocalModel Launch(string exe, string model, int port, int gpuLayers, int threads = 4, string logFile = null)
         {
             string key = Guid.NewGuid().ToString("N"); var i = new ProcessStartInfo(exe) { UseShellExecute = false, CreateNoWindow = true };
             foreach (var a in new[] { "-m", model, "--host", "127.0.0.1", "--port", port.ToString(), "-c", "2048", "-np", "1", "-t", threads.ToString(), "-ngl", gpuLayers.ToString(), "--cache-ram", "0" }) i.ArgumentList.Add(a);
-            i.Environment["LLAMA_API_KEY"] = key; var p = Process.Start(i); try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception) { } if (!ClosesWithGame.Adopt(p)) { p.Kill(); throw new InvalidOperationException("Windows would not tie the helper to the game"); } return new LocalModel($"http://127.0.0.1:{port}", key, p);
+            i.Environment["LLAMA_API_KEY"] = key; if (logFile != null) i.Environment["LLAMA_ARG_LOG_FILE"] = i.Environment["LLAMA_LOG_FILE"] = logFile;
+            // Without these the helper still works on the graphics card, even with no layers there.
+            if (gpuLayers == 0) { i.Environment["LLAMA_ARG_DEVICE"] = "none"; i.Environment["GGML_VK_VISIBLE_DEVICES"] = ""; }
+            var p = Process.Start(i); try { p.PriorityClass = ProcessPriorityClass.BelowNormal; } catch (Exception) { } if (!ClosesWithGame.Adopt(p)) { p.Kill(); throw new InvalidOperationException("Windows would not tie the helper to the game"); } return new LocalModel($"http://127.0.0.1:{port}", key, p);
         }
         /// <summary>True once the model has loaded. Call now and then until it is.</summary>
         public async Task<bool> Check() { try { using var c = new CancellationTokenSource(1000); using var r = await http.GetAsync("/health", c.Token).ConfigureAwait(false); return Ready = r.IsSuccessStatusCode; } catch (Exception e) when (e is HttpRequestException or OperationCanceledException) { return Ready = false; } }
@@ -30,7 +33,7 @@ namespace Leviathan.Talk
             var b = new StringBuilder("{\"messages\":[{\"role\":\"system\",\"content\":").Append(Quote(Prompt(who))).Append('}');
             foreach (var (t, text) in examples) b.Append(",{\"role\":\"user\",\"content\":").Append(Quote(Turn(t, f))).Append("},{\"role\":\"assistant\",\"content\":").Append(Quote(text)).Append('}');
             b.Append(",{\"role\":\"user\",\"content\":").Append(Quote(Turn(topic, f))).Append("}],\"max_tokens\":70,\"temperature\":0.9,\"top_p\":0.95,\"cache_prompt\":true,\"chat_template_kwargs\":{\"enable_thinking\":false}}");
-            using var c = new StringContent(b.ToString(), Encoding.UTF8, "application/json"); using var r = await http.PostAsync("/v1/chat/completions", c, stop).ConfigureAwait(false); if (!r.IsSuccessStatusCode) return null;
+            using var c = new StringContent(b.ToString(), Encoding.UTF8, "application/json"); using var r = await http.PostAsync("/v1/chat/completions", c, stop).ConfigureAwait(false); if (!r.IsSuccessStatusCode) { string e = (await r.Content.ReadAsStringAsync().ConfigureAwait(false)).Replace('\n', ' '); throw new HttpRequestException($"HTTP {(int)r.StatusCode} {(e.Length > 200 ? e.Substring(0, 200) : e)}"); }
             var a = JsonUtility.FromJson<Reply>(await r.Content.ReadAsStringAsync().ConfigureAwait(false)); string s = a?.choices is { Length: > 0 } ? a.choices[0].message?.content : null; return string.IsNullOrWhiteSpace(s) ? null : f.Retag(s.Trim().Trim('"', '\u201c', '\u201d').Trim(), topic);
         }
         static string Quote(string s) { var b = new StringBuilder("\""); foreach (char ch in s) b.Append(ch switch { '"' => "\\\"", '\\' => "\\\\", '\n' => "\\n", _ => ch < 32 ? " " : ch.ToString() }); return b.Append('"').ToString(); }
@@ -44,6 +47,8 @@ namespace Leviathan.Talk
     {
         readonly ScriptedTalk script; public LocalModel Model; public float Patience = 1.5f; public int Tries = 3; readonly SemaphoreSlim one = new(1, 1); readonly Queue<string> recent = new(); /// <summary>Every refused try, with its tags still in it, for the log. Can be called from another thread.</summary>
         public Action<Persona, Topic, string, string> Refused;
+        /// <summary>Trouble in a row: an error or an empty reply counts 2, a late one 1, and any real reply clears it.</summary>
+        volatile int trouble; public bool Broken => trouble >= 4; public void Mend() => trouble = 0;
         public MarinaTalk(ScriptedTalk s) { script = s; }
         /// <summary>Nobody says the same thing twice in a row, or leans on one pet phrase.</summary>
         string Stale(string line)
@@ -57,9 +62,9 @@ namespace Leviathan.Talk
             string why = "model off"; var m = Model;
             if (m != null && !f.Something(topic)) why = "nothing to say"; else if (m != null && m.Ready && one.Wait(0)) try
             {
-                using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(Patience)); for (int k = 0; k < Tries; k++) { List<(Topic, string)> like; lock (script) like = script.Examples(who, topic, f); string line = await m.Line(who, topic, f, like, stop.Token).ConfigureAwait(false); why = TalkCheck.RefuseLive(line, topic, f) ?? Stale(line); if (why == null) { recent.Enqueue(line); if (recent.Count > 12) recent.Dequeue(); return new Spoken(f.Fill(line), true, null); } Refused?.Invoke(who, topic, why, line); }
+                using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(Patience)); for (int k = 0; k < Tries; k++) { List<(Topic, string)> like; lock (script) like = script.Examples(who, topic, f); string line = await m.Line(who, topic, f, like, stop.Token).ConfigureAwait(false); if (line == null) { trouble += 2; why = "empty"; Refused?.Invoke(who, topic, why, ""); break; } trouble = 0; why = TalkCheck.RefuseLive(line, topic, f) ?? Stale(line); if (why == null) { recent.Enqueue(line); if (recent.Count > 12) recent.Dequeue(); return new Spoken(f.Fill(line), true, null); } Refused?.Invoke(who, topic, why, line); }
             }
-            catch (OperationCanceledException) { why = "too slow"; } catch (Exception e) when (e is HttpRequestException or ArgumentException or System.IO.IOException or ObjectDisposedException) { why = "model error: " + e.GetType().Name; }
+            catch (OperationCanceledException) { why = "too slow"; trouble++; } catch (Exception e) when (e is HttpRequestException or ArgumentException or System.IO.IOException or ObjectDisposedException) { why = "model error: " + (e.Message.StartsWith("HTTP ") ? e.Message : e.GetType().Name); trouble += 2; }
             finally { one.Release(); }
             else if (m != null) why = m.Ready ? "busy" : "still loading";
             lock (script) return new Spoken(script.Pick(who, topic, f), false, why);
