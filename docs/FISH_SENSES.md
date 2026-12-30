@@ -315,3 +315,16 @@ Smooth dogfish, skate, sea bass and flounder: 12 whole fights came out number fo
 - They don't jump on the hook.
 - A long-shanked hook doesn't protect the leader yet. The rig has no shank length; the rod and line thread offered to add one.
 - A school that sees a wrecked mate doesn't react to it, and fish of other kinds don't fear bluefish.
+
+## The bottom a bait is seen against
+
+`Senses.BottomColour` has the average colours of the drawn Jersey bottom since 2026-12-30 (docs/SEAFLOOR.md on branch jersey-seafloor): the sand is about a third darker than before. If the bottom's colours change again, change them here too. Casts among 40 fish, fish hooked per 32 casts, struck after 1 s:
+
+| | Old colours | New colours |
+|---|---|---|
+| Flounder, old bottom | 17 | 19 |
+| Flounder, new bottom | 22 | 23 |
+| Sea bass, old bottom | 26 | 30 |
+| Sea bass, new bottom | 29 | 27 |
+
+These differences are within chance. Smooth dogfish, skate and bluefish: 12 of 12 each on the new bottom with either colours.

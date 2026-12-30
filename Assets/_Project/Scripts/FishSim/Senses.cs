@@ -86,10 +86,10 @@ namespace Leviathan.FishSim
             return math.max(0f, -along) * size / (r * r) + math.length(velocity - dir * along) / r * math.min(1f, size / r);
         }
 
-        /// <summary>Share of light the bottom sends back, 620, 530 and 450 nm. [E]</summary>
+        /// <summary>Share of light the bottom sends back, 620, 530 and 450 nm. Silt, sand and gravel as drawn, the rest [E]</summary>
         public static float3 BottomColour(SubstrateId b) => b switch
         {
-            SubstrateId.Silt => new float3(0.14f, 0.12f, 0.09f), SubstrateId.Sand => new float3(0.32f, 0.27f, 0.20f), SubstrateId.Gravel => new float3(0.22f, 0.20f, 0.17f),
+            SubstrateId.Silt => new float3(0.112f, 0.101f, 0.077f), SubstrateId.Sand => new float3(0.206f, 0.189f, 0.151f), SubstrateId.Gravel => new float3(0.213f, 0.191f, 0.152f), // average colours of the drawn Jersey bottom, docs/SEAFLOOR.md [M]
             SubstrateId.DenseWeed => new float3(0.05f, 0.08f, 0.03f), SubstrateId.ArtificialReef => new float3(0.10f, 0.08f, 0.06f), _ => new float3(0.16f, 0.15f, 0.13f)
         };
 
