@@ -23,10 +23,12 @@ namespace Leviathan.Net
             var rng = new Rng(seed); for (int i = 0; i < count; i++) AddOne(w, i, rng); w.BotGoal = count;
         }
 
+        /// <summary>For measuring: every AI angler fishes the Jersey reef with the drift outfit.</summary>
+        public static bool AllOnTheReef;
         public static void AddOne(WorldServer w, int i, Rng rng)
         {
             {
-                var s = i % 6 == 5 ? SectorId.JerseyReef : i % 5 == 4 ? SectorId.ChinookRun : i % 3 == 2 ? SectorId.NordicFjord : i % 3 == 1 ? SectorId.TimberlineMarina : SectorId.AlpineLake;
+                var s = AllOnTheReef || i % 6 == 5 ? SectorId.JerseyReef : i % 5 == 4 ? SectorId.ChinookRun : i % 3 == 2 ? SectorId.NordicFjord : i % 3 == 1 ? SectorId.TimberlineMarina : SectorId.AlpineLake;
                 var prof = new PlayerProfile { Name = Names[i % Names.Length], Xp = 60f * Mathf.Pow(rng.Range(14, 44), 2), Credits = rng.Int(300, 9000), Gear = GearFor(s, rng) };
                 prof.OwnedRods = new List<int> { 0, 1, 2, 3, 4 }; prof.OwnedReels = new List<int> { 0, 1, 2, 3, 4 }; prof.OwnedLines = new List<int> { 0, 1, 2, 3 }; prof.OwnedLures = new List<int> { 0, 1, 2, 3, 4, 5, 6, 7, 8 }; prof.OwnedWeights = new List<int> { 0, 1, 2, 3, 4, 5, 6 }; prof.OwnedLeaders = new List<int> { 0, 1, 2, 3 };
                 var p = w.Join(prof, s, true); p.Bot = new AnglerBot(rng.Next(), s); p.Party = (ushort)(1 + i / 4); p.Bot.ChooseSpot(w, p); p.Pos = p.Bot.spot;
@@ -36,7 +38,7 @@ namespace Leviathan.Net
         static Loadout GearFor(SectorId s, Rng r) => s switch
         {
             SectorId.NordicFjord => new Loadout(3, 3, 3, r.Chance(0.6f) ? 6 : 5, 0, 3),
-            SectorId.JerseyReef => new Loadout(4, 4, 1, r.Chance(0.3f) ? 7 : 8, r.Int(4, 7), r.Int(1, 3)),
+            SectorId.JerseyReef => new Loadout(4, 4, 1, r.Chance(0.3f) && !AllOnTheReef ? 7 : 8, r.Int(4, 7), r.Int(1, 3)),
             SectorId.ChinookRun => new Loadout(2, 1, 1, r.Chance(0.6f) ? 2 : 0),
             _ => new Loadout(r.Int(0, 2), r.Int(0, 2), r.Int(0, 3), r.Int(0, 5)),
         };
@@ -55,7 +57,7 @@ namespace Leviathan.Net
             switch (next)
             {
                 case Plan.GoFish:
-                    if (rng.Chance(0.3f)) sector = (SectorId)rng.Int(0, SectorInfo.Count);
+                    if (rng.Chance(0.3f) && !AllOnTheReef) sector = (SectorId)rng.Int(0, SectorInfo.Count);
                     if (p.Sector != sector) w.Place(p, sector); w.SetGear(p, GearFor(sector, rng)); ChooseSpot(w, p); castsLeft = rng.Int(4, 12); break;
                 case Plan.WeighIn: if (p.Sector != SectorId.TimberlineMarina) w.Place(p, SectorId.TimberlineMarina); spot = WorldLayout.WeighIn.Pos + new Vector3(rng.Range(-1.2f, 1.2f), 0, rng.Range(-0.6f, 0.3f)); spotYaw = WorldLayout.WeighIn.Yaw; timer = rng.Range(8, 16); break;
                 case Plan.Social: { if (p.Sector != SectorId.TimberlineMarina) w.Place(p, SectorId.TimberlineMarina); var s = rng.Pick(WorldLayout.Social); spot = s.Pos; spotYaw = s.Yaw; timer = rng.Range(20, 60); break; }

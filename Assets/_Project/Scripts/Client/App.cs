@@ -37,7 +37,7 @@ namespace Leviathan.Client
             string shot = Arg("-shots", null); if (shot != null) { Shots = gameObject.AddComponent<ShotDirector>(); Shots.Begin(this, shot, Arg("-out", "Screenshots")); } string name = Arg("-name", "Angler"); Enum.TryParse<SectorId>(Arg("-sector", "AlpineLake"), true, out var s); if (Server != null) OpenRealm(name, s); else Follow(new NetClient(host, port, name, Token(name), s)); Talk = gameObject.AddComponent<TalkHost>(); Talk.Init(this); if (Has("-talktest")) { gameObject.AddComponent<TalkTest>().Begin(this, Arg("-out", "Screenshots")); } RenderPipelineManager.endContextRendering += Compose;
         }
 
-        WorldServer MakeWorld(int bots) { var w = new WorldServer(id => Bed(id) ?? throw new FileNotFoundException("World data is missing. Run Tools/build_all first.", SectorInfo.HeightFiles[(int)id])); if (bots > 0) AnglerBot.Populate(w, bots); return w; }
+        WorldServer MakeWorld(int bots) { var w = new WorldServer(id => Bed(id) ?? throw new FileNotFoundException("World data is missing. Run Tools/build_all first.", SectorInfo.HeightFiles[(int)id])); AnglerBot.AllOnTheReef = Has("-allreef"); if (bots > 0) AnglerBot.Populate(w, bots); return w; }
         static string Token(string name) { string p = Path.Combine(Application.persistentDataPath, "client", string.Concat(name.Split(Path.GetInvalidFileNameChars())) + ".id"); if (File.Exists(p)) return File.ReadAllText(p).Trim(); Directory.CreateDirectory(Path.GetDirectoryName(p)); string t = Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"); File.WriteAllText(p, t); return t; }
 
         void BuildCamera()

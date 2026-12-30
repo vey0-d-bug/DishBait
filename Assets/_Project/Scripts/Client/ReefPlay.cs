@@ -44,10 +44,12 @@ namespace Leviathan.Client
         public ReefPlay(App a, Bathymetry seabed)
         {
             app = a; bed = seabed; me = a.Net.Id; root = new GameObject("Reef simulation").transform; UnityEngine.Object.DontDestroyOnLoad(root.gameObject);
-            Sim = new ReefSim(bed, this, a.Net.SeaSeed, a.Assets.Sonar) { LocalAngler = me }; gpu = new WaterGpu(Sim.Sea); devices = FeelDevices.Create(Sim.Feel); Sim.Feel.Angler = me;
+            Sim = new ReefSim(bed, this, a.Net.SeaSeed, a.Assets.Sonar, Helpers) { LocalAngler = me }; gpu = new WaterGpu(Sim.Sea); devices = FeelDevices.Create(Sim.Feel); Sim.Feel.Angler = me;
             if (a.Assets.HasNew("LandingNet")) { net = a.Assets.Spawn("LandingNet", root).GetComponent<LandingNetModel>(); net.Hide(); }
             Replay = new ReplayView(Sim.Feel, a.Hud.Root, "[Y] What happened?"); Panel = new FeelPanel(devices); a.Hud.AddReef(this); Sim.Net.Raised += OnNet; Sim.Net.Landed += OnLanded; Wrecks(); Stock();
         }
+
+        static int Helpers { get { var a = Environment.GetCommandLineArgs(); int i = Array.IndexOf(a, "-rodhelpers"); return i >= 0 && i + 1 < a.Length && int.TryParse(a[i + 1], out int n) ? Mathf.Clamp(n, 0, 8) : 3; } }
 
         // ---- when it runs --------------------------------------------------------------------------------------------------
 
@@ -71,7 +73,7 @@ namespace Leviathan.Client
 
         void Start()
         {
-            if (told != null) { app.Hud.Note("The new rod, line and fish are back.", 5); Sim.NewWorld(); Stock(); } told = null; lastTold = null; On = true; open = pressed = hooked = false; boatWas.Clear(); Gear(true); uint id = me; app.Server.Run(w => { if (w.Players.TryGetValue(id, out var p)) p.Session.RunElsewhere(true); });
+            if (told != null) { app.Hud.Note("The new rod, line and fish are back.", 5); Sim.NewWorld(); Stock(); } told = null; lastTold = null; On = true; calm = 2; open = pressed = hooked = false; boatWas.Clear(); Gear(true); uint id = me; app.Server.Run(w => { if (w.Players.TryGetValue(id, out var p)) p.Session.RunElsewhere(true); });
         }
         void Stop()
         {
@@ -107,7 +109,7 @@ namespace Leviathan.Client
         /// <summary>Once a frame, after boats and player have moved.</summary>
         public void Tick(float dt)
         {
-            if (!On || dt <= 0) return; var c = app.Player.Controls; Gear(false); Boats(dt); Bodies(); Hands(c, dt); Think(dt);
+            if (!On || dt <= 0) return; var c = app.Player.Controls; Gear(false); Boats(dt); Bodies(dt); Hands(c, dt); Think(dt);
             Sim.Advance(dt); gpu.Upload(); float ntu = Sim.Sea.State.Ntu; ReefHaze.FromWater(WaterClarity.DiverSight(ntu), ntu); ping += dt; if (ping >= PingEvery) { Sim.Ping(ping); ping = 0; }
             var rod = Rod; var hub = Sim.Feel; hub.RodTip = rod.RodTip; hub.RodRight = app.Player.RodTurn * Vector3.right; hub.FreeSpool = open; var ear = app.Cam.transform; hub.Ears = new Ears { Position = ear.position, Rotation = ear.rotation, UnderWater = app.Rig != null && app.Rig.Underwater > .5f };
             Fight(rod); DrawFish(dt); DrawNet(dt); if (c.Why) Replay.Toggle(); Replay.Tick(); Meter.Tick(hub.Line); Report(dt, rod);
@@ -137,9 +139,10 @@ namespace Leviathan.Client
 
         float costT = 10; double simSum; int simN;
         /// <summary>One line in the log every half minute: what the simulation and the lookup of the drawn sea cost.</summary>
-        void Cost(float dt) { simSum += Sim.LastMs; simN++; costT -= dt; if (costT > 0) return; costT = 30; Debug.Log($"[LVN] reef: {simSum / simN:0.00} ms a frame on average, slowest tick {Sim.TakeWorst():0.00} ms, drawn sea {sea.AverageMs:0.000} ms, {Sim.Fish.Count} fish, {drawn.Count} drawn, {others.Count + 1} rods"); simSum = 0; simN = 0; }
+        void Cost(float dt) { simSum += Sim.LastMs; simN++; costT -= dt; if (costT > 0) return; costT = 30; Debug.Log($"[LVN] reef: {Sim.TakeCosts()}; {simSum / simN:0.00} ms a frame on average, slowest tick {Sim.TakeWorst():0.00} ms, drawn sea {sea.AverageMs:0.000} ms, {Sim.Fish.Count} fish, {drawn.Count} drawn, {others.Count + 1} rods"); simSum = 0; simN = 0; }
 
-        void Bodies()
+        float calm; readonly Dictionary<uint, float3> lastButt = new(); readonly Dictionary<uint, float> held = new();
+        void Bodies(float dt)
         {
             var p = app.Player; int n = 0; var cam = app.Cam.transform; Vector3 eyes = p.Pos + Vector3.up * PersonBody.Eye; bodies[n++] = new AnglerBody { AnglerId = me, Player = 0, BoatId = Boat, Feet = p.Pos, Facing = Quaternion.Euler(0, p.Heading, 0), Head = eyes, HeadRotation = p.LureCam ? Quaternion.Euler(0, p.Yaw, 0) : cam.rotation, RodButt = p.RodButt, RodRotation = p.RodTurn, HasPose = true };
             // AI anglers with the drift outfit fish with the same rods as the player. Anyone else is only seen by the fish.
@@ -150,6 +153,9 @@ namespace Leviathan.Client
                 bodies[n++] = new AnglerBody { AnglerId = id, Player = fishes ? 0 : id, BoatId = aboard ? (uint)t.B.Boat : uint.MaxValue, Feet = at, Facing = q, Head = at + Vector3.up * PersonBody.Eye, HeadRotation = q, HasPose = fishes, RodButt = fishes ? me2.Butt : default, RodRotation = fishes ? me2.Rod : quaternion.identity };
             }
             gone.Clear(); foreach (var (id, o) in others) if (!o.Seen) gone.Add(id); foreach (var id in gone) Leave(id);
+            // While somebody is put on a boat or carried far in one step, their rig is held still. Being torn along would cost the sinker before the first cast.
+            for (int i = 0; i < n; i++) { ref var b = ref bodies[i]; if (!b.HasPose) continue; bool far = !lastButt.TryGetValue(b.AnglerId, out var was) || math.distancesq(was, b.RodButt) > 1; if (far && b.AnglerId != me) held[b.AnglerId] = 1; else if (far) calm = Mathf.Max(calm, 1); lastButt[b.AnglerId] = b.RodButt; }
+            calm -= dt; if (calm > 0) { open = false; Rod.ForgetWorld(); } gone.Clear(); foreach (var id in held.Keys) gone.Add(id); foreach (var id in gone) { held[id] -= dt; if (held[id] <= 0) held.Remove(id); else Sim.Rods.Find(id)?.ForgetWorld(); }
             Sim.SetBodies(bodies.AsSpan(0, n));
         }
 
@@ -169,13 +175,15 @@ namespace Leviathan.Client
         void Hands(in PlayerControls c, float dt)
         {
             var rod = Rod; bool modal = app.Hud.ModalOpen, still = app.Player.Body.Swimming || app.Player.Mover.Climbing, press = c.Reel && !pressed && !modal; pressed = c.Reel; drag = Mathf.Clamp(drag + c.Drag * .05f, .05f, 1);
-            if (press && caught == null && !still) { if (rod.State == RigState.AtRod) open = true; else open = false; } if (rod.State == RigState.Lost && press) { rod.ResetLine(); open = false; app.Hud.Note("You tied on a new rig", 2); }
+            if (press && caught == null && !still) { if (rod.State == RigState.AtRod) { if (NeedsRig) { rod.ResetLine(); app.Hud.Note("You tied on a new rig", 2); } open = true; } else open = false; } if (rod.State == RigState.Lost && press) { rod.ResetLine(); open = false; app.Hud.Note("You tied on a new rig", 2); }
             Sim.SetHands(new RodHands { AnglerId = me, DragSetting = drag, FullCrankRpm = app.Player.LureCam ? SlowCrank : FastCrank, Reel = new ReelHands { Crank = c.Reel && !open && !still && caught == null && rod.State == RigState.Out ? 1 : 0, FreeSpool = open } });
             Sim.SetNet(me, netHands.Read(new NetButtons { Net = c.Net && !modal && !still && caught == null, Mouse = c.Mouse, Lift = c.NetLift }, dt));
         }
 
+        /// <summary>Something is missing at the end of the line, or the rod is broken.</summary>
+        public bool NeedsRig => On && (Rod.SinkerGone || Rod.RodBroken || Rod.State == RigState.Lost);
         /// <summary>Q. With a fish on, the player has already held the key long enough.</summary>
-        public void ResetLine() { Rod.ResetLine(); open = false; app.Hud.Note("Line reset", 1.4f); }
+        public void ResetLine() { Rod.ResetLine(); open = false; app.Hud.Note("Line reset, with a sound rig", 1.6f); }
 
         // ---- what the rest of the game reads -------------------------------------------------------------------------------
 

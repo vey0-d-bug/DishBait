@@ -42,9 +42,10 @@ namespace Leviathan.Reef
         public double Behind => owed;
         public uint LocalAngler; public bool Practice, Tournament; public SonarSettings Knobs = SonarKnobs.Start; public uint LocalBoat { get; set; } = uint.MaxValue;
 
-        public ReefSim(Bathymetry bed, ISkySource sky, uint seed, ComputeShader sonar)
+        /// <summary>rodHelpers: threads that work on the rods beside this one.</summary>
+        public ReefSim(Bathymetry bed, ISkySource sky, uint seed, ComputeShader sonar, int rodHelpers = 3)
         {
-            Sea = ReefWater.Create(this, sky, bed, seed); Rods = new TackleModule(this); Fish = new FishModule(this); Net = new LandingModule(this, Rods, Fish); Feel = new FeelModule(this) { Anglers = Roster }; echoes = new IAcousticProxySource[] { Sea, Rods, Fish }; if (sonar != null) Screen = new SonarModule(this, this, sonar);
+            Sea = ReefWater.Create(this, sky, bed, seed); Rods = new TackleModule(this, rodHelpers); Fish = new FishModule(this); Net = new LandingModule(this, Rods, Fish); Feel = new FeelModule(this) { Anglers = Roster }; echoes = new IAcousticProxySource[] { Sea, Rods, Fish }; if (sonar != null) Screen = new SonarModule(this, this, sonar);
             Feel.Net.Hull = (boat, p) => hulls.TryGetValue(boat, out var h) ? HullDistance(h, p) : 10f;
         }
         public void Dispose() { Rods.Dispose(); Screen?.Dispose(); }
@@ -70,6 +71,9 @@ namespace Leviathan.Reef
             for (int i = 1; i <= due; i++) { One(hitch ? i / (float)due : (float)Math.Clamp((i * (double)Tick - from) / dt, 0, 1)); double ms = clock.Elapsed.TotalMilliseconds; worst = Math.Max(worst, ms - before); before = ms; } owed -= due * Tick; Fish.Step(SimLoops.Frame, Time, dt); Rods.Step(SimLoops.Frame, Time, dt); LastMs = clock.Elapsed.TotalMilliseconds; return due;
         }
 
+        static long Now => System.Diagnostics.Stopwatch.GetTimestamp(); long waterT, rodsT, fishT, netT, feelT, timed;
+        /// <summary>What each part costs for one tick of a sixtieth of a second, in milliseconds, since the last call. The steps that run once a second or ten times a second are not in it.</summary>
+        public string TakeCosts() { double k = 1000.0 / System.Diagnostics.Stopwatch.Frequency / Math.Max(1, timed); string s = $"per tick rods {rodsT * k:0.00}, fish {fishT * k:0.00}, water {waterT * k:0.00}, net {netT * k:0.00}, feel {feelT * k:0.00} ms"; waterT = rodsT = fishT = netT = feelT = timed = 0; return s; }
         void One(float share)
         {
             double t = Time; Between(share); foreach (var b in bodiesAt.AsSpan(0, bodies)) Hold(b);
@@ -77,8 +81,8 @@ namespace Leviathan.Reef
             // The order of the tick: water, tackle, fish, landing, then the fine steps, and touch last.
             if (ticks % (SimRates.MesoHz / SimRates.MacroHz) == 0) { float h = 1f / SimRates.MacroHz; Sea.Step(SimLoops.Macro, t, h); Fish.Step(SimLoops.Macro, t, h); }
             if (ticks % (SimRates.MesoHz / SimRates.OdorHz) == 0) { float h = 1f / SimRates.OdorHz; Rods.Step(SimLoops.Odor, t, h); Sea.Step(SimLoops.Odor, t, h); }
-            Sea.Step(SimLoops.Meso, t, Tick); Rods.Step(SimLoops.Meso, t, Tick); Fish.Step(SimLoops.Meso, t, Tick); Net.Step(SimLoops.Meso, t, Tick); Feel.Step(SimLoops.Meso, t, Tick);
-            for (int k = 0; k < SimRates.MicroPerMeso; k++) { double m = t + k * (double)Fine; Rods.Step(SimLoops.Micro, m, Fine); Feel.Step(SimLoops.Micro, m, Fine); } ticks++;
+            long mark = Now; void Took(ref long part) { long now = Now; part += now - mark; mark = now; } Sea.Step(SimLoops.Meso, t, Tick); Took(ref waterT); Rods.Step(SimLoops.Meso, t, Tick); Took(ref rodsT); Fish.Step(SimLoops.Meso, t, Tick); Took(ref fishT); Net.Step(SimLoops.Meso, t, Tick); Took(ref netT); Feel.Step(SimLoops.Meso, t, Tick); Took(ref feelT);
+            for (int k = 0; k < SimRates.MicroPerMeso; k++) { double m = t + k * (double)Fine; Rods.Step(SimLoops.Micro, m, Fine); Took(ref rodsT); Feel.Step(SimLoops.Micro, m, Fine); Took(ref feelT); } ticks++; timed++;
         }
 
         /// <summary>One ping. Thirty times a second, with the picture, never on a server.</summary>

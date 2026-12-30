@@ -65,7 +65,7 @@ namespace Leviathan.Client
         void ReefKeys(ReefPlay r, AnglerState state) => Keys(r.NetInHand ? "[Mouse] Move the net|[LMB] Lift|[RMB] Raise rod|[Ctrl] Lower rod" : state switch
         {
             AnglerState.TrophyReveal => "[K] Keep|[L] Catch & Release", AnglerState.Fighting => "[LMB] Reel|[RMB] Raise rod|[Ctrl] Lower|[R] Drag|[F] Net|[Q] Hold: Let go", AnglerState.Idle => "[LMB] Drop rig" + Boat(app.Player.Boat) + "|[Y] Last cast|[Tab] Tackle|[M] Map",
-            _ => app.Player.LureCam ? "[Mouse] Look round|[Wheel] Zoom|[LMB] Slow reel|[RMB] Raise rod|[C] Back to rod" : "[LMB] Reel|[RMB] Raise / Strike|[Ctrl] Lower|[Q] Reset Line|[C] Big Lure-Cam" + Boat(app.Player.Boat)
+            _ => app.Player.LureCam ? "[Mouse] Look round|[Wheel] Zoom|[LMB] Slow reel|[RMB] Raise rod|[C] Back to rod" : "[LMB] Reel|[RMB] Raise / Strike|[Ctrl] Lower|[Q] Reset|[C] Lure-Cam|[X] Anchor"
         });
         public void Note(string s, float sec = 2.5f) { note.text = s; noteT = sec; }
         public void Banner(string s) { bannerText.text = s; banner.visible = true; bannerT = 7; }

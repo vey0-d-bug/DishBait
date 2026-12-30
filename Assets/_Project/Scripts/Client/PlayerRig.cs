@@ -56,7 +56,7 @@ namespace Leviathan.Client
         {
             drag += c.Drag; strike |= c.Strike; if (c.LureCam) { LureCam = !LureCam && self.LureWet; if (LureCam) Lure.Begin(Yaw + 90); Views.Cut(); } if (c.Corner) { LurePicture.Wanted = !LurePicture.Wanted; app.Hud.Note(LurePicture.Wanted ? "Small lure picture on" : "Small lure picture off", 1.6f); } if (c.ThirdPerson) ThirdPerson = !ThirdPerson; if (c.Gauges) app.HudOn = !app.HudOn; if (c.Assist) app.Net.Assist();
             // With a fish on, the key has to be held, so a slip of the finger does not lose it.
-            bool fish = self.State is AnglerState.Fighting or AnglerState.HookSet; if (!c.ResetLine) { resetHeld = 0; resetDone = false; } else if (!resetDone) { resetHeld += dt; if (self.State is AnglerState.Idle or AnglerState.TrophyReveal) resetDone = true; else if (!fish || resetHeld > .8f) { if (app.Reef is { On: true } r) r.ResetLine(); else app.Net.ResetLine(); resetDone = true; } else app.Hud.Note("Keep holding to let this fish go", .3f); }
+            bool fish = self.State is AnglerState.Fighting or AnglerState.HookSet; if (!c.ResetLine) { resetHeld = 0; resetDone = false; } else if (!resetDone) { resetHeld += dt; if (self.State is AnglerState.TrophyReveal || self.State == AnglerState.Idle && app.Reef is not { NeedsRig: true }) resetDone = true; else if (!fish || resetHeld > .8f) { if (app.Reef is { On: true } r) r.ResetLine(); else app.Net.ResetLine(); resetDone = true; } else app.Hud.Note("Keep holding to let this fish go", .3f); }
             if (c.Tie && boat != null) app.Net.ToggleTie();
             if (c.Anchor && boat != null)
             {
