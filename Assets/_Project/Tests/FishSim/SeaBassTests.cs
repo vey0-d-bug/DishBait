@@ -53,7 +53,7 @@ namespace Leviathan.Tests.FishSim
             float least = 9; var gaps = new List<float>(); var ups = new List<float>(); var sand = new List<float>(); int t = 0; w.Run(600, () => { if (++t % 60 != 0) return false; foreach (var a in All(w)) { float d = Gap(w, a.Position); if (a.Species == B.Id) { least = math.min(least, d); if (t > 60 * 60) { gaps.Add(d); ups.Add(a.Position.y - Bed); } } else if (t > 60 * 60) sand.Add(a.Position.y - Bed); } return false; });
             gaps.Sort(); ups.Sort(); sand.Sort(); float P(List<float> v, float q) => v[(int)(q * (v.Count - 1))];
             TestContext.WriteLine($"30 sea bass over 9 minutes: to steel {P(gaps, .1f):F1}, {P(gaps, .5f):F1}, {P(gaps, .9f):F1} m (10, 50, 90 %), above the sand {P(ups, .1f):F2}, {P(ups, .5f):F2}, {P(ups, .9f):F2} m, never nearer than {least:F2} m to steel. Flounder above the sand {P(sand, .5f):F2} m, highest {P(sand, 1):F2}");
-            Assert.Less(P(gaps, .5f), 3f); Assert.Less(P(gaps, .9f), 8f); Assert.Greater(P(ups, .5f), 0.4f); Assert.Greater(least, 0f); Assert.Less(P(sand, .9f), 0.3f);
+            Assert.Less(P(gaps, .5f), 3f); Assert.Less(P(gaps, .9f), 8f); Assert.Greater(P(ups, .5f), 0.4f); Assert.Greater(least, 0f); Assert.Less(P(sand, .5f), 0.1f); Assert.Less(P(sand, .75f), 0.3f); Assert.Less(P(sand, 1), 1.95f); // it lies on the sand, and swims up to 1.8 m to glide on to the next place [M] Olla 1972
         }
         [Test] public void OneThatStartsOnOpenSandFindsTheWreck()
         {

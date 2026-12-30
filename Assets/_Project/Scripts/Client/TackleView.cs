@@ -116,7 +116,7 @@ namespace Leviathan.Client
             }
             if (eyes == null) return;
             // The head answers the tail beat with a small swing, and the eyes hold against it.
-            root.localRotation = Quaternion.AngleAxis(Mathf.Sin(Phase + 2.6f) * amp * .22f, axis); float size = transform.lossyScale.x;
+            root.localRotation = Quaternion.AngleAxis(float.IsNaN(HeadTurn) ? Mathf.Sin(Phase + 2.6f) * amp * .22f : HeadTurn * Mathf.Rad2Deg, axis); if (Species == SpeciesId.SummerFlounder) Ripple(); float size = transform.lossyScale.x;
             eyes.Step(Time.deltaTime, new EyeInput { HeadPos = transform.position, HeadRot = eyeL.parent.rotation, Length = size, Mood = FishEyes.MoodOf(Sense.Mode, Sense.Held), HasTarget = Sense.HasTarget, Target = Sense.Target, TurnAhead = Sense.TurnAhead, Stamina = Sense.Stamina, Light = Sense.Light });
             eyeL.localRotation = eyes.Left * restL; eyeR.localRotation = eyes.Right * restR; if (flat && newEyes) { float sink = 1 - eyes.Raise; Vector3 into = Vector3.up * (sink * .34f * .0195f); eyeL.localPosition = posL - into; eyeR.localPosition = posR - into; foreach (var l in lids) l.SetBlendShapeWeight(0, Mathf.Clamp01(sink * .34f) * 100); } else if (flat) { float sink = (eyes.Raise - 1) * .3f * .018f; eyeL.localPosition = posL + eyes.P.AxisL * sink; eyeR.localPosition = posR + eyes.P.AxisR * sink; }
         }

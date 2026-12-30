@@ -44,6 +44,7 @@ namespace Leviathan.FishSim
 
         // Swimming, m/s
         public float Crawl, Shamble, Glide, Strike, Burst;
+        public float GlideFrom;                   // m: how high above the bottom it swims up before it glides down again. 0 = it doesn't travel that way
         public float StrikeRange;                 // m, a bait on the sand is taken from here
 
         // Cover. 0 for a fish of the open sand.
@@ -118,7 +119,7 @@ namespace Leviathan.FishSim
             HearAccel = 4e-5f, HearFlatTo = 100f, HearTop = 250f,                    // [R] plaice and dab: 4e-5 m/s2 from 0.1 to 100 Hz, hardly anything above 200 Hz
             SkinFlow = 4e-5f, CanalAccel = 1e-3f,                                    // [E] order of the values quoted for fish; [R] ruffe
             SmellFed = 4.4e-4f, SmellStarved = 1.4e-7f,                              // [R] sablefish 4.4e-8 M fed and 1.4e-11 M starved, taking 1 mM at the bait; ten times duller, because flounder hunt by eye [E]
-            Crawl = 0.06f, Shamble = 0.40f, Glide = 0.50f, Strike = 0.45f, StrikeRange = 0.09f, // [M] Olla 1972: 32 to 48, 34 to 64 and 40 to 50 cm/s, struck from 5 to 10 cm; crawl [E]
+            Crawl = 0.06f, Shamble = 0.40f, Glide = 0.50f, Strike = 0.45f, StrikeRange = 0.09f, GlideFrom = 1.8f, // [M] Olla 1972: 32 to 48, 34 to 64 and 40 to 50 cm/s, struck from 5 to 10 cm; crawl [E]
             Burst = 1.5f,                                                            // [E]
             TempOpt = 17f, TempWidth = 6f, MinOxygen = 2.0f,                         // [E]; critical oxygen 2.0 mg/L [M] Capossela 2013
             BestPrey = 0.25f, LargestPrey = 0.50f,                                   // [M] Staudinger 2010: 0.25 in choice trials, 0.51 was the largest it got down

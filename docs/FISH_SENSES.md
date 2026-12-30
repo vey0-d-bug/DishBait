@@ -75,7 +75,7 @@ Open points: giving slack works in the small test (`BurrowTests`), but a scripte
 2. Stop the old sea bass code (`Core/Fish.cs`) on the reef when the new rod is on, as for the flounder. The numbers in `Core/Species.cs` can stay for prices and names.
 3. Draw it with the length in `FishAgentState.LengthM`. For the same weight it is 6 % longer than `LengthCoeff` 16 in `Core/Species.cs` gives.
 4. `FishAgentState.Rotation`, `HookedView.Up` and `FishDetail` mean the same as before: up is its back. The angles from `CopyJoints` bend it about its up axis, sideways, where those of a flounder bend it up and down.
-5. The bytes of a packed fish have not changed (FSH4), but a PC with an older build refuses a sea bass, so every PC needs this build.
+5. The bytes of a packed fish have not changed (then FSH4), but a PC with an older build refuses a sea bass, so every PC needs this build.
 
 ### Where its numbers come from
 
@@ -393,3 +393,28 @@ Cause: water that has to move aside joins a body part's inertia when the part ge
 | time for a fish (cloud, no Burst) | about 0.035 ms a step | the same |
 
 Known, not changed: a flounder thrashing in the lifted net, fully out of the water, can reach 6 to 7 m/s for a moment (2 of 227). It stays in the net.
+
+## How a flounder travels, and how fish startle
+
+In play the flounder seemed to hover, without a swimming motion or a startled burst. The cause: a free flounder went at one height (0.09 m) and one speed (0.40 m/s), started and stopped within a twentieth of a second, and fled at one steady speed. The picture bent it by a wave 1.75 body lengths long, so it looked like a plate.
+
+**Now** (`FreeBody.Gait`, `FreeBody.Step`, `BodyPlan.Pose`):
+- It beats its tail to rise, holds still, glides down, and does it again. Looking for food it stays 5 to 15 cm above the sand; on three of eight ways it goes up to 1.8 m. It gathers way over half a second and settles in about a second. Going into the sand it beats head and tail for 2.5 s.
+- A startled fish bends into a C, shoots off and swims hard for a second. A flounder then goes on in bursts and glides that get slower. A sudden sight still makes it lie rigid first, as measured.
+- It also darts away when a missed strike tears the bait out of its mouth (more than 5 N), and when a fish of three times its weight bumps into it.
+- Free fish are bent by the same body wave as hooked ones, through `CopyJoints`. `FishDetail.Head` turns the head against the tail. Sea bass, dogfish and bluefish had about half the tail swing they should.
+- `FishView.Ripple` lets the edge fins ripple while it crawls. The model has no fin bones, so four shapes are added to a copy of the mesh, which must be readable.
+
+| Number | Kind | Source |
+|---|---|---|
+| Up to 1.8 m, glide 4.5 to 6.5 m at 34 to 64 cm/s; shuffles 5 to 15 cm up at 32 to 48 cm/s; buries in 1.5 to 3 s with 5 to 10 beats; crawls with waves of the edge fins | [M] | [Olla 1972](https://spo.nmfs.noaa.gov/sites/default/files/pdf-content/1972/704/olla.pdf) |
+| Beats the tail going up, glides down without; 1.2 to 1.4 beats a second at 0.57 to 0.77 lengths a second | [R] Japanese flounder | [Kawabe](https://ouci.dntb.gov.ua/works/4NyqeEO7) |
+| Body wave 0.74 lengths, tail tip about 0.12 lengths from side to side | [R] plaice | [Webb 2002](https://cob.silverchair.com/jeb/article-split/205/14/2125/9054/Kinematics-of-plaice-Pleuronectes-platessa-and-cod) |
+| Fast start: first stage 63 ms, both 124 ms, 10 cm for a fish of 13.7 cm | [R] speckled sanddab | [Webb 1981](https://swfsc-publications.fisheries.noaa.gov/publications/CR/1981/8165.PDF) |
+| How the start lengthens with size, top speeds, gentle start and stop, three of eight, size and pace of the fin ripple, 5 N, three times the weight | [E] | |
+
+Results in the cloud: `SwimTests` (a glide carries it 3.2 m for each metre down at 0.47 m/s; startled it reaches 1.8 m/s in 0.25 s, a dogfish 2.4). Hook rate a bite with the fast reel 21 of 26 before, 23 of 25 now; with the slow one 24 of 58 and 24 of 52. Whole reef, seven rounds of 6 minutes with 500 fish: flounder bites 63 before, 52 now, all bites 125 and 113. With so few that can be chance, but it can also be a real loss of about a sixth.
+
+The packed fish changed: its mark is now `FSH7`, so every PC needs the same build.
+
+Look at in Unity: a flounder crossing the sand (rises with beats, glides stiff, settles), its edge fins while it crawls slowly, a hull bang near one, and that the bend goes the right way: head and tail up off the sand in a flounder, to the side of the turn in the others.

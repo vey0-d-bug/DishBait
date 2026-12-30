@@ -36,7 +36,7 @@ One hand holds the net, so the reel stands still while it is out. Reel the fish 
 7. Online: the module runs only the seats of its own PC. Send the `LandedFish` to the host reliably. The host removes its copy of that fish id, or calls `LetGo` for a release. `LandingModule` is an `ILandingNetSource`; send its `LandingNetState` with the pose so that others see the net. A net that is put away is in there for one more tick with `InHand` 0.
 8. Draw from `LandingNetState`, or from `TryGetNet` for the player's own net in world space. See "The model".
    Whoever implements `IFeedbackContext` or `IRenderContext` gets the new member `Nets`.
-9. The fish packet changed. Its mark is now `FSH4`, so every PC needs the same build.
+9. The fish packet changed. Its mark was `FSH4` then and is `FSH7` now, so every PC needs the same build.
 
 `FishingSession.Fight` still lands lake, river and fjord fish by itself, as today. Those species have no numbers for the new fish code yet. When one gets them and moves over, the net works for it without changes here.
 
