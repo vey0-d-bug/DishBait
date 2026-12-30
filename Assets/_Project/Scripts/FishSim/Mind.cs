@@ -20,6 +20,7 @@ namespace Leviathan.FishSim
         public float Sound; public float3 SoundDir; public bool SoundIsBrief;
         public float Boat, Person, Shadow; public float3 OverheadDir;
         public float BoatRate, PersonRate, ShadowRate;      // how suddenly each comes, as Senses.Suddenness gives it, rad/s
+        public int Mates, MatesAhead, MatesFeeding; public float3 MatesAt, MatesGoing, MateTooClose; // the school as it sees or feels it: where the nearest are from here, how they swim, and which way is away from one that is too near
         public float TempC, Oxygen, Light; public float3 Flow; public SubstrateId Bottom; public float HeightOffBottom;
     }
 
@@ -83,7 +84,7 @@ namespace Leviathan.FishSim
 
         public static Intent Decide(FishSpecies s, ref FishCore f, in Sensed w, ReadOnlySpan<BaitSensed> baits, double now, float dt, Span<Verdict> said, out int count)
         {
-            count = 0; float wary = Wariness(s, f);
+            count = 0; float wary = Wariness(s, f) * (w.MatesFeeding > 0 ? 0.5f : 1f); /* others that feed make it bold [E] */ bool low = s.School <= 0f;
             // ---- drives
             f.Fear = math.max(0f, f.Fear - dt / 90f * (1.2f - wary)); f.Bored = math.max(0f, f.Bored - dt / 60f); f.SaidTimer -= dt; f.ScentAge += dt; f.SoundTimer -= dt; f.WatchTimer -= dt;
             if (f.Fear < 0.05f) f.FleeWhy = TraceReason.Detected;
@@ -110,7 +111,7 @@ namespace Leviathan.FishSim
                 {   // A fish of the wreck dives for it and stays there. It knows the way, because it lives there.
                     float3 den = f.Home - f.Pos; float d = math.length(den); if (d < KnowsHome) return new Intent { Activity = FishActivity.Flee, Toward = math.normalizesafe(den, f.Forward), Speed = d < 0.5f ? 0f : math.min(s.Burst * (0.4f + 0.6f * f.White), 0.3f + 2f * d), HugBottom = d < 0.5f };
                 }
-                if (f.FleeTimer > 0) return new Intent { Activity = FishActivity.Flee, Toward = f.FleeDir, Speed = s.Burst * (0.4f + 0.6f * f.White), HugBottom = true };
+                if (f.FleeTimer > 0) return new Intent { Activity = FishActivity.Flee, Toward = f.FleeDir, Speed = s.Burst * (0.4f + 0.6f * f.White), HugBottom = low };
                 f.Activity = FishActivity.Rest; f.GoalTimer = 0;
             }
 
@@ -163,12 +164,12 @@ namespace Leviathan.FishSim
                 float slow = s.ByNose ? math.lerp(1f, 0.35f, math.saturate((math.log10(math.max(1f, w.Smell)) - 3f) * 0.5f)) : 1f; // the scent grows strong, so the food is near, and it slows down [E]
                 if (f.ScentAge < (s.ByNose ? 1f : 3f)) go = f.ScentDir;                                          // just smelled it: up the current
                 else { f.ScentCast += dt; float longer = s.ByNose ? 1.5f : 3f, leg = longer, n = 0, t = f.ScentCast; while (t > leg) { t -= leg; leg += longer; n++; } go = cross * ((n % 2 == 0 ? 1f : -1f) * f.Hand) + f.ScentDir * (s.ByNose ? -0.25f : 0.15f); if (s.ByNose) slow = 0.6f; } // lost it: sweep across the current, wider each time
-                return new Intent { Activity = FishActivity.Investigate, Toward = math.normalizesafe(go, f.Forward), Speed = s.Shamble * 0.8f * slow, HugBottom = true };
+                return new Intent { Activity = FishActivity.Investigate, Toward = math.normalizesafe(go, f.Forward), Speed = s.Shamble * 0.8f * slow, HugBottom = low };
             }
             // ---- or its ears heard something small and odd close by, such as a sinker on the sand
             if (db > 8f + s.CalmDb && db < startle - 8f && w.SoundIsBrief && f.Hunger > 0.35f && f.Fear < 0.3f && f.Bored < 0.8f && awake)
             { if (f.SoundTimer <= 0) Say(ref f, said, ref count, TraceReason.Detected, SenseChannel.Hearing, w.Sound, 1f, 0); f.SoundTimer = 3.5f; f.SoundDir = w.SoundDir; f.Bored += 0.12f; }
-            if (f.SoundTimer > 0 && awake && f.Fear < 0.3f) { float3 d = f.SoundDir; d.y = 0; return new Intent { Activity = FishActivity.Investigate, Toward = math.normalizesafe(d, f.Forward), Speed = s.Shamble * 0.6f, HugBottom = true }; }
+            if (f.SoundTimer > 0 && awake && f.Fear < 0.3f) { float3 d = f.SoundDir; d.y = 0; return new Intent { Activity = FishActivity.Investigate, Toward = math.normalizesafe(d, f.Forward), Speed = s.Shamble * 0.6f, HugBottom = low }; }
 
             // ---- everyday life: look for food when hungry, else lie under the sand
             f.GoalTimer -= dt; bool hungry = f.Hunger > (f.Activity == FishActivity.Forage || f.Activity == FishActivity.Cruise ? 0.25f : 0.35f) && f.Fear < 0.35f && (w.Light > 1e-3f || s.FeedsInDark);
@@ -177,11 +178,22 @@ namespace Leviathan.FishSim
                 bool dark = w.Light <= 1e-3f; float3 to = (dark ? f.Home : f.Goal) - f.Pos; float d = math.length(to); bool goes = d > (f.Activity == FishActivity.Cruise ? 0.3f : 0.9f);
                 return new Intent { Activity = goes ? FishActivity.Cruise : hungry ? FishActivity.Forage : FishActivity.Rest, Toward = math.normalizesafe(to, f.Forward), Speed = goes ? math.min(s.Shamble, 0.1f + 0.5f * d) : 0f, HugBottom = dark && !goes };
             }
+            if (s.School > 0f) return Together(s, ref f, w);
             if (s.Roam > 0f) { float3 to = f.Goal - f.Pos; to.y = 0; return new Intent { Activity = FishActivity.Cruise, Toward = math.normalizesafe(to, f.Forward), Speed = s.Roam * (hungry ? 1f : 0.8f), HugBottom = true }; } // it never lies still
             if (!hungry) return new Intent { Activity = f.Bury > 0.95f ? FishActivity.Buried : FishActivity.Rest, HugBottom = true };
             f.Emerging = 1; float3 g = f.Goal - f.Pos; g.y = 0; // it lies in wait with its head up for a while, then shuffles on to the next place
             if (f.GoalTimer > 0 || math.lengthsq(g) < 1f) return new Intent { Activity = FishActivity.Forage, HugBottom = true };
             return new Intent { Activity = FishActivity.Cruise, Toward = math.normalizesafe(g, f.Forward), Speed = s.Shamble, HugBottom = true };
+        }
+
+        /// <summary>Life in a school: keep the gap, swim the way the others swim, close up when they are far. No one leads; those with nobody in front of them follow their own plans, and the rest follow them. It also keeps to water that is warm enough.</summary>
+        static Intent Together(FishSpecies s, ref FishCore f, in Sensed w)
+        {
+            float3 plan = f.Goal - f.Pos; plan.y = 0; plan = math.normalizesafe(plan, f.Forward); float own = w.Mates == 0 ? 1f : w.MatesAhead == 0 ? 0.35f : 0.05f, far = math.length(w.MatesAt), gap = 2.5f * s.School;
+            float3 go = plan * own + w.MateTooClose * 1.2f; if (w.Mates > 0) go += math.normalizesafe(w.MatesGoing) + w.MatesAt / math.max(0.1f, far) * math.saturate((far - 0.5f * gap) / gap); // [E] weights
+            go.y *= 0.6f; float cold = math.saturate((s.TempOpt - 0.7f * s.TempWidth - w.TempC) / 1.5f); go.y += 0.8f * cold; if (w.HeightOffBottom < s.Hover) go.y += 0.6f * (1f - w.HeightOffBottom / s.Hover); if (f.Pos.y > -2.5f) go.y -= 0.4f * math.saturate((f.Pos.y + 2.5f) / 1.5f);
+            float along = w.Mates > 0 ? math.dot(w.MatesAt, f.Forward) : 0f, night = math.saturate(0.5f - 0.5f * math.log10(math.max(1e-6f, w.Light))), speed = s.Roam * math.lerp(1f, 0.65f, night) * (1f + 0.35f * math.clamp(along / gap, -1f, 1f)); // slower at night [M]
+            return new Intent { Activity = FishActivity.Cruise, Toward = math.normalizesafe(go, f.Forward), Speed = speed };
         }
 
         /// <summary>Closing in: swim fast from afar, crawl for the last half metre, and snap when the bait is within reach of a lunge.</summary>

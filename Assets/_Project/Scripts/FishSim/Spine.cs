@@ -11,7 +11,7 @@ namespace Leviathan.FishSim
     {
         public const int N = 12, K = 2;           // a head, ten trunk groups, a tail fin; two water slices on each
         public int Steps;                         // substeps of a 240 Hz step
-        public double L, Mass, Muscle, Weight, Upright, Fins, Sweep, MouthBack, PullAt; // MouthBack: the mouth behind the nose, m. PullAt: where the line pulls. Upright: 1 for a fish that swims back up, 0 for a flatfish. Fins: how strongly the fins turn it. Sweep: how much harder the tail grips the water when it beats to and fro than when it is dragged steadily. Weight: share of its weight that the water doesn't carry
+        public double L, Mass, Muscle, Weight, Upright, Fins, Sweep, MaxBeat, MouthBack, PullAt; // MouthBack: the mouth behind the nose, m. PullAt: where the line pulls. Upright: 1 for a fish that swims back up, 0 for a flatfish. Fins: how strongly the fins turn it. Sweep: how much harder the tail grips the water when it beats to and fro than when it is dragged steadily. Weight: share of its weight that the water doesn't carry
         public fixed double Len[N], M[N], Com[N], I[N * 3], EdgeZ[N + 1], EdgeY[N + 1], TauMax[N], Stiff[N], Damp[N], WaveAmp[N], WavePhase[N], SX[N * K], SH[N * K], SW[N * K], SMz[N * K], SMy[N * K], SPer[N * K], SDs[N * K], Keeps[N]; // Keeps: share of the water carried along that stays with the body past this bone
 
         static readonly double[] Edges = { 0, .20, .27, .34, .41, .48, .55, .62, .69, .76, .83, .90, 1 };
@@ -19,7 +19,7 @@ namespace Leviathan.FishSim
 
         public static void Build(FishSpecies s, float length, float kg, out SpineShape b)
         {
-            var plan = s.Plan; b = default; b.Steps = plan.Steps; b.L = length; b.Weight = s.ExcessWeight; b.Upright = s.Flat ? 0 : 1; b.Fins = plan.Fins; b.Sweep = plan.Sweep; b.MouthBack = plan.MouthBack * length; b.PullAt = Math.Max(.02 * length, b.MouthBack);
+            var plan = s.Plan; b = default; b.Steps = plan.Steps; b.L = length; b.Weight = s.ExcessWeight; b.Upright = s.Flat ? 0 : 1; b.Fins = plan.Fins; b.Sweep = plan.Sweep; b.MaxBeat = plan.MaxBeat; b.MouthBack = plan.MouthBack * length; b.PullAt = Math.Max(.02 * length, b.MouthBack);
             double[] ds0 = plan.DeepAt, dv0 = plan.Deep, ws0 = plan.ThickAt, wv0 = plan.Thick; const double Rho = Spine.Rho; double raw = 0; const int Q = 24;
             for (int i = 0; i < N; i++) for (int k = 0; k < Q; k++) { double u = Edges[i] + (k + .5) / Q * (Edges[i + 1] - Edges[i]); raw += Rho * Math.PI / 4 * At(ds0, dv0, u) * length * At(ws0, wv0, u) * length * (Edges[i + 1] - Edges[i]) * length / Q; }
             double thick = kg / raw; // the skeleton weighs exactly what the fish weighs
@@ -124,7 +124,7 @@ namespace Leviathan.FishSim
             double roll = math.dot(math.cross(z, want), a), T = b->Mass * b->L * G * b->Fins; // the fin fringe: weak, for posture and small corrections [E]
             if (b->Upright > 0) { want = up; if (angle > .2) { double3 axis = Unit(e); if (math.dot(axis, y) < 0) axis = -axis; double k = Clamp((angle - .2) / .8, 0, .6); want = Unit(up * (1 - k) + axis * k); } roll = math.dot(math.cross(y, want), a); } // back up; it leans over only to turn up or down harder than its fins can
             var fins = new double2(T * Clamp(3 * roll - .6 * s->V[0], -1, 1), T * Clamp(3 * ez - .8 * s->V[2], -1, 1)); if (i->Roll != 0) fins.x = 3 * T * i->Strength * Clamp(.4 * (i->Roll - s->V[0]), -1, 1); // it twists with its whole body [E]
-            double3 vel = new double3(R[0] * s->V[3] + R[1] * s->V[4] + R[2] * s->V[5], R[3] * s->V[3] + R[4] * s->V[4] + R[5] * s->V[5], R[6] * s->V[3] + R[7] * s->V[4] + R[8] * s->V[5]) - (double3)i->Flow; double maxBeat = 6.5 * Math.Sqrt(.5 / b->L);
+            double3 vel = new double3(R[0] * s->V[3] + R[1] * s->V[4] + R[2] * s->V[5], R[3] * s->V[3] + R[4] * s->V[4] + R[5] * s->V[5], R[6] * s->V[3] + R[7] * s->V[4] + R[8] * s->V[5]) - (double3)i->Flow; double maxBeat = b->MaxBeat * Math.Sqrt(.5 / b->L);
             s->Speed += (math.dot(vel, a) / b->L - s->Speed) * (1 - Math.Exp(-dt * 6)); s->Drive = Clamp(s->Drive + Clamp(i->Speed - s->Speed, -1, 1) * dt * 2.5, 0, maxBeat);
             double beat = i->Speed < .05 && angle < .3 ? 0 : Clamp(s->Drive + Math.Min(1, angle) * 1.2 + (i->Speed - s->Speed) * .8, 0, maxBeat); beat = Math.Max(beat * (.35 + .65 * i->Strength), i->Shake * 4.0 * Math.Sqrt(.5 / b->L));
             s->Beat += (beat - s->Beat) * (1 - Math.Exp(-dt * 8)); double amp = Clamp(beat / 1.2, 0, 1) * (.60 + .25 * Clamp((beat - 2) / 2.5, 0, 1) + .15 * Clamp((beat - 4) / 2, 0, 1) + .5 * i->Shake); s->Swing += (amp - s->Swing) * (1 - Math.Exp(-dt * 7)); s->Phase += 2 * Math.PI * s->Beat * dt; if (s->Phase > 1e4) s->Phase -= 2 * Math.PI * 1500;

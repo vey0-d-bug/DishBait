@@ -13,6 +13,7 @@ namespace Leviathan.FishSim
         public double WaveEnd = 1;                 // behind this the body only trails
         public double Muscle = 1;                  // strength of its bending next to a fish that is all trunk muscle
         public int Steps = 4;                      // substeps of a 240 Hz step. A wide light body carries much water with it and needs more
+        public double MaxBeat = 6.5;               // fastest tail beat of a fish of half a metre, Hz
         public bool Wings;                         // the water leaves at the rear edge of the disc, not at the tail
         public double MouthBack;                   // how far the mouth lies behind the tip of the nose
 
@@ -33,6 +34,12 @@ namespace Leviathan.FishSim
         {
             DeepAt = new[] { 0, .05, .12, .20, .29, .36, .44, .54, .62, .70, .78, .85, .93, 1 }, Deep = new[] { .02, .055, .085, .10, .115, .185, .13, .10, .135, .07, .05, .11, .155, .09 },
             ThickAt = new[] { 0, .05, .12, .20, .35, .50, .65, .80, .90, 1 }, Thick = new[] { .03, .07, .10, .11, .11, .09, .06, .03, .012, .004 }, Fins = .05, C1 = -.06
+        };
+        // Bluefish: sturdy, moderately flattened from the sides, deepest at the front, two long low fins at the back and a forked tail. From the measures in docs/FISH_SENSES.md; they are shares of the length without the tail, so the values here are smaller [E]
+        public static readonly BodyPlan Bluefish = new BodyPlan
+        {
+            DeepAt = new[] { 0, .05, .12, .20, .30, .40, .50, .60, .70, .78, .85, .92, 1 }, Deep = new[] { .03, .10, .17, .215, .235, .235, .245, .24, .17, .08, .06, .16, .25 },
+            ThickAt = new[] { 0, .05, .12, .20, .32, .45, .58, .70, .80, .88, 1 }, Thick = new[] { .025, .06, .095, .115, .12, .11, .085, .055, .03, .014, .003 }, MaxBeat = 9
         };
         // Clearnose skate from above: a diamond of a disc over the front half, then a thin tail. Its wings carry the wave and the tail only trails. [E] from the measures in docs/FISH_SENSES.md
         public static readonly BodyPlan Skate = new BodyPlan

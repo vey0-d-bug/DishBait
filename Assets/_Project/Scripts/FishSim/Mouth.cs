@@ -50,6 +50,10 @@ namespace Leviathan.FishSim
             {
                 if (Settling(s, f)) { if (tension <= Grip(f)) return false; why = TraceReason.Spat; signal = tension; threshold = Grip(f); return Off(ref f, HookContact.Spat, 0.05f, pull.Time); } // pulled away from under it
                 if (f.InMouth <= 0f) f.InMouth = FirstBite(s, f);
+                if (s.Teeth > 0f && f.InMouth < HookAt && f.Feel != MouthFeel.HardLure && f.Held > ShearSeconds)
+                {   // Too long to swallow, so it shears off what it has and is gone. The hook sat in front of the cut.
+                    f.Full = math.min(1f, f.Full + 0.15f); why = TraceReason.Spat; signal = f.BaitRatio; threshold = s.GapeShare / HookAt; f.Contact = HookContact.Spat; return true;
+                }
                 bool soft = f.Feel == MouthFeel.NaturalBait || f.Feel == MouthFeel.ScentedPlastic; if (soft && f.InMouth < 1f) f.InMouth = math.min(1f, f.InMouth + dt / SwallowSeconds(f.BaitRatio) * math.saturate(1f - tension / Grip(f)));
                 bool pointInside = f.InMouth >= HookAt; if (f.InMouth >= 1f && f.Held > 2.5f + s.SettleSeconds && soft) f.Deep = 1; // left alone, it swallows
                 float force = pointInside ? math.max(0f, pull.HookPointForceN) : 0f, spare = force - (PointN + PerMm * f.Depth); if (spare > 0) f.Depth = math.min(FullMm, f.Depth + spare * SpeedPerN * dt * 1000f);
@@ -66,6 +70,20 @@ namespace Leviathan.FishSim
             if (pull.SlackSeconds > 0.25f) { f.Depth -= dt * (0.25f + 5f * math.abs(shake)) * (1f + 6f * f.Tear) * (f.Deep != 0 ? 0.15f : 1f); }                    // nothing holds the hook in but its barb
             if (f.Depth <= 0.5f || f.Tear >= 1f) { why = TraceReason.HookThrown; signal = f.Tear >= 1f ? tension : pull.SlackSeconds; threshold = f.Tear >= 1f ? Strength(s, f) : 0.25f; return Off(ref f, HookContact.Thrown, 0.6f, pull.Time); }
             return false;
+        }
+
+        const float ShearSeconds = 0.25f; // [E]
+        /// <summary>It has just let go of a bait that was too long for it and kept the back end.</summary>
+        public static bool Sheared(FishSpecies s, in FishCore f) => s.Teeth > 0f && f.Contact == HookContact.Spat && f.Feel != MouthFeel.HardLure && f.InMouth < HookAt && f.Held > ShearSeconds;
+        /// <summary>
+        /// Work of the teeth on the leader in one step, N m: the force that presses the line on them times the way it slides over them. A swallowed hook leaves the line across the whole row, one in the corner of the jaw hardly any of it.
+        /// The line presses hardest when the fish swims away from the pull, because it then bends round the jaw. All of it [E].
+        /// </summary>
+        public static float Sawing(FishSpecies s, in FishCore f, in TackleToFish pull, float shake, float dt)
+        {
+            if (s.Teeth <= 0f || f.Contact != HookContact.Hooked || pull.LineTensionN <= 0f) return 0f;
+            float across = f.Deep != 0 ? 1f : 0.2f * math.saturate((f.InMouth - HookAt) / (1f - HookAt)), bend = 0.2f + 0.8f * math.saturate(0.5f - 0.5f * math.dot(math.normalizesafe(pull.LineDirection), f.Forward)), slides = 0.004f + 0.08f * math.abs(shake);
+            return s.Teeth * across * bend * pull.LineTensionN * slides * dt;
         }
 
         static bool Off(ref FishCore f, HookContact how, float fright, double now) { f.Contact = how; f.Remember(fright, now); f.Fear = math.max(f.Fear, how == HookContact.Thrown ? 0.95f : fright); f.FleeWhy = TraceReason.Hooked; return true; }

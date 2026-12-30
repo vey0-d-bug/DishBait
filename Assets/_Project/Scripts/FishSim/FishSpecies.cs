@@ -51,6 +51,9 @@ namespace Leviathan.FishSim
         public float Hover;                       // m: how high above the bottom it usually holds itself
         public float Roam;                        // m/s: a fish that never lies still goes about at this speed. 0 = it rests
 
+        public float School;                      // m: the gap it keeps to its school mates by day. 0 = it lives alone. A school roams through open water, not along the bottom
+        public float Range;                       // m: how far from its home waters a school wanders
+
         // Day and night
         public bool FeedsInDark;                  // goes looking for food without any light
         public float DayShare = 1f;               // what is left of its appetite in daylight
@@ -71,6 +74,7 @@ namespace Leviathan.FishSim
         public float GrabRadius;                  // how far from the mouth the snap reaches, share of length
         public float JawN;                        // N per kg^(1/3): what the tissue at the lip carries before it tears
 
+        public float Teeth;                       // 0..1: how well they cut. 0 = nothing that a line minds
         public float SettleSeconds;               // it lies down over a bait and holds it there this long before it eats. 0 = it doesn't
         public float Careless = 1f;               // how much harder a line may tug at the bait in its mouth before it minds
         public float CarryOff = 0.25f;            // lengths a second at which it moves off with a bait in its mouth
@@ -187,7 +191,29 @@ namespace Leviathan.FishSim
             ThrustN = 11f, WhiteSeconds = 14f, Plods = 0.2f, RecoverSeconds = 1200f, TrophyKg = 2.6f, // [E]
         };
 
-        static readonly FishSpecies[] all = { SummerFlounder, BlackSeaBass, SmoothDogfish, ClearnoseSkate };
+        public const ushort BluefishId = 12;
+
+        // Sources: "Bluefish" in docs/FISH_SENSES.md.
+        public static readonly FishSpecies Bluefish = new FishSpecies
+        {
+            Id = BluefishId, Name = "Bluefish", Plan = BodyPlan.Bluefish,
+            LengthCoeff = 9.5f, DepthShare = 0.235f, WidthShare = 0.12f, BladderShare = 0.03f, ExcessWeight = 0.005f, // [M] FishBase: W = 0.01072 L^2.97; depth and head from the shares of standard length [M]; it has a small bladder, size [E]
+            ConePeakNm = new float2(435, 527), ConeWeight = new float2(0.8f, 1f),    // [M] four pigments near 433, 438, 507 and 547 nm; put into two channels [E]
+            HalfLight = 6f, Acuity = 0.16f, BestContrast = 0.02f,                    // [E]: a day eye that needs bright light and loses out in murk [M]
+            HearAccel = 4e-5f, HearFlatTo = 200f, HearTop = 1000f, HearPascal = 0.02f, CalmDb = 22f, // [E], from the sea bass
+            SkinFlow = 4e-5f, CanalAccel = 1e-3f,                                    // as flounder [E]
+            SmellFed = 4e-4f, SmellStarved = 1.3e-7f,                                // [E]: it hunts by eye, yet comes to chum
+            Crawl = 0.4f, Shamble = 1.2f, Glide = 1.2f, Strike = 2.2f, StrikeRange = 0.3f, Burst = 4.5f, // [E]
+            Hover = 3f, Roam = 0.9f, School = 0.7f, Range = 140f,                    // [E]: fish of 16 to 33 cm swam 0.47 m/s by day and 0.31 at night [M], bigger ones faster; tight schools by day, loose ones at night [M]
+            DayShare = 1f,
+            TempOpt = 20.5f, TempWidth = 5f, MinOxygen = 2.5f,                       // [M] wants 19 to 22 C, stressed at 11.9 and 29.2; [E]
+            BestPrey = 0.24f, LargestPrey = 0.55f,                                   // [M] juveniles swallow prey of up to 0.35 of their length whole and bite pieces off anything bigger
+            MealShare = 0.06f, DigestHours = 10f, Wariness = 0.15f, LineShy = 0.5f,  // [E]
+            GapeShare = 0.20f, GrabRadius = 0.09f, JawN = 38f, CarryOff = 0.8f, Careless = 2f, Teeth = 1f, // [E]
+            ThrustN = 30f, WhiteSeconds = 30f, RecoverSeconds = 700f, TrophyKg = 4.5f, RunsAt = 0.6f, // [E]
+        };
+
+        static readonly FishSpecies[] all = { SummerFlounder, BlackSeaBass, SmoothDogfish, ClearnoseSkate, Bluefish };
         public static FishSpecies Get(ushort id) { foreach (var s in all) if (s.Id == id) return s; return null; }
     }
 }
