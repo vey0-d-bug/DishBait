@@ -156,6 +156,7 @@ struct LvnFallStrip
     float Depth;
     float Flow;
     float3 Landing;
+    float Room0_; // empty, so a record is as long here as in C#
 };
 StructuredBuffer<LvnFallStrip> _LvnFallStrips;
 

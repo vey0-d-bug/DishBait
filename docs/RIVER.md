@@ -62,7 +62,7 @@ Between the worked-out levels the amount of water is blended, not the speed, so 
 
 ## Contracts
 
-Version 7 has what the river needs: `SurfaceY`, `IFallingWater`, `IFallStripSource` and the shared names. One thing is open, with the architecture thread: `FallStrip` is 48 bytes in C#, but the DirectX compiler makes `LvnFallStrip` 44 bytes, because it adds no padding at the end. Until the shader's record is padded too, a shader reads every strip but the first wrong.
+Version 7 has what the river needs: `SurfaceY`, `IFallingWater`, `IFallStripSource` and the shared names. A strip is 48 bytes in C# and, checked with the DirectX compiler, in the shaders.
 
 ## Needs Unity
 
