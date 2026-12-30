@@ -64,9 +64,9 @@ static class SalmonRiver
         {
             var w = Lab(flow); w.Fish.SetLeaps(default); float kg = sizes[j.k]; for (uint n = 0; n < 40; n++)
             {   // a lie in the run past the boulder, and somewhere to stand 14 m off on the bar or the shelf west of it, no deeper than the waist
-                w.Fish.Clear(); w.Fish.Populate(S, 1, new float2(-1, -12), 15, kg, kg, kg, 100u + (uint)j.i * 997 + n * 31, 0.3f); var one = All(w); if (one.Count == 0) continue; uint id = one[0].FishId; w.Run(4); float3 lie = w.Look(id).Position, run = w.Water.Sample(new float3(lie.x, lie.y + 0.6f, lie.z)).Flow; run.y = 0; if (math.length(run) < 0.1f) continue; run = math.normalize(run); if (SalmonTests.Core(w, id).Boldness < 0.6f) continue;
+                w.Lines.Clear(); w.Baits.Clear(); w.Fish.Clear(); w.Fish.Populate(S, 1, new float2(-1, -12), 15, kg, kg, kg, 100u + (uint)j.i * 997 + n * 31, 0.3f); var one = All(w); if (one.Count == 0) continue; uint id = one[0].FishId; w.Run(4); float3 lie = w.Look(id).Position, run = w.Water.Sample(new float3(lie.x, lie.y + 0.6f, lie.z)).Flow; run.y = 0; if (math.length(run) < 0.1f) continue; run = math.normalize(run); if (SalmonTests.Core(w, id).Boldness < 0.6f) continue;
                 float3 stand = default; float best = -9; for (int k = 0; k < 72; k++) { float an = k / 72f * 2 * math.PI; var p = lie + new float3(math.cos(an), 0, math.sin(an)) * 14; float d = Deep(w, p), ground = -w.Water.Sample(p).Depth, up = -math.dot(math.normalize(new float3(p.x - lie.x, 0, p.z - lie.z)), run); if (d > 1f || ground > 1.2f || up < 0f || p.x > lie.x - 6) continue; float v = -math.abs(up - 0.6f); if (v > best) { best = v; stand = p; } } if (best < -5) continue;
-                var s = SalmonFlyTests.Fight(w, id, lie, run, stand, j.b == 0); if (s.End == "no take") continue; all[j.b, j.k, j.i] = (s.End, s, lie, stand);
+                var s = SalmonFlyTests.Fight(w, id, lie, run, stand, j.b == 0); if (s.End == "no take") continue; all[j.b, j.k, j.i] = (s.End, s, lie, stand); return;
             }
             all[j.b, j.k, j.i] = ("found no fish that takes", default, default, default);
         });
