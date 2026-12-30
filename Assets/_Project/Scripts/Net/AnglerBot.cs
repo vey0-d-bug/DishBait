@@ -13,7 +13,7 @@ namespace Leviathan.Net
         enum Plan { GoFish, Fish, Haul, WeighIn, Social }
         static readonly string[] Names = { "VALKYRIE_01", "FINN_TIDE", "RIVER_RUNNER", "NORA_REEL", "OLD_BIRCH", "SKADI", "MOSSBACK", "TIDECALLER", "IRONKEEL", "JUNO_CAST", "PIKE_HOLLOW", "EMBERFLY", "GRETA_FJORD", "SALTWICK", "DRIFTER_9", "LOON_LAKE", "CAPT_ODDA", "WREN", "BRINEHEART", "TROUTWISE" };
 
-        readonly Rng rng; public readonly float Skill; Plan plan; SectorId sector; Vector3 spot; float spotYaw, timer, reelTimer, react; bool reeling, charged; int castsLeft; float aimYaw, power;
+        readonly Rng rng; public readonly float Skill; Plan plan; SectorId sector; Vector3 spot; float spotYaw, timer, reelTimer, react; bool reeling, charged, rested; int castsLeft; float aimYaw, power;
 
         readonly AnglerProfile who; float strikeAt = -1, dragAim; CastPlan plan2;
         AnglerBot(ulong seed, SectorId s) { who = AnglerProfile.Roll(new Rng(seed ^ 0xA5A5)); rng = new Rng(seed); Skill = who.Skill; sector = s; plan = Plan.GoFish; }
@@ -85,6 +85,8 @@ namespace Leviathan.Net
         void Fish(WorldServer w, ServerPlayer p, FishingSession s, ref AnglerInput input, float dt)
         {
             p.Yaw = Mathf.MoveTowardsAngle(p.Yaw, aimYaw, 90 * dt); input.Aim = Quaternion.Euler(-10, p.Yaw, 0) * Vector3.forward;
+            // On the reef, the player's PC runs this angler's rod. Here is only decided how long to stay.
+            if (s.Elsewhere && s.State != AnglerState.TrophyReveal) { if (s.State == AnglerState.Idle) { if (!rested) castsLeft--; rested = true; if (castsLeft <= 0) Begin(w, p, rng.Chance(0.3f) ? Plan.Social : Plan.GoFish); } else { rested = false; if (s.State == AnglerState.Fighting) { Vector3 at = s.LurePos - p.Pos; aimYaw = Mathf.Atan2(at.x, at.z) * Mathf.Rad2Deg; } } return; }
             switch (s.State)
             {
                 case AnglerState.Idle:

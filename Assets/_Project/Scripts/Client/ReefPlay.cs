@@ -26,6 +26,7 @@ namespace Leviathan.Client
         readonly App app; readonly Transform root; readonly Bathymetry bed; readonly WaterGpu gpu; readonly NetHands netHands = new(); readonly FeelDevices devices; readonly LandingNetModel net;
         readonly Dictionary<uint, FishView> drawn = new(); readonly List<uint> gone = new(); FishAgentState[] fish = new FishAgentState[512]; int fishCount; readonly float[] joints = new float[SpineShape.N];
         readonly Dictionary<ushort, (Vector3 At, Quaternion Turn)> boatWas = new(); readonly HashSet<ushort> hulls = new(); readonly BoatState[] boats = new BoatState[32]; readonly AnglerBody[] bodies = new AnglerBody[64]; readonly HashSet<Transform> screens = new();
+        sealed class Other { public ReefAngler Mind; public float Yaw; public Vector3 Butt; public Quaternion Rod; public bool Seen; } readonly Dictionary<uint, Other> others = new(); uint born;
         LandedFish caught; FishState shown; bool open, pressed, hooked; uint me; int ounces = -1; float ping, report, notedAt = -99; string told;
 
         public readonly ReefSim Sim; public ReplayView Replay { get; private set; } public FeelPanel Panel { get; } public LineMeter Meter { get; } = new();
@@ -72,7 +73,7 @@ namespace Leviathan.Client
         }
         void Stop()
         {
-            On = false; open = hooked = false; netHands.Read(default, 0); Sim.SetNet(me, default); Rod?.ResetLine(); if (net != null) net.Hide(); foreach (var f in drawn.Values) UnityEngine.Object.Destroy(f.gameObject); drawn.Clear(); app.Player.LineOff(); uint id = me; app.Server?.Run(w => { if (w.Players.TryGetValue(id, out var p)) p.Session.RunElsewhere(false); });
+            On = false; open = hooked = false; netHands.Read(default, 0); Sim.SetNet(me, default); Rod?.ResetLine(); foreach (var id2 in new List<uint>(others.Keys)) Leave(id2); if (net != null) net.Hide(); foreach (var f in drawn.Values) UnityEngine.Object.Destroy(f.gameObject); drawn.Clear(); app.Player.LineOff(); uint id = me; app.Server?.Run(w => { if (w.Players.TryGetValue(id, out var p)) p.Session.RunElsewhere(false); });
         }
         public void Dispose()
         {
@@ -94,7 +95,7 @@ namespace Leviathan.Client
         /// <summary>Once a frame, after boats and player have moved.</summary>
         public void Tick(float dt)
         {
-            if (!On || dt <= 0) return; var c = app.Player.Controls; Gear(false); Boats(dt); Bodies(); Hands(c, dt);
+            if (!On || dt <= 0) return; var c = app.Player.Controls; Gear(false); Boats(dt); Bodies(); Hands(c, dt); Think(dt);
             Sim.Advance(dt); gpu.Upload(); ping += dt; if (ping >= PingEvery) { Sim.Ping(ping); ping = 0; }
             var rod = Rod; var hub = Sim.Feel; hub.RodTip = rod.RodTip; hub.RodRight = app.Player.RodTurn * Vector3.right; hub.FreeSpool = open; var ear = app.Cam.transform; hub.Ears = new Ears { Position = ear.position, Rotation = ear.rotation, UnderWater = app.Rig != null && app.Rig.Underwater > .5f };
             Fight(rod); DrawFish(dt); DrawNet(dt); if (c.Why) Replay.Toggle(); Replay.Tick(); Meter.Tick(hub.Line); Report(dt, rod);
@@ -125,13 +126,26 @@ namespace Leviathan.Client
         void Bodies()
         {
             var p = app.Player; int n = 0; var cam = app.Cam.transform; Vector3 eyes = p.Pos + Vector3.up * PersonBody.Eye; bodies[n++] = new AnglerBody { AnglerId = me, Player = 0, BoatId = Boat, Feet = p.Pos, Facing = Quaternion.Euler(0, p.Heading, 0), Head = eyes, HeadRotation = p.LureCam ? Quaternion.Euler(0, p.Yaw, 0) : cam.rotation, RodButt = p.RodButt, RodRotation = p.RodTurn, HasPose = true };
-            // The others belong to the server for now. The fish see them, and the net doesn't move for them.
-            double rt = app.Net.RenderTime; foreach (var (id, t) in app.Net.Players)
+            // AI anglers with the drift outfit fish with the same rods as the player. Anyone else is only seen by the fish.
+            foreach (var o in others.Values) o.Seen = false; double rt = app.Net.RenderTime; foreach (var (id, t) in app.Net.Players)
             {
                 if (id == me || n >= bodies.Length) continue; float k = t.Blend(rt); bool aboard = t.B.Boat >= 0 && app.Boats.TryGetValue((ushort)t.B.Boat, out _); Vector3 at = aboard ? app.Boats[(ushort)t.B.Boat].transform.TransformPoint(t.B.DeckPos) : Vector3.LerpUnclamped(t.A.Pos, t.B.Pos, k); var q = Quaternion.Euler(0, t.B.Yaw, 0);
-                bodies[n++] = new AnglerBody { AnglerId = id, Player = id, BoatId = aboard ? (uint)t.B.Boat : uint.MaxValue, Feet = at, Facing = q, Head = at + Vector3.up * PersonBody.Eye, HeadRotation = q };
+                bool fishes = aboard && t.B.Gear.Rod == 4 && t.B.Gear.Lure == 8 && t.B.Gear.Weight > 0; Other me2 = null; if (fishes) { me2 = Join(id, t.B); me2.Seen = true; me2.Yaw = Mathf.LerpAngle(t.A.Yaw, t.B.Yaw, k); q = Quaternion.Euler(0, me2.Yaw, 0); me2.Butt = at + q * t.B.Butt; me2.Rod = q * Quaternion.Euler(-me2.Mind.Raise, 0, 0); }
+                bodies[n++] = new AnglerBody { AnglerId = id, Player = fishes ? 0 : id, BoatId = aboard ? (uint)t.B.Boat : uint.MaxValue, Feet = at, Facing = q, Head = at + Vector3.up * PersonBody.Eye, HeadRotation = q, HasPose = fishes, RodButt = fishes ? me2.Butt : default, RodRotation = fishes ? me2.Rod : quaternion.identity };
             }
+            gone.Clear(); foreach (var (id, o) in others) if (!o.Seen) gone.Add(id); foreach (var id in gone) Leave(id);
             Sim.SetBodies(bodies.AsSpan(0, n));
+        }
+
+        /// <summary>From now on this PC runs the rod of an AI angler, on fewer pieces than the player's, and a mate nets the fish.</summary>
+        Other Join(uint id, in Net.PlayerState p)
+        {
+            if (others.TryGetValue(id, out var o)) return o; others[id] = o = new Other { Mind = new ReefAngler(id * 7919UL + 13), Rod = Quaternion.identity }; Sim.Rods.Equip(id, TackleSetup.JerseyDrift(p.Gear.WeightDef.Ounces), true); Sim.Net.Mate(id, true); app.Server.Run(w => { if (w.Players.TryGetValue(id, out var q)) q.Session.RunElsewhere(true); }); return o;
+        }
+        void Leave(uint id) { if (!others.Remove(id)) return; Sim.Rods.Remove(id); app.Server?.Run(w => { if (w.Players.TryGetValue(id, out var q)) q.Session.RunElsewhere(false); }); }
+        void Think(float dt)
+        {
+            foreach (var (id, o) in others) { var r = Sim.Rods.Find(id); if (r == null) continue; o.Mind.Step(r, Sim.Fish.TryGetCatch(id, out var f) ? f.Mouth.y : -9, dt); Sim.SetHands(new RodHands { AnglerId = id, FullCrankRpm = r.HasFish ? ReefAngler.Pace : 200, DragSetting = ReefAngler.Drag, Reel = o.Mind.Reel }); }
         }
 
         float drag = .35f;
@@ -163,8 +177,11 @@ namespace Leviathan.Client
         /// <summary>The server hears about the rod ten times a second, so that avatars, party list and boats go on working.</summary>
         void Report(float dt, TackleSim r)
         {
-            report -= dt; if (report > 0 || caught != null) return; report = .1f; Sim.Rods.TryGetLure(me, out var lure); uint id = me;
-            var say = new RodReport { State = StateOf(r), Lure = r.Bait, LureVel = lure.Velocity, Tip = r.RodTip, Butt = app.Player.RodButt, RodDir = app.Player.RodTurn * Vector3.forward, LineOut = (float)r.LineOut, TensionN = (float)r.TensionN, DragSlip = (float)r.DragSlip, Wet = r.State == RigState.Out && r.Bait.y < 0, OnBottom = r.OnBottom }; app.Server.Run(w => { if (w.Players.TryGetValue(id, out var p)) p.Session.Repeat(say); });
+            report -= dt; if (report > 0) return; report = .1f; if (caught == null) Report(me, r, app.Player.RodButt, app.Player.RodTurn); foreach (var (id, o) in others) { var q = Sim.Rods.Find(id); if (q != null) Report(id, q, o.Butt, o.Rod); }
+        }
+        void Report(uint id, TackleSim r, Vector3 butt, Quaternion turn)
+        {
+            Sim.Rods.TryGetLure(id, out var lure); var say = new RodReport { State = StateOf(r), Lure = r.Bait, LureVel = lure.Velocity, Tip = r.RodTip, Butt = butt, RodDir = turn * Vector3.forward, LineOut = (float)r.LineOut, TensionN = (float)r.TensionN, DragSlip = (float)r.DragSlip, Wet = r.State == RigState.Out && r.Bait.y < 0, OnBottom = r.OnBottom }; app.Server.Run(w => { if (w.Players.TryGetValue(id, out var p)) p.Session.Repeat(say); });
         }
 
         // ---- what happens --------------------------------------------------------------------------------------------------
@@ -198,13 +215,16 @@ namespace Leviathan.Client
         }
         void OnLanded(LandedFish f)
         {
-            if (f.AnglerId != me) return; caught = f; open = hooked = false; var species = (SpeciesId)f.Species; shown = new FishState { Id = f.FishId, Species = species, Kg = f.Kg, Pos = app.Player.Pos, Mode = FishMode.Hooked, Stamina = .2f };
-            uint id = me; float kg = f.Kg; app.Server.Run(w => { if (w.Players.TryGetValue(id, out var p)) p.Session.LandElsewhere(Ecosystem.Guest(Species.Get(species), kg)); });
+            var species = (SpeciesId)f.Species; if (f.AnglerId != me) { if (others.TryGetValue(f.AnglerId, out var o)) o.Mind.Rest(14); Book(f.AnglerId, species, f.Kg); Newcomer(species); return; } caught = f; open = hooked = false; shown = new FishState { Id = f.FishId, Species = species, Kg = f.Kg, Pos = app.Player.Pos, Mode = FishMode.Hooked, Stamina = .2f };
+            Book(me, species, f.Kg);
         }
+        void Book(uint id, SpeciesId species, float kg) => app.Server.Run(w => { if (w.Players.TryGetValue(id, out var p)) p.Session.LandElsewhere(Ecosystem.Guest(Species.Get(species), kg)); });
+        /// <summary>One comes for every one that is taken, so the reef doesn't empty.</summary>
+        void Newcomer(SpeciesId s) { var d = Species.Get(s); Sim.Fish.Populate(FishSpecies.Get((ushort)s), 1, default, 130, d.TypicalKg, d.MinKg, d.MaxKg, app.Net.SeaSeed + ++born * 6151); }
         /// <summary>Keep or let go. True when the fish was one of ours.</summary>
         public bool Resolve(bool keep)
         {
-            if (caught == null) return false; if (!keep) { Vector3 at = app.Player.Pos + app.Player.Flat * 2.2f; at.y = -.4f; LandingModule.LetGo(Sim.Fish, caught, at, Sim.Time); } caught = null; uint id = me; app.Server.Run(w => { if (w.Players.TryGetValue(id, out var p)) w.ResolveCatch(p, keep); }); return true;
+            if (caught == null) return false; if (!keep) { Vector3 at = app.Player.Pos + app.Player.Flat * 2.2f; at.y = -.4f; LandingModule.LetGo(Sim.Fish, caught, at, Sim.Time); } else Newcomer((SpeciesId)caught.Species); caught = null; uint id = me; app.Server.Run(w => { if (w.Players.TryGetValue(id, out var p)) w.ResolveCatch(p, keep); }); return true;
         }
 
         // ---- pictures ------------------------------------------------------------------------------------------------------

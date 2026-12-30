@@ -77,7 +77,7 @@ namespace Leviathan.Core
         public FishingSession(uint id, string name, Ecosystem e, Loadout gear, ulong seed) { Id = id; AnglerName = name; eco = e; rng = new Rng(seed ^ id * 7919UL); Equip(gear); }
 
         public bool Equip(Loadout g) { if (!g.Valid || State != AnglerState.Idle) return false; if (g.Line != Gear.Line || Stats.BreakN == 0) MainWear = 0; if (g.Leader != Gear.Leader) LeaderWear = 0; Gear = g; Stats = new GearStats(g); return true; }
-        public void MoveTo(Ecosystem e) { Abort(); eco = e; }
+        public void MoveTo(Ecosystem e) { Abort(); eco = e; Elsewhere = false; }
         public Ecosystem Eco => eco;
 
         /// <summary>The player gives up this cast: the line is back on the reel at once. A hooked fish goes free.</summary>
