@@ -17,7 +17,6 @@ namespace Leviathan.Tests.Landing
     /// </summary>
     public class SalmonFlyTests
     {
-        public static Action<string> Say;
         public struct Story { public string End; public double Seconds, Strain, Pull, Slack; public int Leaps, Runs; public float Quiet, Down, Hole, Far; }
 
         public static Story Fight(uint seed, float kg, bool bows, float hold = 13, bool print = false) { var w = SalmonTests.Fresh(seed, kg, out uint id, out float3 lie); return Fight(w, id, lie, new float3(1, 0, 0), lie + new float3(-9, 0, 11), bows, hold, print); }
@@ -40,11 +39,11 @@ namespace Leviathan.Tests.Landing
             if (!w.Heard(TraceReason.Took)) { s.End = "no take"; return s; } w.Run(1.9); if (line.Seen.Count == 0 || line.Seen.Last() != HookContact.Hooked) { s.End = "not hooked"; return s; }
             w.Run(300, () =>
             {
-                var c = SalmonTests.Core(w, id); while (w.Fish.TryTakeSurfaceBreak(out var b)) if (b.Out) s.Leaps++; air = c.Running == 3 && c.Pos.y > -0.6f || w.Fish.TryGetCatch(1, out var v) && v.Wet < 0.4f; if (c.Running == 1 && was != 1) s.Runs++; if (c.Running != 0 && c.Running != was) { s.Quiet = math.max(s.Quiet, quiet); quiet = 0; } else quiet += 1f / 60; was = c.Running; beaten = c.White < 0.2f && c.Running != 1;
+                var c = SalmonTests.Core(w, id); while (w.Fish.TryTakeSurfaceBreak(out var b)) if (b.Out) s.Leaps++; air = c.Running == 3 && c.Pos.y > -0.6f || w.Fish.TryGetCatch(1, out var v) && v.Wet < 0.4f; if (c.Running == 1 && was != 1) s.Runs++; if (c.Running != 0 && c.Running != was) { s.Quiet = math.max(s.Quiet, quiet); quiet = 0; } else quiet += 1f / 60; was = c.Running; beaten = c.Beaten != 0 && c.Running != 1;
                 var gap = (double3)c.Pos - feet; double3 go = (double3)down * math.clamp(math.dot(gap, down) - 2, -1.2 / 60, 1.2 / 60) + (double3)across * math.clamp(math.dot(gap, across) + 5, -0.6 / 60, 0.6 / 60);
-                foreach (var move in new[] { go, (double3)down * math.dot(go, down), (double3)across * math.dot(go, across) }) { var to = (float3)(feet + move); var q = w.Water.Sample(to); float top = Top(to), bed = q.DissolvedOxygenMgL <= 0 ? top + 0.1f : -q.Depth; if (w.Sea != null && (top - bed > 1.1f || bed > 1.5f)) continue; feet += move; hand = w.Sea == null ? 1.2 : math.max(bed + 1.2, top + 0.6); break; } float far = (float)math.length(((double3)c.Pos - feet).xz); s.Far = math.max(s.Far, far); s.Seconds = w.Now - bit; s.Down = math.dot(c.Pos - lie, down); s.Hole = c.Tear;
-                if (print && w.Now > next) { next = w.Now + 5; (Say ?? TestContext.WriteLine)($"  {s.Seconds,4:F0} s at ({c.Pos.x:F0}, {c.Pos.y:F1}, {c.Pos.z:F0}) {far:F0} m off, line out {rod.Out:F1} pull {rod.FlyPull:F1} N, state {c.Running}, speed {math.length(c.Vel):F1}, white {c.White:F2} tear {c.Tear:F2} hold {c.Depth:F1}, nodes {rod.Nodes}, feet {feet.x:F0} {feet.z:F0}, tip pull {rod.TipPull:F1}, wet {(w.Fish.TryGetCatch(1, out var vv) ? vv.Wet : 0):F1}"); }
-                if (rod.Parted) { s.End = "leader broke"; return true; } if (line.Seen.Last() != HookContact.Hooked) { s.End = "hook out"; return true; } if (far < 4.2f && c.White < 0.2f && c.Running != 1) { s.End = "landed"; return true; } if (s.Down > (w.Sea == null ? 45 : 60)) { s.End = "left the pool"; return true; } return false;
+                foreach (var move in new[] { go, (double3)down * math.dot(go, down), (double3)across * math.dot(go, across) }) { var to = (float3)(feet + move); var q = w.Water.Sample(to); float top = Top(to), bed = -q.Depth; if (w.Sea != null && (top - bed > 1.1f || bed > 1.5f)) continue; feet += move; hand = w.Sea == null ? 1.2 : math.max(bed + 1.2, top + 0.6); break; } float far = (float)math.length(((double3)c.Pos - feet).xz); s.Far = math.max(s.Far, far); s.Seconds = w.Now - bit; s.Down = math.dot(c.Pos - lie, down); s.Hole = c.Tear;
+                if (print && w.Now > next) { next = w.Now + 5; TestContext.WriteLine($"  {s.Seconds,4:F0} s at ({c.Pos.x:F0}, {c.Pos.y:F1}, {c.Pos.z:F0}) {far:F0} m off, line out {rod.Out:F1} pull {rod.FlyPull:F1} N, state {c.Running}, speed {math.length(c.Vel):F1}, white {c.White:F2} tear {c.Tear:F2} hold {c.Depth:F1}, nodes {rod.Nodes}"); }
+                if (rod.Parted) { s.End = "leader broke"; return true; } if (line.Seen.Last() != HookContact.Hooked) { s.End = "hook out"; return true; } if (far < 4.2f && c.Beaten != 0 && c.Running != 1) { s.End = "landed"; return true; } if (s.Down > (w.Sea == null ? 45 : 60)) { s.End = "left the pool"; return true; } return false;
             }); return s;
         }
 

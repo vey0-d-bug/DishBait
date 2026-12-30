@@ -90,7 +90,7 @@ namespace Leviathan.Tests.FishSim
         }
 
         /// <summary>Set it to put the fish in a real water module (reef or river) instead of the small test sea. Step it in Before, which runs first in every 60 Hz tick.</summary>
-        public object Sea; public Action Before;
+        public object Sea; public Action Before; public IFallingWater Falls => Sea as IFallingWater;
         public WeatherSample Weather => Sky; public IWaterField Water => Sea as IWaterField ?? this; public ISurfaceField Surface => Sea as ISurfaceField ?? this; public IOpticalField Optics => Sea as IOpticalField ?? this; public IOdorField Odor => Sea as IOdorField ?? this; public ISolidField Solids => Sea as ISolidField ?? this; /// <summary>Set it to test with real rods instead of the stand-in line.</summary>
         public ITackleReadout Rods; public ITackleReadout Tackle => Rods ?? this; public WorldSession Session => new WorldSession { WorldNumber = World, LocalPlayer = Player };
         IEventStream<AcousticImpulseEvent> IFishContext.Sounds => SoundLog; IEventSink<OdorPuffEmit> IFishContext.Odors => OdorLog; IEventSink<FishDiagnosticTrace> IFishContext.Trace => Said;

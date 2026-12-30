@@ -32,7 +32,7 @@ static class SalmonRiver
     {
         var world = new World(); var w = new FishLab(); var river = new RiverWater(world, world, bed, field, bottom, 7); river.SetFlow(flow); w.Sea = river; w.Sky = river.Weather; int n = 0; w.Before = () => { if (n++ == 0) river.Step(SimLoops.Meso, w.Now, 1 / 60f); }; river.Step(SimLoops.Meso, 0, 1 / 60f); w.Fish.SetLeaps(Spots(river)); return w;
     }
-    static float Deep(FishLab w, float3 p) { var q = w.Water.Sample(p); return q.DissolvedOxygenMgL <= 0 ? -0.1f : q.Depth + w.Surface.Sample(p.x, p.z, w.Now).Height; } // no oxygen: dry land
+    static float Deep(FishLab w, float3 p) { var q = w.Water.Sample(p); return q.SurfaceY + q.Depth; }
     static List<FishAgentState> All(FishLab w) { var s = new FishAgentState[512]; int n = w.Fish.CopyAgents(s); return s.Take(n).ToList(); }
     static string Three(IEnumerable<float> v) { var s = v.OrderBy(x => x).ToList(); return s.Count == 0 ? "none" : $"{s[s.Count / 10]:F2} / {s[s.Count / 2]:F2} / {s[s.Count * 9 / 10]:F2}"; }
 
@@ -58,7 +58,7 @@ static class SalmonRiver
 
     static void Fights(float flow)
     {
-        var sizes = new[] { 2f, 4f, 6f, 10f }; const int each = 5; bool dbg = true; var all = new (string, SalmonFlyTests.Story, float3, float3)[2, 4, each];
+        var sizes = new[] { 2f, 4f, 6f, 10f }; const int each = 5; var all = new (string, SalmonFlyTests.Story, float3, float3)[2, 4, each];
         var jobs = (from b in new[] { 0, 1 } from k in Enumerable.Range(0, 4) from i in Enumerable.Range(0, each) orderby -sizes[k] select (b, k, i)).ToArray();
         Parallel.ForEach(System.Collections.Concurrent.Partitioner.Create(jobs, System.Collections.Concurrent.EnumerablePartitionerOptions.NoBuffering), new ParallelOptions { MaxDegreeOfParallelism = 4 }, j =>
         {
@@ -66,18 +66,16 @@ static class SalmonRiver
             {   // a lie in the run past the boulder, and somewhere to stand 14 m off on the bar or the shelf west of it, no deeper than the waist
                 w.Fish.Clear(); w.Fish.Populate(S, 1, new float2(-1, -12), 15, kg, kg, kg, 100u + (uint)j.i * 997 + n * 31, 0.3f); var one = All(w); if (one.Count == 0) continue; uint id = one[0].FishId; w.Run(4); float3 lie = w.Look(id).Position, run = w.Water.Sample(new float3(lie.x, lie.y + 0.6f, lie.z)).Flow; run.y = 0; if (math.length(run) < 0.1f) continue; run = math.normalize(run); if (SalmonTests.Core(w, id).Boldness < 0.6f) continue;
                 float3 stand = default; float best = -9; for (int k = 0; k < 72; k++) { float an = k / 72f * 2 * math.PI; var p = lie + new float3(math.cos(an), 0, math.sin(an)) * 14; float d = Deep(w, p), ground = -w.Water.Sample(p).Depth, up = -math.dot(math.normalize(new float3(p.x - lie.x, 0, p.z - lie.z)), run); if (d > 1f || ground > 1.2f || up < 0f || p.x > lie.x - 6) continue; float v = -math.abs(up - 0.6f); if (v > best) { best = v; stand = p; } } if (best < -5) continue;
-                var s = SalmonFlyTests.Fight(w, id, lie, run, stand, j.b == 0); if (s.End == "no take") continue; all[j.b, j.k, j.i] = (s.End, s, lie, stand); if (dbg) Console.WriteLine($"   {kg} {j.b} lie {lie.x:F1},{lie.y:F1},{lie.z:F1} run {run.x:F2},{run.z:F2} stand {stand.x:F1},{stand.z:F1} deep {Deep(w, stand):F2} {s.End} {s.Seconds:F0} pull {s.Pull:F1} slack {s.Slack:F1} far {s.Far:F0} takes {w.Said.All.FindAll(q => q.Reason == TraceReason.Took).Count} last {w.Said.All[w.Said.All.Count - 1].Reason}"); return;
+                var s = SalmonFlyTests.Fight(w, id, lie, run, stand, j.b == 0); if (s.End == "no take") continue; all[j.b, j.k, j.i] = (s.End, s, lie, stand);
             }
             all[j.b, j.k, j.i] = ("found no fish that takes", default, default, default);
         });
         for (int b = 0; b < 2; b++) for (int k = 0; k < 4; k++) { var r = Enumerable.Range(0, each).Select(i => all[b, k, i]).ToList(); Console.WriteLine($"{(b == 0 ? "bows " : "tight")} {sizes[k],4} kg: {string.Join(", ", r.Select(x => $"{x.Item1} {x.Item2.Seconds:F0} s"))}; leaps {string.Join(" ", r.Select(x => x.Item2.Leaps))}; down {string.Join(" ", r.Select(x => x.Item2.Down.ToString("F0")))}; far {r.Max(x => x.Item2.Far):F0} m; quiet {r.Max(x => x.Item2.Quiet):F0} s; hole {string.Join(" ", r.Select(x => x.Item2.Hole.ToString("F2")))}; lies {string.Join(" ", r.Select(x => $"({x.Item3.x:F0},{x.Item3.z:F0})"))}"); }
     }
 
-    static int Main(string[] a) => Go(a);
-    static int Go(string[] a)
+    static int Main(string[] a)
     {
         bed = Bathymetry.Load(a[0]); field = RiverField.Load(File.ReadAllBytes(Path.Combine(a[1], "bigfalls_river.bytes"))); bottom = BottomMap.Load(File.ReadAllBytes(Path.Combine(a[1], "bigfalls_bottom.bytes")));
-        if (a.Length > 2 && a[2] == "one") { var w = Lab(70); w.Fish.SetLeaps(default); NUnit.Framework.TestContext.Out.Flush(); for (uint n = 0; n < 60; n++) { w.Fish.Clear(); float kg = float.Parse(a[3]); w.Fish.Populate(S, 1, new float2(-1, -12), 15, kg, kg, kg, 100u + 997 * uint.Parse(a[4]) + n * 31, 0.3f); var one = All(w); if (one.Count == 0) continue; uint id = one[0].FishId; w.Run(4); float3 lie = w.Look(id).Position, run = w.Water.Sample(new float3(lie.x, lie.y + 0.6f, lie.z)).Flow; run.y = 0; if (math.length(run) < 0.1f || SalmonTests.Core(w, id).Boldness < 0.6f) continue; SalmonFlyTests.Say = Console.WriteLine; var s = SalmonFlyTests.Fight(w, id, lie, math.normalize(run), lie + new float3(-11, 0, 8), true, 13, true); if (s.End == "no take") continue; Console.WriteLine($"{s.End} {s.Seconds:F0}"); return 0; } } //DBG
         float flow = a.Length > 3 ? float.Parse(a[3], System.Globalization.CultureInfo.InvariantCulture) : 70; if (a.Length > 2 && a[2] == "fights") Fights(flow); else { Life(flow, true); Life(flow, false); } return 0;
     }
 }

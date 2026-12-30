@@ -93,22 +93,23 @@ The 53 older fish tests print the same results as before for flounder.
 
 ## Atlantic salmon
 
-Added 30 December 2026 on `sea-bass` 0d84866 joined with `fight-pace` 6b17b64, `reef-join` 7f1f94c and `fly-casting` 19e6293, for the pool below Big Falls. `FishSpecies.AtlanticSalmon`, id 9; its own rules are in `River.cs`. It has no model yet. There is no random number in any decision: the same situation gives the same answer.
+Added 30 December 2026 on `sea-bass` 0d84866 joined with `fight-pace` 6b17b64, `reef-join` 7f1f94c, `fly-casting` d10ed4f and `big-falls-river` 3e1ecbd (contracts version 7), for the pool below Big Falls. `FishSpecies.AtlanticSalmon`, id 9; its own rules are in `River.cs`. It has no model yet. There is no random number in any decision: the same situation gives the same answer.
 
 - **Urge, not hunger.** A salmon in the river doesn't feed. It snaps at a fly that crosses in front of it at the right pace, size and distance. Fish fresh from the sea do it most. Each pass winds it up a little and wears the same fly out, so a second pass can work, a tenth does nothing new, and a different fly wakes it up. Dusk helps; noon sun, warm water and cold water hurt.
 - **The take.** It closes its mouth and turns away over about 0.9 s. Lifting the rod at once pulls the fly out.
 - **Lies.** It rests near the bottom in a gentle current, nose upstream, close to a stone and apart from the others.
 - **Leaping.** It leaps at spots the map gives. The height follows from the speed at which it leaves the water. Nothing it can swim clears a 3 m fall; a ladder with low steps can be climbed.
-- **Fight.** Runs, leaps, head shakes and sulking on the bottom, until its fast muscle is empty. A tight line during a leap tears the hook hole; lowering the rod avoids that. Last runs at the net use the sizes from `fight-pace` (`TrophyKg` 9).
+- **Fight.** Runs, leaps, head shakes and sulking on the bottom, until its fast muscle is empty. A tight line during a leap tears the hook hole; lowering the rod avoids that. Last runs at the net use the sizes from `fight-pace` (`TrophyKg` 9). A hooked fish that has run 12 m or more from its lie turns back to its pool. Once its fast muscle is empty it is `Beaten` and stays so, though its strength creeps back, until a fright wakes a last run or it has rested to 45 %.
 
 ### What the game has to do
 
 1. Fill the pool with `Populate(FishSpecies.AtlanticSalmon, count, centre, radius, kg, least, most, seed, days)`. `days` is the time since they left the sea; leave it out for a mix.
 2. Call `SetLeaps` with the falls and each step of the ladder, and again after every world change, because `Clear` forgets them. `Rise` and `Gap` are in metres.
 3. Call `TryTakeSurfaceBreak` in a loop each tick for splash and sound. `Out` says whether it left or entered the water. A fish that climbs is taken out of the pool, so nothing swims above the lip.
-4. The river module must give depth, current and turbulence at any height, with the pool level near y = 0. White water hides noise through `Turbulence`.
+4. The river module must give depth, current, turbulence and `SurfaceY` at any height. `SurfaceY + Depth <= 0` is dry land. White water hides noise through `Turbulence`. `Falls` may be null; where it isn't, the falling water beats a leaping fish down.
 5. Add id 9 to `Core/Species.cs` for its price and name. This branch doesn't.
 6. The packet mark is now FSH5. Every PC needs the same build.
+7. Build the leap spots from the ground and the water, as `Spots` in `Tools/salmonriver/Main.cs` does: the falls in pieces 6 m wide, each 1.6 m out from the rock, `Rise` from the water below to the water above, and the first notch of the ladder at x 48.25, z 36.6, `Gap` 0.9, `Width` 1. Do it again when the flow changes, because `Rise` changes with it.
 
 ### Where its numbers come from
 
@@ -128,24 +129,39 @@ Estimates: strength of the urge and how fast it grows and wears out, best pace a
 
 | Test | Result |
 |---|---|
-| Fly swung past, of 40 fish that took it | fresh 31, a week in the pool 9, three weeks 1; a week at dusk 21, at noon 8 |
+| Fly swung past, of 40 | fresh 35, a week in the pool 9, three weeks 1; a week at dusk 21, at noon 8 |
 | Fresh fish, wrong water or fly, of 40 | 20 C 0, 4 C 0, too slow 0, too fast 0, drifting with the current 0, 12 cm long 0, 4.5 m too far upstream 0 |
-| The same fly again and again | fresh 31 then 34; a week 9 then 15, and no more. A larger fly at cast 7 brings it to 21 |
+| The same fly again and again | fresh 35 then 38; a week 9 then 15, and no more. A larger fly at cast 7 brings it to 21 |
 | Lift after the take, of 8 hooked | 0.1 s 0, 0.3 s 0, 0.9 s 7, 1.5 s 7, 4 s 0 |
 | Noise 7 m away, of 20 fresh fish that still took | none 15, a mild knock (158 dB) 15, a hard bang (188 dB) 0, the same bang by white water 15. The levels are test inputs, not measured wading |
-| 60 salmon for 15 minutes | 142 leaps, 77 at the falls. 11 went up the ladder, none over the 3 m fall |
-| Hook to landed on the real fly rod (`fly-casting` 19e6293), rod lowered on leaps | 1.5 kg 28 to 34 s, 2 kg 33 to 37 s, 2.5 kg 36 to 37 s, 4 kg 90 to 113 s, 3 fish each, all landed. 6 kg 134 to 189 s, 7 of 8 landed. 10 kg 163 to 194 s, 5 of 8 landed, one lost when the leader broke |
-| The same with a tight line on every leap | up to 2.5 kg all landed, 4 kg 1 of 3 lost, 6 kg 3 of 8 lost, 10 kg 5 of 8 lost |
-| Time | 60 salmon and 4 flies about 0.13 ms a tick, 0.36 while every other test ran beside it; .NET, without Burst, test river included |
+| 60 salmon for 15 minutes | 132 leaps, 77 at the falls. 16 went up the ladder, none over the 3 m fall |
+| Hook to beaten and within 4.2 m on the real fly rod, rod lowered on leaps | 2 kg 30 and 34 s, 4 kg 84 and 118 s, 6 kg 140 to 155 s, 10 kg 162 to 182 s. 12 fish, all landed |
+| The same with a tight line on every leap | 4 kg 1 of 2 lost, 6 kg 1 of 4, 10 kg 1 of 4 |
+| Time | 60 salmon and 4 flies 0.13 ms a tick alone, 0.37 beside every other test; .NET, without Burst, test river included |
+
+### Results in the Big Falls river
+
+`Tools/salmonriver/run.sh life` and `fights`, with the ground, current and water of `big-falls-river`.
+
+| Test | Result |
+|---|---|
+| 60 salmon, 15 minutes, 70 m3/s | 129 leaps, 49 at the falls; 10 up the ladder, none over the falls. 89 % of looks find a fish holding still, 96 % of those nose to the current |
+| Where they rest (10, 50, 90 %) | current 0.18, 0.31, 0.45 m/s; depth 1.4, 2.4, 3.7 m |
+| 40 and 100 m3/s | 143 and 135 leaps; 0 and 1 up the ladder. Its steps suit about 70 m3/s |
+| Time | 0.19 ms a tick with an angler near, 0.09 without; .NET, without Burst |
+| Whole fights, rod lowered on leaps, 5 each | 2 kg 38 to 54 s, twice 124 and 145 s; 4 kg 1 landed at 114 s, 2 lost, 2 unfinished; 6 kg 125 to 153 s, all landed; 10 kg 166 and 173 s, 2 lost, 1 unfinished |
+| The same with a tight line | 2 kg 4 of 5 lost, 4 kg 3, 6 kg 2 and 2 unfinished, 10 kg 3 |
+
+"Unfinished" is after 5 minutes: a beaten fish slid down the current and the scripted angler, stopped by deep water or rock, couldn't follow it. The two slow 2 kg fish are the same case. Five fish a size is too few for a loss rate.
 
 ### Known limits
 
-- The fights were timed with a scripted angler in a test pool. The script holds a loose loop of line until it lifts, 1.1 s after the take: with a tight line the fish feels the rod while it turns and spits the fly. A person will do better or worse.
+- The fights were timed with a scripted angler, and end when a beaten fish is within 4.2 m, not in the net. The script holds a loose loop of line until it lifts, 1.1 s after the take: with a tight line the fish feels the rod while it turns and spits the fly. A person will do better or worse.
 - A 4 kg fish takes a bit over a minute and a half, less than the 2 minutes meant for big fish.
 - How much a leap on a tight line tears the hook hole (`Mouth.InTheAir`) was tuned on the real rod, whose bend takes much of the jerk.
 - `FlySim` can't wind loose line back onto the reel, so a fish that runs takes the stripped line against the hand first.
 - Never compiled in Unity or with Burst.
-- The explanation after the cast has no words of its own for "seen this fly too often", "settled in", "too bright" and "too far from its lie", so it uses the nearest existing reason. A leaping fish has no `FishActivity` of its own either.
+- The falling water in `Falls` was read by the fish, but how hard it pushes a leaping one is an estimate.
 
 ## Where the numbers come from
 
@@ -230,7 +246,7 @@ The 304 fish were timed both around one player and split around eight players 70
 
 ## Known limits
 
-- Two species, both of the Jersey reef. The other fish keep their old behaviour.
+- Three species: two of the Jersey reef and the salmon. The other fish keep their old behaviour.
 - The skeleton of a hooked fish touches steel at its head, middle and tail only, so a tail fin can still poke into a sharp corner. The line itself isn't stopped by steel here; that belongs to workstream 02.
 - Fish don't notice each other, apart from not sharing one hook.
 - In the hooked body, water forces at large angles, or above 4 m/s, fall back to plain drag [E].

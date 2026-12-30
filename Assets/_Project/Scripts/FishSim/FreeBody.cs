@@ -12,8 +12,8 @@ namespace Leviathan.FishSim
         public static float Girth(FishSpecies s, float length) => math.max(s.DepthShare, s.WidthShare) * 0.5f * length;
 
         /// <summary>Is there room to swim this way? It feels the water that a wall throws back, with the side line, and that reaches about one body length past the nose.</summary>
-        /// <summary>Metres from y = 0 down to the bed. A river says 0 for dry land, which may lie above its bed or below it, and there is no oxygen there.</summary>
-        public static float Room(FishSpecies s, in WaterColumnSample w) => s.River && w.DissolvedOxygenMgL <= 0f ? -99f : w.Depth;
+        /// <summary>Metres from y = 0 down to the bed. On a river the ground above the falls is higher than y = 0 and still under water, so land is where the surface isn't above the ground.</summary>
+        public static float Room(FishSpecies s, in WaterColumnSample w) => s.River && w.SurfaceY + w.Depth <= 0f ? -99f : w.Depth;
         static bool Open(FishSpecies s, IWaterField water, ISolidField solids, float3 p, float2 d, float length, float room, float need)
         {
             var to = new float3(d.x, 0, d.y) * (1.5f * length); if (Room(s, water.Sample(p + to)) <= need) return false;
