@@ -43,6 +43,14 @@ Distance is from the angler, who stands with the shoulder 1.35 m above the water
 
 The longest easy cast is about 21 m from the angler, 18 m from the rod tip. The shortest is about 9 m.
 
+## On the finished river
+
+Tried with the real river of `big-falls-river` 0ab728d, at 40, 70 and 100 m³/s, from 21 places where a person can stand, with a 16 m cast 45 degrees down the river. In 20 of them the fly landed 14.7 to 17.0 m out. In the last one the angler stood 0.93 m deep and the fly touched the water beside them on its way out. Afterwards the fly stayed on top, swung with the current, and the line stayed within 14 cm of the surface. The river's bed and surface above the falls are higher than y = 0, which the line now allows for.
+
+In 90,000 steps one stopped at the limit of 40 rounds, half a millimetre short of solved, with no visible effect.
+
+One gap: on dry gravel above the pool level the river's `Depth` is 0 rather than minus the ground, so a line lying on the bank would sink into it. That goes away when `Depth` says minus the ground there too, or with `SurfaceY` in contracts version 7. Falling water does not push the line yet (`IFallingWater`, version 7).
+
 ## Joining it to the game
 
 1. Make one `FlySim(FlySetup.Salmon8())` and one `FlyCaster` per fly angler. `LayOut` once.

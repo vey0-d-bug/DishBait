@@ -113,6 +113,20 @@ namespace Leviathan.Tackle.Tests
             using var d = new Day(14); d.Run(12); double deep = 0, v = 0; for (int i = d.Sim.FirstLineNode; i < d.Sim.Nodes - 14; i++) { deep = math.min(deep, d.Sim.Node(i).y); v = math.max(v, math.length(d.Sim.NodeVelocity(i))); } TestContext.WriteLine($"deepest line {deep * 1000:F1} mm, fly at {d.Sim.Fly.y * 1000:F1} mm, fastest {v * 1000:F1} mm/s"); Assert.That(deep, Is.GreaterThan(-0.006)); Assert.That(d.Sim.FlyOnTop); Assert.That(v, Is.LessThan(0.05));
         }
 
+        /// <summary>Water above the falls: bed and surface both higher than y = 0, as on the upper Humber.</summary>
+        sealed class Upstream : IWaterField, ISurfaceField
+        {
+            public WaterGpuConstants Constants => default; public WaterColumnSample Sample(float3 p) => new WaterColumnSample { Depth = -2.5f, Flow = new float3(0.5f, 0, 0) }; public void Sample(ReadOnlySpan<float3> p, Span<WaterColumnSample> into) { for (int i = 0; i < p.Length; i++) into[i] = Sample(p[i]); }
+            public SurfaceSample Sample(float x, float z, double t) => new SurfaceSample { Height = 3.2f, Normal = new float3(0, 1, 0) };
+        }
+
+        [Test]
+        public void TheLineFloatsAboveTheFallsToo()
+        {
+            using var s = new FlySim(FlySetup.Salmon8()); var river = new Upstream(); double3 butt = new double3(0, 4.6, 0), axis = math.normalize(new double3(0, 0.3, 1)); s.LayOut(butt, axis, new double3(0, -0.1, 1), 11, 0);
+            for (int i = 0; i < 240 * 6; i++) { if (i % 4 == 0) s.Sense(river, river, 0, i / 240.0); s.Step(1.0 / 240, butt, axis, new LineHand { Grip = 1 }); } TestContext.WriteLine($"fly at {s.Fly}, water at 3.2"); Assert.That(s.Fly.y, Is.EqualTo(3.2).Within(0.02)); Assert.That(s.FlyOnTop); Assert.That(s.Fly.x, Is.GreaterThan(1));
+        }
+
         /// <summary>A seam: fast water from 5 to 11 m out, slow water beyond, where the fly lies. The river runs to the right.</summary>
         static float3 Seam(float3 p) => new float3(p.z > 5 && p.z < 11 ? 1.1f : 0.25f, 0, 0);
 
