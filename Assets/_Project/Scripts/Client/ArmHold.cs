@@ -32,6 +32,9 @@ namespace Leviathan.Client
         /// <summary>Where the thumb is. hand: 0 off the spool, 1 on it. press: 0 for a thumb that only rides on the line, 1 for one that stops the spool. lever: 1 on the lever that lets the spool go.</summary>
         public static void Thumb(float[] fingers, float hand, float press, float lever) { var ride = ArmData.Spool.Fingers; for (int i = 0; i < 5; i++) fingers[i] = lerp(lerp(ArmData.ThumbLift[i], lerp(ride[i], ArmData.ThumbPress[i], press), hand), ArmData.ThumbLever[i], lever); }
 
+        /// <summary>Thumb and two fingers on the drift reel's star wheel, inside of the handle.</summary>
+        public static ArmGoal Star(float3 spool, float3 along, float3 up, float[] fingers) { float3 side = cross(up, along); return Knob(spool + side * .044f + up * -.0075f + along * -.0095f, side, fingers); }
+
         /// <summary>The lower jaw between thumb and index finger, the thumb in the mouth. Along points from the fingers to the thumb, Up along the jaw to its tip, Wide is half the thickness.</summary>
         public static ArmGoal Jaw(in FishPlace p, float[] fingers) { ArmSolver.Between(ArmData.Jaws, p.Wide, fingers, out var at, out var way, out var up); return new ArmGoal { At = at, Way = way, Side = up, Point = p.At, Along = p.Along, Palm = p.Up, Firm = .4f }; }
         /// <summary>Whether this fish is held up by the mouth, and where its lower jaw is taken then: on the model with the mouth shut, in fish lengths. A flatfish's mouth opens to the side.</summary>
