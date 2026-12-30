@@ -41,6 +41,16 @@ namespace Leviathan.Contracts
         void Sample(ReadOnlySpan<float3> pos, Span<SolidSample> into);
     }
 
+    /// <summary>Added in version 7. The water of a waterfall while it is in the air. Implemented by 01 on maps with falls. Read-only, and safe to call from several threads at once.</summary>
+    public interface IFallingWater
+    {
+        FallingWaterSample Sample(float3 pos);
+        /// <summary>Same answer for many points. Use this inside loops and jobs.</summary>
+        void Sample(ReadOnlySpan<float3> pos, Span<FallingWaterSample> into);
+    }
+    /// <summary>Added in version 7. The same waterfall as strips to draw. Implemented by 01 on maps with falls. Fills the span and returns how many it wrote.</summary>
+    public interface IFallStripSource { int CopyStrips(Span<FallStrip> into); }
+
     // ---- 02 and 03 meet here ----------------------------------------------------------------------------------------
 
     /// <summary>
@@ -139,6 +149,8 @@ namespace Leviathan.Contracts
         ISolidField Solids { get; }
         /// <summary>Added in version 4. Seats and poses are in the space of the boat; SpaceFormulas needs the boat to turn them into world space.</summary>
         int CopyBoats(Span<BoatState> into);
+        /// <summary>Added in version 7. Null on a map without falls, which is also the answer of a world that doesn't implement it.</summary>
+        IFallingWater Falls => null;
     }
 
     /// <summary>Handed to 03. No player input and no sonar: a fish only knows what its senses report. It may not read AcousticImpulseEvent.Source.</summary>
@@ -154,6 +166,8 @@ namespace Leviathan.Contracts
         IEventSink<FishDiagnosticTrace> Trace { get; }
         /// <summary>Added in version 4. Keeps fish out of the steel, and lets one feel a wall about a body length away. Not a map: a fish has to see or remember a wreck to swim to it.</summary>
         ISolidField Solids { get; }
+        /// <summary>Added in version 7. Null on a map without falls, which is also the answer of a world that doesn't implement it.</summary>
+        IFallingWater Falls => null;
     }
 
     /// <summary>
@@ -213,5 +227,7 @@ namespace Leviathan.Contracts
         int CopyMoorings(Span<BoatMooring> into);
         /// <summary>Added in version 6.</summary>
         ILandingNetSource Nets { get; }
+        /// <summary>Added in version 7. Null on a map without falls, which is also the answer of a world that doesn't implement it.</summary>
+        IFallStripSource Falls => null;
     }
 }

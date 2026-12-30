@@ -26,9 +26,9 @@ The reef's lattice tool wasn't used for the pool, because it needs a level lid a
 ## How to use it
 
 1. `RiverWater.Create(context, sky, bed, seed)` with `bigfalls.lvh` as the bed. It answers the same interfaces as `ReefWater`.
-2. **Line and fish:** `IWaterField.Sample` for the current and `ISurfaceField.Sample(...).Height` for the surface. The surface is not at y = 0, so take the depth of a point from there.
-3. **Picture:** `new RiverGpu(water)`, then `Upload()` once a frame. `LvnFlow(worldPos)` in the shaders then gives the same numbers as `Sample`, blended between cell middles. New names: `_LvnRiverSurface` with `_LvnRiverSurfaceMap`, and `_LvnFallStrips`.
-4. **Falling water:** `RiverWater.Falling(point)` says whether a point is inside the curtain and how fast the water falls there. Draw the curtain from the same strips.
+2. **Line and fish:** `IWaterField.Sample`. The water's surface is `SurfaceY`, the ground is at `-Depth`, and the water is `SurfaceY + Depth` deep: 0 on dry ground. `ISurfaceField` gives the same surface with its slope, and 0.1 m under the stones on dry ground, so nothing floats there.
+3. **Picture:** `new RiverGpu(water)`, then `Upload()` once a frame. `LvnFlow(worldPos)` in the shaders then gives the same numbers as `Sample`, blended between cell middles. `_LvnRiverSurface` with `_LvnRiverSurfaceMap` is the surface, and `_LvnFallStrips` the curtain.
+4. **Falling water:** hand `RiverWater` out as `Falls` in the contexts. `IFallingWater` says how fast the water falls at a point and how much of the space it fills. `IFallStripSource.CopyStrips` gives the same curtain in 240 strips of half a metre; those with `Flow` 0 have no water. Where rocks stand at the foot, `Landing` lies up to 2.3 m further out than the free fall, because there the water runs off the rock first.
 5. **Water level:** `State.Flow`, 40 to 100 m3/s. Rain raises it within an hour or so. The host sends `State` (16 bytes) and the guest calls `Restore`. `SetFlow` is for tests.
 
 Between the worked-out levels the amount of water is blended, not the speed, so every flow in between is just as exact.
@@ -60,13 +60,9 @@ Between the worked-out levels the amount of water is blended, not the speed, so 
 - River temperature, clarity, stain, and how fast rain raises the river are estimates.
 - Roughness of the bed (stones of about 25 cm) is an estimate. It sets how deep the riffle runs.
 
-## Needs a decision in the contracts
+## Contracts
 
-For the architecture thread. Until then the code works as described above.
-
-1. `WaterColumnSample.Depth` counts from "mean water level", and readers use minus Depth as the height of the bed. On a river the level slopes. Here Depth stays minus the height of the bed, so it is negative above the falls, in the upper ladder and on dry ground above y = 0. Fish code that asks for a least depth will treat those places as land. Request: `SurfaceY` at the end of `WaterColumnSample`, written by water, read by tackle, fish and feel.
-2. `_LvnRiverSurface`, `_LvnRiverSurfaceMap` and `_LvnFallStrips` as shared names, for the picture and the path tracer.
-3. A question for falling water, `IFallingWater.Falling(point)`, so that a line or a leaping salmon in the curtain is pushed down. Today a line there would feel wind.
+Version 7 has what the river needs: `SurfaceY`, `IFallingWater`, `IFallStripSource` and the shared names. One thing is open, with the architecture thread: `FallStrip` is 48 bytes in C#, but the DirectX compiler makes `LvnFallStrip` 44 bytes, because it adds no padding at the end. Until the shader's record is padded too, a shader reads every strip but the first wrong.
 
 ## Needs Unity
 
