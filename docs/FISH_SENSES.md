@@ -348,3 +348,9 @@ The automatic player of `-reeftest`, repeated outside Unity on the reef's own wa
 | 420 rpm, as without it | 22 of 27 |
 
 At 70 rpm the drifting line is too slack for the lift alone, so the hook often doesn't get pressed in.
+
+## Solid bodies
+
+Fish push each other aside (`Bodies.cs`, `FishModule.Apart`). Each is a spindle with an oval section, thickest a third of the way back. Before, only a cruising school kept its distance, and fish after the same bait swam through each other. A hooked fish and a flat one that lies still don't give way; one under the sand isn't in the way. Eight schools of 12 round one bait: of the pairs within half a metre, 83 % were more than 2 cm in each other before, 3 % now (deepest 17 cm and 10 cm). `FishModule.Solid = false` switches it off for comparing.
+
+A hooked fish could slip under a plate that stands on the sand, because the sand gives way under a fish that is pulled into it: 36 of 240 tries. A head pressed into the sand now meets the steel at the height of the sand: 0 of 240.
