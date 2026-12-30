@@ -66,6 +66,7 @@ namespace Leviathan.Client
         void ReefKeys(ReefPlay r, AnglerState state) => Keys(r.Biting ? "[RMB] BITE: raise the rod|[LMB] Reel" : r.NetInHand ? "[Mouse] Move the net|[LMB] Lift|[RMB] Raise rod|[Ctrl] Lower rod" : state switch
         {
             AnglerState.TrophyReveal => "[K] Keep|[L] Catch & Release", AnglerState.Fighting => "[LMB] Reel|[RMB] Raise rod|[Ctrl] Lower|[R] Drag|[F] Net|[Q] Hold: Let go", AnglerState.Idle => "[LMB] Drop rig" + Boat(app.Player.Boat) + "|[Y] Last cast|[Tab] Tackle|[M] Map",
+            _ when r.FreeSpool => "[LMB] Slow the drop, hold: Stop|[RMB] Raise rod|[Ctrl] Lower|[Q] Reset|[C] Lure-Cam",
             _ => app.Player.LureCam ? "[Mouse] Look round|[Wheel] Zoom|[LMB] Slow reel|[RMB] Raise rod|[C] Back to rod" : "[LMB] Reel, tap: Let down|[RMB] Raise / Strike|[Ctrl] Lower|[Q] Reset|[C] Lure-Cam|[X] Anchor"
         });
         /// <summary>The list of every key that works right now, at the left edge. It stays up until F1 puts it away, and the choice is remembered.</summary>
@@ -81,7 +82,7 @@ namespace Leviathan.Client
                 _ when net => "[Mouse] Move the net\n[LMB] Lift the net\n[RMB] Raise rod|[Ctrl] Lower\n[F] Let go: Put net down",
                 AnglerState.Fighting or AnglerState.HookSet => "[LMB] Reel\n[RMB] Raise rod" + (reef ? "|[Ctrl] Lower" : "") + "\n[R] More drag|[Shift R] Less" + (reef ? "\n[F] Hold: Net, fish by the boat" : "") + "\n[Q] Hold: Let the fish go",
                 AnglerState.Idle => (drops ? "[LMB] Drop rig" : "[LMB] Hold and let go: Cast") + (reef ? "|[Y] Last cast" : ""),
-                _ => (cam ? "[LMB] Slow reel" : "[LMB] Reel") + (reef ? "|[Tap LMB] Let down" : "") + "\n[RMB] Raise / Strike" + (reef ? "|[Ctrl] Lower" : "") + "\n[R] More drag|[Shift R] Less\n[Q] Reset line"
+                _ => (reef && app.Reef.FreeSpool ? "[LMB] Slow the drop|[Hold LMB] Stop" : (cam ? "[LMB] Slow reel" : "[LMB] Reel") + (reef ? "|[Tap LMB] Let down" : "")) + "\n[RMB] Raise / Strike" + (reef ? "|[Ctrl] Lower" : "") + "\n[R] More drag|[Shift R] Less\n[Q] Reset line"
             };
             if (state != AnglerState.TrophyReveal && !net) s += (state == AnglerState.Idle ? "" : cam ? "\n[C] Back to rod|[Wheel] Zoom" : "\n[C] Big Lure-Cam|[P] Small") + "\n[WASD] Walk|[Shift] Run" + (state == AnglerState.Idle ? "\n[Space] Jump|[E] Talk" : "") + (b == null ? "" : (b.Anchor is Core.AnchorState.Up or Core.AnchorState.Rising ? "\n[Arrows] Drive|[X] Anchor" : "\n[X] Haul anchor, then drive") + (b.Tied ? "\n[T] Cast off" : b.FriendNear ? "\n[T] Tie up" : "") + "\n[B] Stereo|[N] Next song\n[+] [-] Stereo volume");
             s += "\n[V] View|[Tab] Tackle|[M] Map\n[Esc] Menu and sound\n[H] Hide all|[F1] Hide this list"; if (s == listed) return; listed = s; keyList.Clear();
