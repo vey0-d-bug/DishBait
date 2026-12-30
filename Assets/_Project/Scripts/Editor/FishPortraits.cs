@@ -30,6 +30,7 @@ namespace Leviathan.EditorTools
                 }
                 Debug.Log($"[LVN] portraits: {name}, " + string.Join(", ", fish.GetComponentsInChildren<Renderer>().SelectMany(r => r.sharedMaterials).Distinct().Select(m => m.name.Replace("M_New", "") + " " + m.shader.name.Split('/')[^1]))); Object.DestroyImmediate(fish);
             }
+            GraphicsSettings.lightsUseLinearIntensity = GraphicsSettings.lightsUseColorTemperature = false; // making a light switched these on in the project settings. HDRP sets them itself when the game runs
             cam.targetTexture = null; rt.Release(); Debug.Log($"[LVN] portraits: {made} pictures in {dir}");
         }
     }
