@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Runtime.InteropServices;
 using Leviathan.Contracts;
 using Unity.Mathematics;
@@ -19,6 +20,7 @@ namespace Leviathan.Tackle
         public readonly uint AnglerId; public readonly bool Light; public TackleSetup Setup { get; private set; } public TackleAssist Assist = TackleAssist.KeepBottom | TackleAssist.StopForNet;
         IntPtr block; CoreData* c; readonly double[] wear = new double[CoreData.MaxNodes], strength = new double[CoreData.MaxNodes]; readonly double[] held = new double[4]; readonly double3[] opens = new double3[4]; readonly double[] freeFor = new double[4];
         readonly float3[] ask = new float3[CoreData.MaxNodes * 2 + 2]; readonly SolidSample[] solidTold = new SolidSample[CoreData.MaxNodes * 2 + 2]; SubstrateId solidKind = SubstrateId.ArtificialReef; readonly WaterColumnSample[] told = new WaterColumnSample[CoreData.MaxNodes + 16];
+        readonly double[] nodeLag = new double[CoreData.MaxNodes], midLag = new double[CoreData.MaxNodes], nodeGap = new double[CoreData.MaxNodes], midGap = new double[CoreData.MaxNodes]; readonly double3[] seen = new double3[CoreData.MaxNodes]; readonly bool[] fresh = new bool[CoreData.MaxNodes]; ISolidField steel;
         readonly double[] bedY = new double[CoreData.MaxNodes]; readonly double2[] bedSlope = new double2[CoreData.MaxNodes], bedAt = new double2[CoreData.MaxNodes];
         readonly double3[] shown = new double3[CoreData.MaxNodes], shownBefore = new double3[CoreData.MaxNodes]; readonly double3[] rodShown = new double3[CoreData.MaxRod + 2], rodBefore = new double3[CoreData.MaxRod + 2];
         double3 butt, buttVel, axis, axisVel; bool posed, slipping, blocked, found; double gearSpeed, lifted, loose, spoolSpeed, spare, airTime, slack, baseline, humTimer, surfaceAtSinker; BottomFeel bottom, solid; SubstrateId substrate; double current, spin;
@@ -48,7 +50,9 @@ namespace Leviathan.Tackle
         public float3 RodTip => (float3)c->R[c->RodCount]; public float3 Sinker => (float3)c->X[0]; public float3 Bait => (float3)c->X[CoreData.Hook];
         public int LineNodes => c->Top + 1; public int Iterations => c->Iterations;
         public event Action<TackleSim, TackleEvent> Raised;
-        void Raise(TackleEvent e) => Raised?.Invoke(this, e);
+        // While a step is being solved, perhaps on another thread, nothing may leave this object. What happened waits here until Finish hands it out.
+        readonly List<TackleEvent> happened = new List<TackleEvent>(8); readonly List<AcousticImpulseEvent> heard = new List<AcousticImpulseEvent>(8); TactileTelemetryFrame felt; bool solving, hasFelt;
+        void Raise(TackleEvent e) { if (solving) happened.Add(e); else Raised?.Invoke(this, e); }
 
         public TackleSim(uint anglerId, TackleSetup setup, bool light = false)
         {
@@ -138,7 +142,7 @@ namespace Leviathan.Tackle
             for (int i = 0; i < CoreData.MaxNodes; i++) shown[i] = shownBefore[i] = c->X[i]; Array.Clear(rodShown, 0, rodShown.Length); Show(); Show(); c->HistoryH = 0;
         }
         double PathNow() { double p = 0; double3 a = c->ReelPoint; for (int g = 0; g < c->GuideCount; g++) { p += math.distance(a, c->R[c->Guide[g]]); a = c->R[c->Guide[g]]; } return p; }
-        void ClearContacts() { var up = new double3(0, 1, 0); for (int i = 0; i < CoreData.MaxNodes; i++) { c->BedN[i] = c->SolidN[i] = c->MidN[i] = up; c->BedD[i] = c->SolidD[i] = c->MidD[i] = Far; c->MidGrip[i] = 0; bedY[i] = Far; bedSlope[i] = 0; } bottom = BottomFeel.Of(SubstrateId.Sand); solid = BottomFeel.Of(SubstrateId.ArtificialReef); substrate = SubstrateId.None; }
+        void ClearContacts() { var up = new double3(0, 1, 0); for (int i = 0; i < CoreData.MaxNodes; i++) { c->BedN[i] = c->SolidN[i] = c->MidN[i] = up; c->BedD[i] = c->SolidD[i] = c->MidD[i] = Far; c->MidGrip[i] = 0; bedY[i] = Far; bedSlope[i] = 0; nodeLag[i] = midLag[i] = 0; nodeGap[i] = midGap[i] = -Far; } bottom = BottomFeel.Of(SubstrateId.Sand); solid = BottomFeel.Of(SubstrateId.ArtificialReef); substrate = SubstrateId.None; }
 
         bool parted; // the line was reset or lost, and whoever runs the fish hasn't taken it off yet
         /// <summary>The line reset button: the rig is back under the tip at once, with whatever was lost tied on again.</summary>
@@ -151,7 +155,10 @@ namespace Leviathan.Tackle
 
         // ---- the shared world, 60 times a second ---------------------------------------------------------------------
 
-        public void Sense(IWorldContext world, ISolidField solids, double time)
+        public void Sense(IWorldContext world, ISolidField solids, double time) { SenseWater(world, time); SenseSolids(solids); }
+
+        /// <summary>The first half asks the water. Its field says nothing about threads, so ask from the main one.</summary>
+        public void SenseWater(IWorldContext world, double time)
         {
             if (!posed) return; int top = c->Top, n = 0; for (int i = 0; i <= top; i++) ask[n++] = (float3)c->X[i]; const float step = 0.15f; int near = CoreData.Swivel + 1; for (int i = 0; i < near; i++) { ask[n++] = ask[i] + new float3(step, 0, 0); ask[n++] = ask[i] + new float3(0, 0, step); }
             world.Water.Sample(new ReadOnlySpan<float3>(ask, 0, n), new Span<WaterColumnSample>(told, 0, n)); double3 wind = world.Weather.Wind;
@@ -160,21 +167,62 @@ namespace Leviathan.Tackle
                 double y = c->X[i].y, level = 0; if (math.abs(y) < 6) { level = world.Surface.Sample(ask[i].x, ask[i].z, time).Height; if (i == 0) surfaceAtSinker = level; } else if (i == 0) surfaceAtSinker = 0;
                 double wet = c->Wet[i] = math.saturate((level - y) / 0.06 + 0.5); c->Flow[i] = math.lerp(wind, told[i].Flow, wet); bedY[i] = -told[i].Depth; bedAt[i] = new double2(ask[i].x, ask[i].z);
                 bedSlope[i] = i < near ? new double2(told[i].Depth - told[top + 1 + 2 * i].Depth, told[i].Depth - told[top + 2 + 2 * i].Depth) / step : 0;
-                c->SolidD[i] = c->MidD[i] = Far;
             }
-            if (solids != null)
+        }
+
+        /// <summary>The second half looks for steel. ISolidField may be asked from several threads at once, and this writes only to this rod.</summary>
+        public void SenseSolids(ISolidField solids)
+        {
+            if (!posed) return; int top = c->Top;
+            steel = solids; if (solids == null) for (int i = 0; i <= top; i++) { c->SolidD[i] = c->MidD[i] = Far; nodeGap[i] = midGap[i] = -Far; nodeLag[i] = midLag[i] = 0; }
+            else
             {
                 // Every node, and every piece of line, against whatever stands on the bottom.
                 for (int i = 0; i <= top; i++) { ask[i] = (float3)c->X[i]; ask[top + 1 + i] = i < top ? (float3)(0.5 * (c->X[i] + c->X[c->Parent[i]])) : ask[i]; }
                 solids.Sample(new ReadOnlySpan<float3>(ask, 0, 2 * top + 2), new Span<SolidSample>(solidTold, 0, 2 * top + 2)); float nearest = 0.6f;
                 for (int i = 0; i <= top; i++)
                 {
-                    var s = solidTold[i]; if (s.Distance < 0.6f) { c->SolidN[i] = s.Normal; c->SolidD[i] = math.dot((double3)s.Normal, c->X[i]) - s.Distance; if (i <= CoreData.Swivel && s.Distance < nearest) { nearest = s.Distance; if (s.Substrate != solidKind) { solidKind = s.Substrate; solid = BottomFeel.Of(solidKind); } } }
-                    if (i < top && i != CoreData.SinkerBase && i != CoreData.BaitTail && c->SegEA[i] > 0) Closest(solids, i, solidTold[top + 1 + i]);
+                    var s = solidTold[i]; seen[i] = c->X[i]; Beside(solids, i, s); if (s.Distance < 0.6f) { if (i <= CoreData.Swivel && s.Distance < nearest) { nearest = s.Distance; if (s.Substrate != solidKind) { solidKind = s.Substrate; solid = BottomFeel.Of(solidKind); } } }
+                    if (i < top && i != CoreData.SinkerBase && i != CoreData.BaitTail && c->SegEA[i] > 0) Closest(solids, i, solidTold[top + 1 + i]); else { c->MidD[i] = Far; midGap[i] = -Far; midLag[i] = 0; }
                 }
             }
             substrate = told[0].Substrate; bottom = BottomFeel.Of(substrate); c->BedK = bottom.Stiffness; c->BedMu = bottom.Friction; c->BedChi = bottom.Damping; c->SolidK = solid.Stiffness; c->SolidMu = solid.Friction; c->SolidChi = solid.Damping;
             current = math.length(c->Flow[CoreData.Hook] - c->V0[CoreData.Hook]);
+        }
+
+        const double Slim = 0.0005, Inside = 0.0002, Lift = 0.01;
+        /// <summary>How fast steel eases a line out that was found inside it, m/s. [E]</summary>
+        const double Ease = 0.7;
+
+        void Beside(ISolidField solids, int i, in SolidSample s)
+        {
+            nodeGap[i] = s.Distance; if (s.Distance >= 0.6f) { c->SolidD[i] = Far; nodeLag[i] = 0; return; }
+            double3 x = c->X[i], n = s.Normal, from = x; double load = c->SolidD[i] > Far * 0.5 ? c->Radius[i] - (math.dot(c->SolidN[i], x) - c->SolidD[i]) : -1, off = s.Distance;
+            if (off < Inside) { double3 way = load > -0.05 ? c->SolidN[i] : n; for (double up = Lift - off; up < 0.7; up *= 2) { var d = solids.Sample((float3)(x + way * up)); if (d.Distance < Lift * 0.3) continue; n = d.Normal; off = d.Distance; from = x + way * up; break; } }
+            double plane = math.dot(n, from) - off; double3 t = 0; if (Bend(i, 0, ref t)) { double much = math.length(t); t /= math.max(much, 1e-9); double3 across = n - t * math.dot(n, t); double share = math.length(across); if (share > 0.3) { double3 skin = from - n * off; n = across / share; plane = math.dot(n, skin); } }
+            Meet(x, c->Radius[i], load, n, plane, ref c->SolidN[i], ref c->SolidD[i], ref nodeLag[i]);
+        }
+
+        /// <summary>
+        /// Takes over a fresh answer about the steel beside a spot on the line, without a jolt. <paramref name="depth"/> is how far the last answer had the line inside.
+        /// Whatever the new one adds to that is not the work of any force, so it is not pushed out like a compressed spring. The surface starts where the line is and comes back at a walking pace.
+        /// </summary>
+        static void Meet(double3 spot, double radius, double depth, double3 n, double surface, ref double3 normal, ref double plane, ref double lag)
+        {
+            double real = radius - (math.dot(n, spot) - surface); lag = math.max(0, real - math.max(0, depth)); normal = n; plane = surface - lag;
+        }
+
+        /// <summary>Between two 60 Hz looks a leader behind a running fish moves centimetres. What moves fast close to steel is looked up again at every step.</summary>
+        void Follow(double h)
+        {
+            if (steel == null) return; int top = c->Top; double back = Ease * h; bool Moved(int i, double gap) { double way = math.distance(c->X[i], seen[i]); return way > 0.002 && gap < 0.02 + 4 * way; }
+            for (int i = 0; i <= top; i++)
+            {
+                double d = math.min(nodeLag[i], back); nodeLag[i] -= d; if (d > 0) c->SolidD[i] += d; d = math.min(midLag[i], back); midLag[i] -= d; if (d > 0) c->MidD[i] += d;
+                if (nodeGap[i] > -1 && Moved(i, nodeGap[i])) { Beside(steel, i, steel.Sample((float3)c->X[i])); fresh[i] = true; }
+                if (i < top && midGap[i] > -1 && (Moved(i, midGap[i]) || Moved(c->Parent[i], midGap[i]))) { Closest(steel, i, steel.Sample((float3)(0.5 * (c->X[i] + c->X[c->Parent[i]])))); fresh[i] = true; }
+            }
+            for (int i = 0; i <= top; i++) if (fresh[i]) { seen[i] = c->X[i]; fresh[i] = false; }
         }
 
         /// <summary>
@@ -183,13 +231,37 @@ namespace Leviathan.Tackle
         /// </summary>
         void Closest(ISolidField solids, int i, in SolidSample middle)
         {
-            const double reach = 0.3, finest = 0.025; double3 a = c->X[i], e = c->X[c->Parent[i]] - a; double len = math.length(e); if (middle.Distance > 0.5 * len + reach || len < 1e-4) return;
-            var best = middle; double at = 0.5 * len, last = 0; void Try(double s) { var d = solids.Sample((float3)(a + e * (s / len))); last = d.Distance; if (last < best.Distance) { best = d; at = s; } }
+            const double reach = 0.3; double3 a = c->X[i], e = c->X[c->Parent[i]] - a; double len = math.length(e); midGap[i] = middle.Distance - 0.5 * len; if (midGap[i] > reach || len < 1e-4) { c->MidD[i] = Far; midLag[i] = 0; return; }
+            double at = 0.5 * len; var best = Nearest(solids, a, e, len, middle, ref at); midGap[i] = best.Distance; if (best.Distance > reach) { c->MidD[i] = Far; midLag[i] = 0; return; }
+            double3 n = best.Normal, t = e / len, from = a + t * at; double off = best.Distance, load = c->MidD[i] > Far * 0.5 ? Slim - (math.dot(c->MidN[i], c->X[i] + e * c->MidAt[i]) - c->MidD[i]) : -1;
+            if (off < Inside)
+            {
+                // Inside steel the nearest way out flips between the faces of a corner, and to the far side past the middle of a plate. So the piece is lifted out to the side it came from, and asked again from there.
+                double3 way = load > -0.05 ? c->MidN[i] : n; way = math.normalizesafe(way - t * math.dot(way, t), n);
+                for (double up = Lift - off; up < 0.7; up *= 2) { double spot = at; double3 raised = a + way * up; var d = Nearest(solids, raised, e, len, solids.Sample((float3)(raised + t * spot)), ref spot); if (d.Distance < Lift * 0.3) continue; n = d.Normal; off = d.Distance; at = spot; from = raised + t * at; break; }
+            }
+            // An edge pushes a line straight across the line, and a line that turns over an edge halfway between its two directions.
+            double plane = math.dot(n, from) - off; bool bent = at < 0.5 * len ? Bend(i, at / len, ref t) : Bend(c->Parent[i], 1 - at / len, ref t); if (bent || at > 0.01 && at < len - 0.01) { double3 across = n - t * math.dot(n, t); double share = math.length(across); if (share > 0.05) { double3 skin = from - n * off; n = across / share; plane = math.dot(n, skin); } }
+            Meet(a + e * (at / len), Slim, load, n, plane, ref c->MidN[i], ref c->MidD[i], ref midLag[i]); c->MidAt[i] = at / len;
+        }
+
+        /// <summary>
+        /// The way the line runs close to a knot of the model, a share <paramref name="away"/> of the piece from it. A real line runs round a corner smoothly.
+        /// Straight pieces would jam there: one lies flat against each face, and each face holds the whole pull. Slack line keeps its pieces.
+        /// </summary>
+        bool Bend(int i, double away, ref double3 along)
+        {
+            if (i <= CoreData.Hook || i >= c->Top) return false; double3 to = math.normalizesafe(c->X[i] - c->X[i - 1]) + math.normalizesafe(c->X[c->Parent[i]] - c->X[i]); double pull = math.max(c->SegT[i], c->SegT[i - 1]), much = math.saturate(1 - 3 * away) * pull / (pull + 1), whole = math.length(to);
+            if (much <= 0.01 || whole < 0.1) return false; along = math.normalizesafe(math.lerp(along, to / whole, much), along); return true;
+        }
+
+        /// <summary>The spot at which a straight piece from <paramref name="a"/> along <paramref name="e"/> comes nearest to steel. Starts from a known answer at <paramref name="at"/>.</summary>
+        static SolidSample Nearest(ISolidField solids, double3 a, double3 e, double len, SolidSample best, ref double at)
+        {
+            const double reach = 0.3, finest = 0.025; double last = 0, spot = at; void Try(double s) { var d = solids.Sample((float3)(a + e * (s / len))); last = d.Distance; if (last < best.Distance) { best = d; spot = s; } }
             for (double s = 0; s < len; s += math.max(last - math.min(best.Distance, reach), finest)) Try(s);
-            if (best.Distance > reach) return; for (double w = 0.5 * finest; w > 0.002; w *= 0.5) { double from = at; if (from - w > 0) Try(from - w); if (from + w < len) Try(from + w); }
-// An edge pushes a line straight across the line. Just inside a corner the way out flips between the two faces; across the line, both give the same answer.
-            double3 n = best.Normal, t = e / len; double off = best.Distance; if (at > 0.01 && at < len - 0.01) { double3 across = n - t * math.dot(n, t); double share = math.length(across); if (share > 0.05) { n = across / share; off *= share; } }
-            c->MidN[i] = n; c->MidAt[i] = at / len; c->MidD[i] = math.dot(n, a + e * (at / len)) - off;
+            if (best.Distance <= reach) for (double w = 0.5 * finest; w > 0.002; w *= 0.5) { double from = spot; if (from - w > 0) Try(from - w); if (from + w < len) Try(from + w); }
+            at = spot; return best;
         }
 
         // ---- one step ------------------------------------------------------------------------------------------------
@@ -203,14 +275,36 @@ namespace Leviathan.Tackle
             double3 turn = math.cross(input.RodAngularVelocity, wantAxis); axisVel = (axisVel + h * (w * w * (wantAxis - axis) + 2 * w * turn)) / damp; axis = math.normalize(axis + axisVel * h);
         }
 
-        public void Step(double time, float dt, in AnglerControlInput input, IHookedFishBody fish, IEventSink<AcousticImpulseEvent> sounds, IEventSink<TactileTelemetryFrame> touch)
-        {
-            double h = dt; Pose(input, h); c->H = h; c->Axis = axis; c->R[0] = butt + axis * Setup.Rod.Handle; c->ReelPoint = butt + axis * Setup.Rod.ReelAt; int hook = CoreData.Hook, nr = c->RodCount;
+        /// <summary>One step from start to end on this thread.</summary>
+        public void Step(double time, float dt, in AnglerControlInput input, IHookedFishBody fish, IEventSink<AcousticImpulseEvent> sounds, IEventSink<TactileTelemetryFrame> touch) { Begin(time, dt, input, fish); Solve(); Finish(sounds, touch); }
 
+        double stepTime, stepH; AnglerControlInput hands; bool mouthNow;
+        /// <summary>First part of a step: the hands and the fish. The fish belongs to another module and may post events of its own, so this runs on the main thread.</summary>
+        public void Begin(double time, float dt, in AnglerControlInput input, IHookedFishBody fish)
+        {
+            hands = input; stepTime = time; stepH = dt; Pose(input, dt);
             // The fish moves first, on the pull it felt in the last step. Its mouth is then the end of the line.
             // A fish that was on when the line was reset or lost stays behind. The next cast would otherwise pin its hook to a mouth many metres away.
             if (fish == null) parted = false; else if (State != RigState.Out) parted = true; if (parted) fish = null;
-            bool mouth = false; if (fish != null && State == RigState.Out) { pull.Time = time; pull.AnglerId = AnglerId; fishNow = fish.StepMicro(pull, dt); mouth = fishNow.Contact == HookContact.Mouthed || fishNow.Contact == HookContact.Hooked; } else fishNow = default;
+            mouthNow = false; if (fish != null && State == RigState.Out) { pull.Time = time; pull.AnglerId = AnglerId; fishNow = fish.StepMicro(pull, dt); mouthNow = fishNow.Contact == HookContact.Mouthed || fishNow.Contact == HookContact.Hooked; } else fishNow = default;
+        }
+
+        /// <summary>Second part: everything heavy. Touches only this rod, so different rods can do it on different threads at once.</summary>
+        public void Solve()
+        {
+            solving = true; try { SolveStep(stepTime, stepH, hands, mouthNow); } finally { solving = false; }
+        }
+
+        /// <summary>Last part, on the main thread again: hands out what happened, in the order it happened.</summary>
+        public void Finish(IEventSink<AcousticImpulseEvent> sounds, IEventSink<TactileTelemetryFrame> touch)
+        {
+            if (hasFelt) { hasFelt = false; touch?.Post(felt); } if (sounds != null) for (int i = 0; i < heard.Count; i++) sounds.Post(heard[i]); heard.Clear();
+            for (int i = 0; i < happened.Count; i++) Raised?.Invoke(this, happened[i]); happened.Clear();
+        }
+
+        void SolveStep(double time, double h, in AnglerControlInput input, bool mouth)
+        {
+            c->H = h; c->Axis = axis; c->R[0] = butt + axis * Setup.Rod.Handle; c->ReelPoint = butt + axis * Setup.Rod.ReelAt; int hook = CoreData.Hook, nr = c->RodCount;
             if (mouth) { held[hook] = 0; c->PinK[hook] = PinStiff; c->PinAt[hook] = fishNow.MouthPosition; } else if (held[hook] <= 0) c->PinK[hook] = 0;
 
             for (int i = 0; i <= c->Top; i++) // the bottom under each node, bumps included for the rig
@@ -219,11 +313,11 @@ namespace Leviathan.Tackle
                 if (i <= CoreData.Swivel) { y += BottomDetail.Height(bottom, x.x, x.z, out double2 bump); slope += bump; } double3 n = math.normalize(new double3(-slope.x, 1, -slope.y)); c->BedN[i] = n; c->BedD[i] = math.dot(n, new double3(x.x, y, x.z));
             }
 
-            double3 sinkerWas = c->V0[0]; bool touchedBefore = c->BedForce[0] + c->SolidForce[0] > 0; Reel(input, h); TackleCore.Accept(c); airTime = touchedBefore ? 0 : airTime + h;
+            Follow(h); double3 sinkerWas = c->V0[0]; bool touchedBefore = c->BedForce[0] + c->SolidForce[0] > 0; Reel(input, h); TackleCore.Accept(c); airTime = touchedBefore ? 0 : airTime + h;
             c->LineSpeed = math.lerp(c->LineSpeed, c->SpoolV, 0.2); spin += math.max(c->SpoolV, spoolSpeed) * h / Setup.Reel.Radius(c->S + LineOut, Setup.Main.Diameter);
 
             Snags(h, mouth); Breaks(h); if (State != RigState.Lost || c->Top > CoreData.Swivel) Regrid(h);
-            Readings(time, h, input, mouth, sinkerWas, sounds, touch);
+            Readings(time, h, input, mouth, sinkerWas);
         }
 
         /// <summary>Line left beyond the tip for the net, in rod lengths. With less, a raised rod lifts the fish out of the water and a lowered one holds it out of the net's reach. [E]</summary>
@@ -301,7 +395,7 @@ namespace Leviathan.Tackle
             if (rest > 1.4 * nominal && far > 1.2 * nominal && top + 2 < CoreData.MaxNodes)
             {
                 double3 x = c->X0[top], u = math.normalizesafe(c->R0[c->RodCount] - x); double strain = c->TipTension / c->TopEA; double3 at = x + u * (nominal * (1 + strain)), v = math.lerp(c->V0[top], c->RV0[c->RodCount], nominal / far); v += u * (math.dot(c->V0[top], u) - math.dot(v, u)); int k = top + 1;
-                c->X[k] = c->X0[k] = at; c->V0[k] = c->V1[k] = v; c->X1[k] = at - v * h; c->Flow[k] = c->Flow[top]; c->Wet[k] = at.y < surfaceAtSinker ? 1 : 0; c->SegL[top] = nominal; c->S -= nominal; c->S0 = c->S; c->BedHeld[k] = c->SolidHeld[k] = 0; c->PinK[k] = 0; c->BedForce[k] = c->SolidForce[k] = c->MidGrip[k] = c->MidGrip[top] = 0; c->SolidD[k] = c->MidD[k] = c->MidD[top] = Far; bedY[k] = Far; bedAt[k] = new double2(at.x, at.z); c->Top = k; c->SegT[k] = c->TipTension; shown[k] = at - v / 60; return;
+                c->X[k] = c->X0[k] = at; c->V0[k] = c->V1[k] = v; c->X1[k] = at - v * h; c->Flow[k] = c->Flow[top]; c->Wet[k] = at.y < surfaceAtSinker ? 1 : 0; c->SegL[top] = nominal; c->S -= nominal; c->S0 = c->S; c->BedHeld[k] = c->SolidHeld[k] = 0; c->PinK[k] = 0; c->BedForce[k] = c->SolidForce[k] = c->MidGrip[k] = c->MidGrip[top] = 0; c->SolidD[k] = c->MidD[k] = c->MidD[top] = Far; nodeGap[k] = midGap[k] = midGap[top] = -Far; nodeLag[k] = midLag[k] = midLag[top] = 0; bedY[k] = Far; bedAt[k] = new double2(at.x, at.z); c->Top = k; c->SegT[k] = c->TipTension; shown[k] = at - v / 60; return;
             }
             if (top > CoreData.Swivel && rest < 0.25 * Nominal(top - 1))
             {
@@ -310,19 +404,18 @@ namespace Leviathan.Tackle
             }
         }
 
-        void Readings(double time, double h, in AnglerControlInput input, bool mouth, double3 sinkerWas, IEventSink<AcousticImpulseEvent> sounds, IEventSink<TactileTelemetryFrame> touch)
+        void Readings(double time, double h, in AnglerControlInput input, bool mouth, double3 sinkerWas)
         {
             int hook = CoreData.Hook; double contact = (c->BedForce[0] + c->BedForce[1] + c->SolidForce[0] + c->SolidForce[1]) * h, T = math.length(c->HookPull); bool wet = c->Wet[0] > 0.5;
             slack = T < 0.25 ? slack + h : 0; double bite = mouth ? math.abs(T - baseline) * h : 0; baseline += (T - baseline) * (mouth ? h * 2 : 1);
             pull = new TackleToFish { Time = time, AnglerId = AnglerId, LineTensionN = (float)T, LineDirection = (float3)math.normalizesafe(c->HookPull), DragSlipVelocity = (float)DragSlip, HookPointForceN = (float)T, SlackSeconds = (float)slack };
             double r = Setup.Reel.Radius(c->S + LineOut, Setup.Main.Diameter); bool onSolid = c->SolidForce[0] + c->SolidForce[1] > 0, onBed = c->BedForce[0] + c->BedForce[1] > 0;
-            touch?.Post(new TactileTelemetryFrame { Time = time, RodTipAccel = (float3)c->RAcc[c->RodCount], LineTensionN = (float)c->TipTension, DragRpm = (float)(DragSlip / (2 * math.PI_DBL * r) * 60), BiteImpulse = (float)bite, ContactImpulse = (float)contact, DragLoad = (float)(c->ReelTension / math.max(1, DragN)), SpoolRpm = (float)SpoolRpm, LooseTurns = (float)LooseTurns, TangleTurns = (float)TangleTurns, Substrate = onSolid ? solidKind : onBed ? substrate : SubstrateId.None });
+            hasFelt = true; felt = new TactileTelemetryFrame { Time = time, RodTipAccel = (float3)c->RAcc[c->RodCount], LineTensionN = (float)c->TipTension, DragRpm = (float)(DragSlip / (2 * math.PI_DBL * r) * 60), BiteImpulse = (float)bite, ContactImpulse = (float)contact, DragLoad = (float)(c->ReelTension / math.max(1, DragN)), SpoolRpm = (float)SpoolRpm, LooseTurns = (float)LooseTurns, TangleTurns = (float)TangleTurns, Substrate = onSolid ? solidKind : onBed ? substrate : SubstrateId.None };
 
-            if (sounds != null)
             {
-                double speed = math.length(sinkerWas); double3 n = onSolid ? c->SolidN[0] : c->BedN[0]; double into = -math.dot(n, sinkerWas); if ((c->BedForce[0] > 0 || c->SolidForce[0] > 0) && airTime > 0.04 && into > 0.08) Knock(time, c->X[0], 0.5 * Setup.Rig.SinkerKg * into * into, onSolid ? solid : bottom, onSolid ? 0.004 : 0.012, sounds);
-                if (wet && !sinkerWet && speed > 0.5) { Knock(time, c->X[0], 0.5 * Setup.Rig.SinkerKg * speed * speed, BottomFeel.Of(SubstrateId.Sand), 0.02, sounds, ImpulseType.Splashdown); if (State == RigState.Out) Raise(TackleEvent.Splash); }
-                humTimer += h; if (humTimer >= 0.1) { humTimer = 0; Hum(time, sounds); }
+                double speed = math.length(sinkerWas); double3 n = onSolid ? c->SolidN[0] : c->BedN[0]; double into = -math.dot(n, sinkerWas); if ((c->BedForce[0] > 0 || c->SolidForce[0] > 0) && airTime > 0.04 && into > 0.08) Knock(time, c->X[0], 0.5 * Setup.Rig.SinkerKg * into * into, onSolid ? solid : bottom, onSolid ? 0.004 : 0.012);
+                if (wet && !sinkerWet && speed > 0.5) { Knock(time, c->X[0], 0.5 * Setup.Rig.SinkerKg * speed * speed, BottomFeel.Of(SubstrateId.Sand), 0.02, ImpulseType.Splashdown); if (State == RigState.Out) Raise(TackleEvent.Splash); }
+                humTimer += h; if (humTimer >= 0.1) { humTimer = 0; Hum(time); }
             }
             if (airTime > 0.25 && onBed | onSolid && State == RigState.Out) Raise(TackleEvent.Bottom); sinkerWet = wet;
             if (State == RigState.Out && input.FreeSpool == 0 && c->Top == CoreData.Swivel && c->S < c->PathLength + 0.17 && !mouth) { State = RigState.AtRod; Raise(TackleEvent.Back); }
@@ -331,14 +424,14 @@ namespace Leviathan.Tackle
         }
 
         /// <summary>Sound of an impact: a share of its energy, spread over a sphere and over the time the impact lasts.</summary>
-        static void Knock(double time, double3 at, double joules, in BottomFeel b, double seconds, IEventSink<AcousticImpulseEvent> sounds, ImpulseType type = ImpulseType.BottomKnock)
+        void Knock(double time, double3 at, double joules, in BottomFeel b, double seconds, ImpulseType type = ImpulseType.BottomKnock)
         {
             double pressure = math.sqrt(b.Loudness * joules * 1.54e6 / (4 * math.PI_DBL * seconds)); float db = (float)(20 * math.log10(math.max(1e-6, pressure) / 1e-6)); if (db < 60) return;
-            sounds.Post(new AcousticImpulseEvent { Time = time, Origin = (float3)at, FreqHzBand = new float2((float)(0.3 / seconds), (float)(6 / seconds)), SplDb = db, DurationSeconds = (float)seconds, Type = type, Source = SourceTag.Tackle });
+            heard.Add(new AcousticImpulseEvent { Time = time, Origin = (float3)at, FreqHzBand = new float2((float)(0.3 / seconds), (float)(6 / seconds)), SplDb = db, DurationSeconds = (float)seconds, Type = type, Source = SourceTag.Tackle });
         }
 
         /// <summary>Eddies peel off a taut line 0.2 times per diameter travelled, and each short stretch of it sings on its own. Thin line is quiet; it is posted only when it rises above a whisper.</summary>
-        void Hum(double time, IEventSink<AcousticImpulseEvent> sounds)
+        void Hum(double time)
         {
             double power = 0, loudest = 0, tone = 0; double3 at = 0;
             for (int i = CoreData.Swivel; i < c->Top; i++)
@@ -346,7 +439,7 @@ namespace Leviathan.Tackle
                 if (c->SegT[i] < 1 || c->Wet[i] < 0.5) continue; double3 t = math.normalizesafe(c->X[i + 1] - c->X[i]), v = c->V0[i] - c->Flow[i]; double u = math.length(v - t * math.dot(v, t)), d = c->SegWidth[i], patch = 8 * d, f = 0.2 * u / d;
                 double push = 0.5 * CoreData.WaterRho * u * u * d * 0.5 * patch, p = 2 * math.PI_DBL * f * push / (4 * math.PI_DBL * 1500), sum = p * p * c->SegL[i] / patch; power += sum; if (sum > loudest) { loudest = sum; tone = f; at = c->X[i]; }
             }
-            double db = 10 * math.log10(math.max(1e-30, power) / 1e-12); if (db > 60) sounds.Post(new AcousticImpulseEvent { Time = time, Origin = (float3)at, FreqHzBand = new float2((float)(tone * 0.6), (float)(tone * 1.4)), SplDb = (float)db, DurationSeconds = 0.1f, Type = ImpulseType.LineHum, Source = SourceTag.Tackle });
+            double db = 10 * math.log10(math.max(1e-30, power) / 1e-12); if (db > 60) heard.Add(new AcousticImpulseEvent { Time = time, Origin = (float3)at, FreqHzBand = new float2((float)(tone * 0.6), (float)(tone * 1.4)), SplDb = (float)db, DurationSeconds = 0.1f, Type = ImpulseType.LineHum, Source = SourceTag.Tackle });
         }
 
         // ---- what others read ----------------------------------------------------------------------------------------

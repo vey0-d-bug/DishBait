@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using Leviathan.Contracts;
 using NUnit.Framework;
@@ -230,6 +231,69 @@ namespace Leviathan.Tackle.Tests
                 if (touch) touching++; if (worst < -0.004) through++; deepest = math.min(deepest, worst);
             }
             TestContext.Out.WriteLine($"line on the wall in {touching} ticks, in the steel in {through}, deepest {-deepest * 1000:F1} mm, {bad} unsolved"); m.Dispose(); Assert.Greater(touching, 200); Assert.Less(through, touching / 50.0); Assert.AreEqual(0, bad);
+        }
+
+        /// <summary>
+        /// A hooked fish tears round a steel edge at 2.4 m/s with a slack leader behind it. The leader stops it with a jerk, and that jerk has to come from the fish, not from line that sank into the steel and is thrown out again.
+        /// Over 96 such fights the hardest pull was 66 N on average, with 4 pieces of leader as with 16. Before the fix it was 111 N, and 19 leaders parted.
+        /// </summary>
+        [Test]
+        public void ALeaderDraggedFastPastSteelGetsNoFalseJolts([Values(0.0275f, 0.3f)] float half)
+        {
+            double sum = 0, most = 0, wear = 0; int bad = 0, touched = 0; const int fights = 6;
+            for (int k = 0; k < fights; k++)
+            {
+                var sea = new TestSea { DepthM = 25, Flow = new float3(0.13f, 0, 0) }; sea.Input.BrakeDial = 0.3f; sea.Input.DragSetting = 0.28f; var m = new TackleModule(sea); var rod = sea.Drop(m); sea.BoxCentre = (float3)rod.Bait; sea.BoxCentre.x += 1.2f; sea.BoxCentre.y = -24.2f; sea.BoxHalf = new float3(half, 0.8f, 3);
+                var fish = new PullingFish { Wall = sea, Position = (float3)rod.Bait, Kg = 1, Bed = -24.8f }; var rng = new System.Random(k); float3 goal = default, top = sea.BoxCentre + new float3(0, 0.8f, 0); double next = 0, peak = 0; bool lost = false; rod.Raised += (_, e) => lost |= e == TackleEvent.RigLost;
+                fish.Pulls = t => { if (t > next) { next = t + 0.5; double a = rng.NextDouble() * 2 * math.PI_DBL; goal = top + new float3((float)math.cos(a) * 0.7f, (float)math.sin(a) * 0.5f, (float)(rng.NextDouble() - 0.5) * 1.5f); } return math.normalizesafe(goal - fish.Position) * 25; };
+                sea.Fish = fish; sea.Run(m, 20, _ => { double pull = 0; bool on = false; for (int j = CoreData.Hook; j < CoreData.Swivel; j++) { pull = math.max(pull, rod.SegmentPull(j)); on |= rod.Raw->MidForce[j] > 0.2; } peak = math.max(peak, pull); if (on) touched++; if (rod.Raw->Residual > 1e-6) bad++; });
+                wear = math.max(wear, rod.Wear); m.Dispose(); Assert.IsFalse(lost, $"fight {k} parted a leader worn {wear:P0}"); sum += peak; most = math.max(most, peak);
+            }
+            TestContext.Out.WriteLine($"leader on steel in {touched} ticks, peak {sum / fights:F0} N on average, {most:F0} N at most, worn {wear:P0}, {bad} unsolved"); Assert.Greater(touched, 300); Assert.Less(sum / fights, 80); Assert.Less(most, 140); Assert.AreEqual(0, bad);
+        }
+
+        sealed class ManyRods : ITackleContext, IAnglerSource
+        {
+            public TestSea Sea; public readonly Dictionary<uint, AnglerControlInput> Hands = new Dictionary<uint, AnglerControlInput>(); public readonly Dictionary<uint, PullingFish> Fish = new Dictionary<uint, PullingFish>();
+            public WeatherSample Weather => Sea.Weather; public IWaterField Water => Sea; public ISurfaceField Surface => Sea; public ISolidField Solids => Sea; public WorldSession Session => Sea.Session; public IAnglerSource Anglers => this; public int CopyBoats(Span<BoatState> into) => 0;
+            public bool TryGetInput(uint a, out AnglerControlInput i) => Hands.TryGetValue(a, out i); public bool TryGetHookedFish(uint a, out IHookedFishBody f) { bool y = Fish.TryGetValue(a, out var p); f = p; return y; }
+            public IEventSink<AcousticImpulseEvent> Sounds => Sea.Sounds; public IEventSink<OdorPuffEmit> Odors => Sea.Odors; public IEventSink<TactileTelemetryFrame> Touch => Sea.Touch; public int CopySeats(Span<AnglerSeat> into) => 0; public bool TryGetPose(uint a, out AnglerPose p) { p = default; return false; }
+        }
+
+        /// <summary>One full rod and eight light ones on a rocking boat, some with fish: with helper threads every position, sound and event comes out the same to the last bit, and in the same order.</summary>
+        [Test]
+        public void HelperThreadsChangeNothing()
+        {
+            int steel = 0;
+            string Play(int helpers)
+            {
+                var log = new System.Text.StringBuilder(); var c = new ManyRods { Sea = new TestSea { DepthM = 20, Flow = new float3(0.3f, 0, 0.1f), Bottom = SubstrateId.Gravel, BoxCentre = new float3(4, -18, 60), BoxHalf = new float3(0.0275f, 2, 80) } }; var m = new TackleModule(c, helpers);
+                for (uint a = 0; a < 9; a++) { m.Equip(a, TackleSetup.JerseyDrift(6), a != 4); uint id = a; m.Find(a).Raised += (r, e) => log.Append(id).Append(e).Append(' '); c.Hands[a] = new AnglerControlInput { RodButt = new float3(0, 2, a * 15), RodRotation = TestSea.Raised(30), DragSetting = 0.3f, BrakeDial = 0.3f, FreeSpool = 1 }; }
+                for (int i = 0; i < 40 * 60; i++)
+                {
+                    for (uint a = 0; a < 9; a++)
+                    {
+                        double t = i / 60.0 + a; var h = c.Hands[a]; h.RodButt.y = 2 + 0.35f * (float)math.sin(t * 2.1); h.RodButt.x = 0.2f * i / 60f; h.RodVelocity = new float3(0.2f, 0.735f * (float)math.cos(t * 2.1), 0); if (m.Find(a).OnBottom) h.FreeSpool = 0; if (i > 1900) h.CrankRpm = 300; c.Hands[a] = h;
+                        if (i == 1300 && a % 3 == 1) c.Fish[a] = new PullingFish { Position = m.Find(a).Bait, Kg = 2, Bed = -20, Pulls = s => new float3(12 * (float)math.sin(s), 8, 5) }; if (i == 1700 && a == 7) m.Find(a).ResetLine();
+                    }
+                    c.Sea.Run(m, 1 / 60.0); for (uint a = 0; a < 9; a++) { var r = m.Find(a); for (int j = CoreData.Hook; j < r.LineNodes - 1; j++) if (r.Raw->MidForce[j] > 0) { steel++; log.Append(r.Raw->MidForce[j].ToString("R")).Append(' '); break; } }
+                }
+                foreach (var s in c.Sea.SoundLog.All) log.Append(s.Time.ToString("R")).Append(',').Append(s.SplDb.ToString("R")).Append(' '); foreach (var s in c.Sea.TouchLog.All) log.Append(s.LineTensionN.ToString("R")).Append(' ');
+                for (uint a = 0; a < 9; a++) { var r = m.Find(a); for (int i = 0; i < r.LineNodes; i++) { double3 p = r.Node(i); log.Append(p.x.ToString("R")).Append(p.y.ToString("R")).Append(p.z.ToString("R")); } } m.Dispose(); return log.ToString();
+            }
+            string alone = Play(0), shared = Play(3); Assert.Greater(alone.Length, 100000); StringAssert.Contains("Bottom", alone); Assert.Greater(steel, 1000, "the rods have to work on steel too"); Assert.IsTrue(alone == shared, "helper threads changed the outcome"); TestContext.Out.WriteLine($"{alone.Length} characters of positions, sounds and events, all the same, with line on steel {steel / 2} times");
+        }
+
+        /// <summary>The crew hands out every piece of work exactly once, also when the helpers have gone to sleep in between, and brings errors back to the caller.</summary>
+        [Test]
+        public void ACrewDoesEveryPieceOnce()
+        {
+            using (var crew = new RodCrew(3))
+            {
+                var hits = new int[40]; Action<int> hit = i => System.Threading.Interlocked.Increment(ref hits[i]);
+                for (int round = 0; round < 60000; round++) { int n = 1 + round * 7 % 40; Array.Clear(hits, 0, 40); crew.Run(n, hit); for (int i = 0; i < 40; i++) if (hits[i] != (i < n ? 1 : 0)) Assert.Fail($"round {round}: piece {i} of {n} done {hits[i]} times"); if (round % 3000 == 0) System.Threading.Thread.Sleep(3); }
+                Assert.Throws<InvalidOperationException>(() => crew.Run(8, i => { if (i == 5) throw new InvalidOperationException(); })); Array.Clear(hits, 0, 40); crew.Run(8, hit); Assert.AreEqual(8, hits.Sum());
+            }
         }
 
         /// <summary>A line that is reset or lost with a fish on leaves the fish behind, even while the fish's side still offers it. The next cast starts clean, and a new fish can bite.</summary>
