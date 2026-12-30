@@ -191,7 +191,7 @@ namespace Leviathan.Client
         {
             var rod = Rod; bool can = rod.State == RigState.Out && rod.Fight.Fish.Contact is not (HookContact.Hooked or HookContact.Mouthed) && !rod.OnBottom && caught == null && !still && !NetInHand;
             Vector3 at = rod.Setup.Rig.IsJig ? rod.Bait : rod.Sinker; if (back.Step(rod, Biting, hooked, c.Reel || c.Pump || c.Lower && rod.Setup.Rig.IsJig, can, at.y - Sim.Sea.Bed.HeightAt(at.x, at.z), dt)) { open = true; Say("It let go. Dropping back down.", 2); } else if (back.Stop(rod, c.Pump)) open = false;
-            if (c.Reel) { pressedFor += dt; return; } if (pressedFor > 0 && pressedFor < .2f && !stopped && can && !open) { open = true; Say("Letting line out. Click to stop.", 1.5f); } pressedFor = 0; stopped = false;
+            if (c.Reel) { pressedFor += Mathf.Min(dt, .05f); /* a click during a stall is still a short one */ return; } if (pressedFor > 0 && pressedFor < .2f && !stopped && can && !open) { open = true; Say("Letting line out. Click to stop.", 1.5f); } pressedFor = 0; stopped = false;
         }
         void Hands(in PlayerControls c, float dt)
         {
