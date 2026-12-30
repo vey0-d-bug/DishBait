@@ -7,7 +7,7 @@ All sounds are recordings in the public domain, cut by `Tools/sound/build_sounds
 | Part | Plays | Driven by |
 |---|---|---|
 | `Feel/SoundSynth.cs` | Drag clicks, reel, sinker entering the water, net, fish against the hull | The 240 Hz simulation. Each drag click starts at the sample where the spool passes the next click. The reel recording follows the spool's speed. |
-| `Client/SeaSound.cs` | Outboard, bow wave, slaps on the hull, of the five nearest boats | Speed and throttle. A slap sounds when the sea really rises against the bow or a side, and harder when it rises faster. |
+| `Client/SeaSound.cs` | Outboard, bow wave, slaps on the hull, of the five nearest boats | Speed and throttle. A slap sounds when the sea rises fast against the bow or a side, usually no more than one in about seven seconds; small waves only lap. The steady water along the hull has no knocks of its own. |
 | `Client/AudioDirector.cs` | Wind, rain, swell, surf, underwater, gulls and terns, steps, splashes, thunder | Weather, hour, place, and what happens in the game. A far sound arrives late, at 343 m/s. Under water the air goes dull and the hydrophone recording takes over. |
 
 The rules that can be tested without Unity are in `Core/SoundLogic.cs`. `Feel/Takes.cs` holds the recordings as plain samples for the simulation; without them `SoundSynth` makes its older synthetic sounds.
@@ -22,7 +22,7 @@ A name ending in a number is one take of a family: `Audio.At("Splash", ...)` pic
 
 ## Checked, and not checked
 
-- `Tools/soundtests/run.sh`: 65 tests of the rules and the simulation's sound, outside Unity.
+- `Tools/soundtests/run.sh`: 66 tests of the rules and the simulation's sound, outside Unity.
 - All scripts were compared before and after against Unity 2021.3 libraries: no new compile errors. HDRP and the Input System were not there, so this doesn't replace a compile in Unity 7.
 - Not done: compiled in Unity 7, run in the game, or listened to in the game. Levels were set by measurement and need an ear.
 

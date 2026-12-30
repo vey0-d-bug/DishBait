@@ -63,6 +63,16 @@ def wide(x):
     return np.stack([a * .8 + c * .45, b * .8 + c * .45], 1)
 
 
+def calm(x, over=1.0, k=.95):
+    """Takes the knocks out of a bed and leaves the water: whatever rises above the usual loudness, in the low or in the high half, is turned down to it."""
+    out = np.zeros_like(x)
+    for part in (filt(x, 'lowpass', 500), x - filt(x, 'lowpass', 500)):
+        n = int(.03 * SR); e = np.sqrt(np.convolve((part ** 2).mean(1), np.hanning(n) / np.hanning(n).sum(), 'same')) + 1e-9
+        ahead = np.maximum.reduce([np.roll(e, r) for r in (-n, -n // 2, 0, n // 2, n)]); usual = np.median(e) * db(over)
+        g = np.minimum(1, (usual / ahead) ** k); w = np.hanning(n // 2); out += part * np.convolve(g, w / w.sum(), 'same')[:, None]
+    return out
+
+
 def level(x, rms_db):
     y = x * db(rms_db) / x.std()
     top = np.abs(y).max()
@@ -130,9 +140,9 @@ def main():
 
     # ---- beds: name, source, recording, high-pass, low-pass, seam, one microphone made wide
     beds = [
-        ('PineWind', 'A', 'wind_trees', 60, None, True, False), ('StormWind', 'T', 'wind', 45, None, False, False), ('SeaWind', 'T', 'wind', 90, 5000, False, False),
+        ('PineWind', 'A', 'wind_trees', 60, None, True, False), ('StormWind', 'T', 'wind', 45, None, False, False), ('SeaWind', 'T', 'wind', 130, 5000, False, False),
         ('ShoreLap', 'A', 'lake_shore', 50, None, True, False), ('RiverRun', 'A', 'creek_rocks', 50, None, True, False), ('FarSurf', 'T', 'surf_far', 40, 1400, False, True),
-        ('SeaSwell', 'A', 'sea_stormy', 35, 1800, True, False), ('HullLap', 'T', 'boat_lap', 45, None, False, True), ('BowRush', 'T', 'boat_rush', 70, None, False, True),
+        ('SeaSwell', 'A', 'sea_stormy', 70, 1800, True, False), ('HullLap', 'T', 'boat_lap', 170, None, False, True), ('BowRush', 'T', 'boat_rush', 70, None, False, True),
         ('RainFiberglass', 'A', 'rain_roof', 60, None, True, False), ('RainWater', 'A', 'rain_light', 80, None, True, False), ('LodgeRoom', 'A', 'fireplace_indoor', 50, None, True, False),
         ('NightInsects', 'T', 'crickets', 400, None, False, False),
     ]
@@ -141,6 +151,7 @@ def main():
         if high: x = filt(x, 'lowpass', high)
         x = x[SR // 4:] if seam else x
         if seam: x = seamless(x)
+        if name in ('HullLap', 'SeaSwell'): x = calm(x)  # single knocks belong to the simulation, a looped one is heard as bumping
         if one: x = wide(x)
         write_loop(name, level(x, -23))
     # New Jersey has few snapping shrimp, so their crackle stays far behind the low sound of the sea.

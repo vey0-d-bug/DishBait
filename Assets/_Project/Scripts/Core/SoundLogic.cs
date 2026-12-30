@@ -42,14 +42,25 @@ namespace Leviathan.Core
     /// </summary>
     public sealed class SlapEar
     {
+        /// <summary>Slower than this, m/s, water only laps. The bed of water along the hull has that sound.</summary>
+        public const float Least = .38f;
         float was, speed, rest; bool known, struck;
         /// <summary>gap = height of the point over the water, m.</summary>
         public float Step(float dt, float gap)
         {
             if (dt <= 1e-5f) return 0; rest -= dt; if (!known) { known = true; was = gap; speed = 0; return 0; } float raw = (gap - was) / dt; was = gap; if (Math.Abs(raw) > 12) { speed = 0; return 0; } /* a jump of the whole boat */
-            float before = speed; speed += (raw - speed) * (1 - (float)Math.Exp(-dt * 18)); if (speed > 0) struck = false; /* one blow each time it comes down */ if (before < -.10f && speed > before && rest <= 0 && !struck) { struck = true; rest = .45f; return Math.Clamp((-before - .06f) / 1.4f, .04f, 1); } return 0;
+            float before = speed; speed += (raw - speed) * (1 - (float)Math.Exp(-dt * 18)); if (speed > 0) struck = false; /* one blow each time it comes down */ if (before < -Least && speed > before && rest <= 0 && !struck) { struck = true; rest = .45f; return Math.Clamp((-before - Least) / 1.4f + .05f, .05f, 1); } return 0;
         }
         public void Clear() => known = false;
+    }
+
+    /// <summary>Several places on one hull. A blow at one of them silences all for a while, so that a drifting boat isn't knocked all the time; a hard blow is let through sooner.</summary>
+    public sealed class HullBlows
+    {
+        readonly SlapEar[] ears; float quiet; public HullBlows(int places) { ears = new SlapEar[places]; for (int i = 0; i < places; i++) ears[i] = new SlapEar(); }
+        public void Wait(float dt) => quiet -= dt;
+        /// <summary>How hard the sea strikes this place now, 0 for not at all. Call Wait once a frame first.</summary>
+        public float Step(int place, float dt, float gap) { float hit = ears[place].Step(dt, gap); if (hit <= 0 || quiet > 5 * hit) return 0; quiet = 7; return hit; }
     }
 
     /// <summary>When the next bird calls, and which. Gulls and terns fly by day and stay down in a storm; terns leave New Jersey for the winter, but the reef is fished in summer.</summary>

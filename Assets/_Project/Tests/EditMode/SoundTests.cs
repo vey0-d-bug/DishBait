@@ -31,9 +31,11 @@ namespace Leviathan.Tests
         static List<float> Slaps(float height, float period, float seconds, float dt = Dt) { var s = new SlapEar(); var o = new List<float>(); for (float t = 0; t < seconds; t += dt) { float h = s.Step(dt, height * (float)Math.Sin(2 * Math.PI * t / period)); if (h > 0) o.Add(h); } return o; }
         [Test] public void TheHullIsStruckOnceAWaveAndHarderInARoughSea()
         {
-            Assert.That(Slaps(.02f, 4, 60), Is.Empty, "flat calm"); var chop = Slaps(.15f, 3, 60); var rough = Slaps(.6f, 3.5f, 60); Assert.That(chop.Count, Is.InRange(15, 22)); Assert.That(rough.Count, Is.InRange(14, 19)); Assert.That(rough.Average(), Is.GreaterThan(chop.Average() * 2));
-            Assert.That(Slaps(.15f, 3, 60, 1 / 144f).Count, Is.EqualTo(chop.Count).Within(2), "the same at another frame rate");
+            Assert.That(Slaps(.15f, 3, 60), Is.Empty, "a light chop only laps"); var chop = Slaps(.3f, 3, 60); var rough = Slaps(.6f, 3.5f, 60); Assert.That(chop.Count, Is.InRange(15, 22)); Assert.That(rough.Count, Is.InRange(14, 19)); Assert.That(rough.Average(), Is.GreaterThan(chop.Average() * 2));
+            Assert.That(Slaps(.3f, 3, 60, 1 / 144f).Count, Is.EqualTo(chop.Count).Within(2), "the same at another frame rate");
         }
+        static int Blows(float height, float period, float seconds) { var b = new HullBlows(3); int n = 0; for (float t = 0; t < seconds; t += Dt) { b.Wait(Dt); for (int k = 0; k < 3; k++) if (b.Step(k, Dt, height * (float)Math.Sin(2 * Math.PI * t / period + k * 1.7)) > 0) n++; } return n; }
+        [Test] public void ADriftingHullIsNotKnockedAllTheTime() { Assert.That(Blows(.15f, 3, 60), Is.Zero); Assert.That(Blows(.3f, 3, 60), Is.InRange(4, 11)); Assert.That(Blows(.9f, 3.5f, 60), Is.InRange(8, 30), "a rough sea is heard more often"); }
         [Test] public void AMovedBoatMakesNoBlow() { var s = new SlapEar(); for (int i = 0; i < 20; i++) s.Step(Dt, 0); Assert.That(s.Step(Dt, -3), Is.Zero); for (int i = 0; i < 20; i++) Assert.That(s.Step(Dt, -3), Is.Zero); }
 
         [Test] public void BirdsCallByDayAndKeepQuietAtNightAndInAStorm()

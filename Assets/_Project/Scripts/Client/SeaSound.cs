@@ -15,7 +15,7 @@ namespace Leviathan.Client
 
         sealed class Voice
         {
-            public BoatView Boat; public GameObject Object; public readonly AudioSource[] Engine = new AudioSource[3]; public AudioSource Bow; public AudioLowPassFilter Water, BowWater; public readonly EngineVoice Revs = new(); public readonly SlapEar[] Ears = { new(), new(), new() };
+            public BoatView Boat; public GameObject Object; public readonly AudioSource[] Engine = new AudioSource[3]; public AudioSource Bow; public AudioLowPassFilter Water, BowWater; public readonly EngineVoice Revs = new(); public readonly HullBlows Blows = new(3);
         }
         readonly AudioDirector director; readonly GameAssets g; readonly List<Voice> voices = new(); readonly List<(float D, BoatView B)> near = new();
         public SeaSound(AudioDirector d, GameAssets a) { director = d; g = a; }
@@ -40,9 +40,9 @@ namespace Leviathan.Client
                 var v = voices.Find(x => x.Boat == b); if (v == null) voices.Add(v = Make(b)); var t = b.transform; v.Object.transform.SetPositionAndRotation(t.position, t.rotation); bool mine = b == own; float way = b.Speed;
                 v.Revs.Step(dt, mine && b.Anchor == AnchorState.Up ? app.Player.Controls.Throttle : 0, way, !mine); float dull = Mathf.Lerp(22000, 500, Mathf.Sqrt(under)); v.Water.cutoffFrequency = v.BowWater.cutoffFrequency = dull;
                 float loud = AudioDirector.Fx * (1 - .45f * under) * (mine ? .55f : .75f); for (int k = 0; k < 3; k++) { var (volume, pitch) = v.Revs.Layer(k); Level(v.Engine[k], volume * loud, pitch); } Level(v.Bow, Mathf.Clamp01(Mathf.InverseLerp(.6f, 8, way)) * .9f * AudioDirector.Nature * (1 - .5f * under), Mathf.Lerp(.85f, 1.15f, way / 10));
-                if (d > 60 || app.Rig == null) continue; for (int k = 0; k < Strikes.Length; k++)
+                if (d > 60 || app.Rig == null) continue; v.Blows.Wait(dt); for (int k = 0; k < Strikes.Length; k++)
                 {
-                    Vector3 at = t.TransformPoint(Strikes[k]); float hit = v.Ears[k].Step(dt, at.y - app.Rig.Height(at.x, at.z)); if (hit <= 0) continue; at.y = app.Rig.Height(at.x, at.z); if (hit > .55f && k == 0) director.Put("BigSplash", at, hit * .7f * AudioDirector.Nature, 1.15f); director.Put("HullSlap", at, (.12f + .75f * hit) * AudioDirector.Nature, 1.08f - .22f * hit);
+                    Vector3 at = t.TransformPoint(Strikes[k]); float hit = v.Blows.Step(k, dt, at.y - app.Rig.Height(at.x, at.z)); if (hit <= 0) continue; at.y = app.Rig.Height(at.x, at.z); if (hit > .55f && k == 0) director.Put("BigSplash", at, hit * .7f * AudioDirector.Nature, 1.15f); director.Put("HullSlap", at, (.06f + .6f * hit) * AudioDirector.Nature, 1.08f - .22f * hit);
                 }
             }
         }
