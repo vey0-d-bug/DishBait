@@ -36,7 +36,7 @@ def rod(lift,crank):
         v,fs,mi,ms=D_[n]; X=((v@B2U.T)@A.T+o)@Q.T+B
         for j,mn in enumerate(ms):
             f=[f for f,m in zip(fs,mi) if m==j]; me=bpy.data.meshes.new(n); me.from_pydata(X[:,[0,2,1]].tolist(),[],f); me.update(); me.polygons.foreach_set('use_smooth',[True]*len(f)); ob=bpy.data.objects.new(n,me); bpy.context.collection.objects.link(ob); me.materials.append(col[mn]); e=ob.modifiers.new('e','EDGE_SPLIT'); e.split_angle=.7
-    k=24; an=np.linspace(0,2*np.pi,k,endpoint=False); z=np.linspace(.78,2.13,40); rr=np.interp(z,[.78,2.13],[.0075,.0025]); V=np.stack([np.outer(rr,np.cos(an)),np.outer(rr,np.sin(an)),np.outer(z,np.ones(k))],-1).reshape(-1,3); F=np.array([(i*k+j,i*k+(j+1)%k,(i+1)*k+(j+1)%k,(i+1)*k+j) for i in range(39) for j in range(k)]); add('blank',V@Q.T+B,F,mat('blank',(.05,.05,.055),.5,coat=.3)); return B,Q,cr+C@a(.0405,-.061,0)
+    k=24; an=np.linspace(0,2*np.pi,k,endpoint=False); z=np.linspace(.60,2.13,40); rr=np.interp(z,[.60,.78,2.13],[.0068,.0068,.0025]); V=np.stack([np.outer(rr,np.cos(an)),np.outer(rr,np.sin(an)),np.outer(z,np.ones(k))],-1).reshape(-1,3); F=np.array([(i*k+j,i*k+(j+1)%k,(i+1)*k+(j+1)%k,(i+1)*k+j) for i in range(39) for j in range(k)]); add('blank',V@Q.T+B,F,mat('blank',(.05,.05,.055),.5,coat=.3)); return B,Q,cr+C@a(.0405,-.061,0)
 if __name__=='__main__':
     lift,crank,mode,pitch,out,smp,w=int(sys.argv[1]),int(sys.argv[2]),sys.argv[3],float(sys.argv[4]),sys.argv[5],int(sys.argv[6]),int(sys.argv[7]); reset(smp,(w,w*9//16)); fp.sea(); B,Q,k=rod(lift,crank); arm(f'L_rod{lift}','Bar'); arm(f'R_knob{lift}_{crank}','Knob'); sun2(); lh=B+Q[:,2]*.47; kn=B+Q@k
     if mode=='e': fp.eye(pitch)
