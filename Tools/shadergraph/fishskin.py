@@ -22,11 +22,18 @@ one = next(o for o in objs if kind(o) == 'BlockNode' and o['m_Name'] == 'Surface
 for block, shown in (('IridescenceMask', 'Iridescence Mask'), ('IridescenceThickness', 'Iridescence Thickness')) + ((('AlphaClipThreshold', 'Alpha Clip Threshold'),) if FINS else ()):
     b, s = copy.deepcopy(one), copy.deepcopy(by[one['m_Slots'][0]['m_Id']]); b['m_ObjectId'], s['m_ObjectId'] = new(), new(); b['m_Name'] = b['m_SerializedDescriptor'] = 'SurfaceDescription.' + block; b['m_Slots'] = [{'m_Id': s['m_ObjectId']}]
     s.update(m_DisplayName=shown, m_ShaderOutputName=block, m_Value=0.0, m_DefaultValue=0.0); objs += [b, s]; by[b['m_ObjectId']], by[s['m_ObjectId']] = b, s; graph['m_FragmentContext']['m_Blocks'].append({'m_Id': b['m_ObjectId']})
+if FINS:
+    # Light that shines through from behind: how much, how thick the fin is there, and the kind of flesh. The last one stays unwired: then it reads the profile that HDMaterial.SetDiffusionProfile puts into the material.
+    paint = next(o for o in objs if kind(o) == 'BlockNode' and o['m_Name'] == 'SurfaceDescription.BaseColor')
+    for block, shown, like in (('TransmissionTint', 'Transmission Tint', paint), ('Thickness', 'Thickness', one), ('DiffusionProfileHash', 'Diffusion Profile', one)):
+        b, s = copy.deepcopy(like), copy.deepcopy(by[like['m_Slots'][0]['m_Id']]); b['m_ObjectId'], s['m_ObjectId'] = new(), new(); b['m_Name'] = b['m_SerializedDescriptor'] = 'SurfaceDescription.' + block; b['m_Slots'] = [{'m_Id': s['m_ObjectId']}]; s.update(m_DisplayName=shown, m_ShaderOutputName=block)
+        if block == 'DiffusionProfileHash': s = {'m_SGVersion': 0, 'm_Type': 'UnityEditor.Rendering.HighDefinition.DiffusionProfileInputMaterialSlot', 'm_ObjectId': s['m_ObjectId'], 'm_Id': 0, 'm_DisplayName': shown, 'm_SlotType': 0, 'm_Hidden': False, 'm_ShaderOutputName': block, 'm_StageCapability': 2, 'm_Value': 0.0, 'm_DefaultValue': 0.0, 'm_Labels': [], 'm_DiffusionProfile': {'selectedEntry': 0, 'popupEntries': []}, 'm_SerializedDiffusionProfile': '', 'm_Version': 0}
+        objs += [b, s]; by[b['m_ObjectId']], by[s['m_ObjectId']] = b, s; graph['m_FragmentContext']['m_Blocks'].append({'m_Id': b['m_ObjectId']})
 # Keep the outputs, the target and its settings.
 drop = {'SurfaceDescription.Anisotropy'}; blocks = {o['m_Name']: o for o in objs if kind(o) == 'BlockNode' and o['m_Name'] not in drop}
 keep = [graph] + [o for o in objs if kind(o) == 'HDTarget' or 'Rendering.HighDefinition.ShaderGraph' in o['m_Type'] and kind(o) != 'HDTarget'] + list(blocks.values()) + [by[s['m_Id']] for b in blocks.values() for s in b['m_Slots']]
 for o in keep:
-    if kind(o) == 'StackLitData': o['m_Anisotropy'] = False; o['m_Iridescence'] = True; o['m_RecomputeStackPerLight'] = False
+    if kind(o) == 'StackLitData': o['m_Anisotropy'] = False; o['m_Iridescence'] = True; o['m_RecomputeStackPerLight'] = False; o['m_Transmission'] = FINS
     if kind(o) == 'LightingData': o['m_SpecularAA'] = True
     if kind(o) == 'SystemData' and FINS: o['m_AlphaTest'] = True; o['m_DoubleSidedMode'] = 2  # the normal turns with the side one sees
 used = {o['m_ObjectId'] for o in keep}; target = next(o for o in keep if kind(o) == 'HDTarget'); target['m_Datas'] = [d for d in target['m_Datas'] if d['m_Id'] in used]
@@ -44,8 +51,9 @@ num = lambda ref, title, v, lo=0.0, hi=1.0: prop(ref, title, 'Vector1', m_Value=
 props = [('BaseMap', tex('_BaseColorMap', 'Skin colour', 0)), ('NormalMap', tex('_NormalMap', 'Scales', 3)), ('MaskMap', tex('_MaskMap', 'Metal, occlusion, smoothness', 0)), ('FilmMap', tex('_CoatNormalMap', 'Wet film', 3)),
     ('ScaleDepth', num('_NormalScale', 'Scale depth', 1.0, 0, 2)), ('FilmDepth', num('_CoatNormalScale', 'Film depth', 1.0, 0, 2)), ('FilmShare', num('_CoatMask', 'Film strength', .3)), ('FilmSmooth', num('_CoatSmoothness', 'Film smoothness', .9)), ('FilmIor', num('_CoatIor', 'Film index of refraction', 1.34, 1, 2)), ('Lid', num('_LidFade', 'Eyelid', 0.0)),
     ('Shade', prop('_BaseColor', 'Shade', 'Color', m_Value={'r': 1.0, 'g': 1.0, 'b': 1.0, 'a': 1.0}, isMainColor=True, m_ColorMode=0)), ('ThinMap', tex('_ThinFilmMap', 'Thin film, 230 to 430 nm', 0)), ('Shimmer', num('_ThinFilm', 'Thin film strength', 0.0)),
-    ('ToothMap', tex('_ToothNormalMap', 'Shark skin', 3)), ('ToothMask', tex('_ToothMaskMap', 'Shark skin, metal, occlusion, smoothness', 0)), ('Teeth', num('_ToothScale', 'Shark skin strength', 0.0, 0, 2))]
-if FINS: props += [('ClearMap', tex('_ClearMap', 'See-through, white lets light pass', 1)), ('ClearShare', num('_ClearShare', 'How see-through', 0.0))]
+    ('ToothMap', tex('_ToothNormalMap', 'Shark skin', 3)), ('ToothMask', tex('_ToothMaskMap', 'Shark skin, metal, occlusion, smoothness', 0)), ('Teeth', num('_ToothScale', 'Shark skin strength', 0.0, 0, 2)),
+    ('ByScale', num('_CoatByScale', 'Film breaks up over the scales', 0.0)), ('GapAt', num('_ScaleGap', 'Skin smoothness that counts as a gap', .5)), ('MidAt', num('_ScaleMiddle', 'Skin smoothness that counts as a scale', .8)), ('Rim', num('_ThinFilmRim', 'Shimmer only at the rim', 0.0))]
+if FINS: props += [('ClearMap', tex('_ClearMap', 'See-through, white lets light pass', 1)), ('ClearShare', num('_ClearShare', 'How see-through', 0.0)), ('ThickMap', tex('_FinThicknessMap', 'Thickness, white is thick', 0)), ('Through', num('_FinGlow', 'Light from behind', 0.0))]
 outs = [('Base', 'Vector3', 'BaseColor'), ('Normal', 'Vector3', 'NormalTS'), ('Metal', 'Vector1', 'Metallic'), ('Occl', 'Vector1', 'Occlusion'), ('Smooth', 'Vector1', 'Smoothness'), ('Film', 'Vector3', 'CoatNormalTS'), ('Share', 'Vector1', 'CoatMask'), ('Gloss', 'Vector1', 'CoatSmoothness'), ('Ior', 'Vector1', 'CoatIor'), ('Thin', 'Vector1', 'IridescenceMask'), ('ThinNm', 'Vector1', 'IridescenceThickness')]
 body = '''float4 c = SAMPLE_TEXTURE2D(BaseMap.tex, BaseMap.samplerstate, UV.xy), m = SAMPLE_TEXTURE2D(MaskMap.tex, MaskMap.samplerstate, UV.xy);
 // An eyelid gets darker towards the eye. Its second coordinates say how close that is: 0 at the eye.
@@ -53,9 +61,10 @@ float dark = lerp(0.42, 1.0, smoothstep(0.0, 0.55, UV1.x));
 Base = c.rgb * Shade.rgb * lerp(1.0, dark, Lid); Metal = m.r; Occl = m.g; Smooth = m.a;
 Normal = UnpackNormalScale(SAMPLE_TEXTURE2D(NormalMap.tex, NormalMap.samplerstate, UV.xy), ScaleDepth);
 Film = UnpackNormalScale(SAMPLE_TEXTURE2D(FilmMap.tex, FilmMap.samplerstate, UV.xy), FilmDepth);
-Share = FilmShare; Gloss = FilmSmooth; Ior = FilmIor;
+// Over the scales the film is glossy, in the gaps between them it is dull, so a long glare breaks into glints: roughness 0.2 and 0.5.
+Share = FilmShare; Gloss = lerp(FilmSmooth, lerp(0.50, 0.80, smoothstep(GapAt, MidAt, m.a)), ByScale); Ior = FilmIor;
 // HDRP wants micrometres and takes the film for one with an index of 1.5 (path 3 x thickness). Slime has 1.33 (path 2.66 x thickness), hence the share. The picture says 230 nm at black and 430 at white.
-Thin = Shimmer; ThinNm = lerp(230.0, 430.0, SAMPLE_TEXTURE2D(ThinMap.tex, ThinMap.samplerstate, UV.xy).r) * 0.001 * 1.33 / 1.5;
+float graze = 1.0 - saturate(abs(dot(Normal, normalize(View.xyz)))); Thin = Shimmer * lerp(1.0, graze * graze * graze, Rim); ThinNm = lerp(230.0, 430.0, SAMPLE_TEXTURE2D(ThinMap.tex, ThinMap.samplerstate, UV.xy).r) * 0.001 * 1.33 / 1.5;
 // Shark skin: tiny teeth, 32 to a tile of the second coordinates. They fade out where a pixel holds more than one of them, and the simpler models without second coordinates have none.
 float near = Teeth * step(1e-6, dot(UV1.xy, UV1.xy));
 #ifndef SHADER_STAGE_RAY_TRACING
@@ -64,9 +73,10 @@ near *= saturate(2.0 - length(fwidth(UV1.xy)) * 48.0);
 Normal = normalize(float3(Normal.xy + UnpackNormalScale(SAMPLE_TEXTURE2D(ToothMap.tex, ToothMap.samplerstate, UV1.xy), 1.0).xy * near, Normal.z));
 Occl *= lerp(1.0, SAMPLE_TEXTURE2D(ToothMask.tex, ToothMask.samplerstate, UV1.xy).g, saturate(near));'''
 if FINS:
-    outs += [('Solid', 'Vector1', 'Alpha'), ('Cut', 'Vector1', 'AlphaClipThreshold')]
+    outs += [('Solid', 'Vector1', 'Alpha'), ('Cut', 'Vector1', 'AlphaClipThreshold'), ('Glow', 'Vector3', 'TransmissionTint'), ('Thick', 'Vector1', 'Thickness')]
     body += '''
 Solid = 1.0 - SAMPLE_TEXTURE2D(ClearMap.tex, ClearMap.samplerstate, UV.xy).r * ClearShare; Cut = 0.5;
+Glow = Through.xxx; Thick = SAMPLE_TEXTURE2D(ThickMap.tex, ThickMap.samplerstate, UV.xy).r;
 #if !defined(SHADER_STAGE_RAY_TRACING) && !defined(SHADERGRAPH_PREVIEW)
 Cut = clamp(InterleavedGradientNoise(Screen.xy * _ScreenSize.xy, (int)_TaaFrameInfo.z), 0.02, 0.98);
 #endif'''
@@ -74,6 +84,8 @@ made = []; edges = []; fslots = []; link = lambda a, ai, b, bi: edges.append({'m
 pending = []; sid = 0
 for k in range(2):
     s = value(None, 'UV' if k == 0 else 'UV1', sid, 'Vector4', 0); fslots.append(s); o = value(None, 'Out', 0, 'Vector4', 1); u = node('UVNode', 'UV', [o], -900.0, -200.0 + 130 * k, m_OutputChannel=k); made += [o, u]; pending.append((u['m_ObjectId'], sid)); sid += 1
+# Where the eye is, seen from the skin itself (3 is tangent space).
+s = value(None, 'View', sid, 'Vector3', 0); fslots.append(s); o = value(None, 'Out', 0, 'Vector3', 1); u = node('ViewDirectionNode', 'View Direction', [o], -900.0, -460.0, m_Space=3); u['m_SGVersion'] = 1; made += [o, u]; pending.append((u['m_ObjectId'], sid)); sid += 1
 if FINS:
     s = value(None, 'Screen', sid, 'Vector4', 0); fslots.append(s); o = value(None, 'Out', 0, 'Vector4', 1); u = node('ScreenPositionNode', 'Screen Position', [o], -900.0, -330.0, m_ScreenSpaceType=0); made += [o, u]; pending.append((u['m_ObjectId'], sid)); sid += 1
 for n, (arg, p) in enumerate(props):

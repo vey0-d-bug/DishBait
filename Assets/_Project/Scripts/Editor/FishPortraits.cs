@@ -31,6 +31,19 @@ namespace Leviathan.EditorTools
                 }
                 Debug.Log($"[LVN] portraits: {name}, " + string.Join(", ", fish.GetComponentsInChildren<Renderer>().SelectMany(r => r.sharedMaterials).Distinct().Select(m => m.name.Replace("M_New", "") + " " + m.shader.name.Split('/')[^1]))); Object.DestroyImmediate(fish);
             }
+            // Before and after: the wet film as one smooth coat, and broken up over the scales. The light goes round the fish in eight steps. The last pictures have the light behind the fins.
+            foreach (var name in new[] { "Bluefish", "SeaBass" })
+            {
+                var pre = ItemForge.Prefabs.FirstOrDefault(x => x.name == "New" + name); if (pre == null) continue;
+                foreach (bool after in new[] { false, true })
+                {
+                    var fish = (GameObject)PrefabUtility.InstantiatePrefab(pre); foreach (var g in fish.GetComponentsInChildren<LODGroup>()) g.ForceLOD(0); int skins = 0;
+                    foreach (var r in fish.GetComponentsInChildren<Renderer>()) r.sharedMaterials = r.sharedMaterials.Select(m => { if (!m.HasProperty("_CoatByScale") || m.HasProperty("_ClearMap")) return m; var c = new Material(m); c.SetFloat("_CoatByScale", after ? 1 : 0); c.SetFloat("_ThinFilmRim", after ? 1 : 0); if (after) c.SetFloat("_ThinFilm", .22f); skins++; return c; }).ToArray(); if (skins == 0) throw new System.Exception($"{name} has no wet skin to compare");
+                    void Shot(string file, Vector3 at, Vector3 from) { cam.transform.SetPositionAndRotation(at + from, Quaternion.LookRotation(-from)); for (int i = 0; i < 12; i++) cam.Render(); var old = RenderTexture.active; RenderTexture.active = rt; var t = new Texture2D(W, H, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, W, H), 0, 0); t.Apply(); RenderTexture.active = old; File.WriteAllBytes($"{dir}/{file}.png", t.EncodeToPNG()); Object.DestroyImmediate(t); made++; }
+                    var rest = sun.transform.rotation; string kind = after ? "after" : "before"; for (int k = 0; k < 8; k++) { sun.transform.rotation = Quaternion.Euler(38, k * 45, 0); Shot($"turn_{name}_{kind}_{k * 45:000}", new Vector3(0, .01f, .16f), new Vector3(1.15f, .20f, .30f)); }
+                    if (after) { sun.transform.rotation = Quaternion.Euler(18, 90, 0); Shot($"backlight_{name}_tail", new Vector3(0, 0, -.42f), new Vector3(.75f, .05f, 0)); Shot($"backlight_{name}_whole", new Vector3(0, 0, -.05f), new Vector3(2.3f, .2f, .2f)); } sun.transform.rotation = rest; Object.DestroyImmediate(fish);
+                }
+            }
             // The baits, about a hand long. They start at the origin and run towards minus z. Soft plastic is nearly white here: the game tints it.
             foreach (var name in new[] { "BaitMullet5", "BaitMullet4", "BaitSquidStrip", "LureJighead", "BaitGrub6", "BaitJerkShad5", "BaitJerkShad4", "LureBucktail" })
             {
