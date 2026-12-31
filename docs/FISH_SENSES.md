@@ -203,15 +203,15 @@ Run `Tools/fishtests/run.sh` (.NET 8, no Unity needed). The sea in these tests i
 | Bait | Taken by |
 |---|---|
 | Squid strip drifted along the bottom | 31 |
-| The same, 1 m up | 23 |
-| The same, 3 m up | 0 |
+| The same, 1 m up | 27 |
+| The same, 3 m up | 7 |
 | Reeled in at 1.6 m/s | 0 |
 | 35 cm long | 0 |
 | Thick, easily seen line | 28 |
 | Hard lure without smell | 27 |
 | Water of 6 degrees | 0 |
 | Very little oxygen | 0 |
-| Murky water, slow drift, no scent | 12 |
+| Murky water, slow drift, no scent | 10 |
 | Murky water, slow drift, scent | 31 |
 
 31 of 40 is for a bait that passes within half a metre of a resting fish. It is not a catch rate.
@@ -427,3 +427,9 @@ In glass-clear water 5 m deep a boat overhead now costs a third of the bites (18
 The packed fish changed: its mark is now `FSH7`, so every PC needs the same build.
 
 Look at in Unity: a flounder crossing the sand (rises with beats, glides stiff, settles), its edge fins while it crawls slowly, a hull bang near one, and that the bend goes the right way: head and tail up off the sand in a flounder, to the side of the turn in the others.
+
+## What a fish remembers of a bait it watches, 2026-12-31
+
+A bait that pauses between two lifts used to be a dead thing at once, and one quick lift was "too fast" at once. A fish now carries two more numbers about the bait it watches: how alive it was, fading over 12 s [E], and how fast it goes, averaged over 1.2 s [E]. It knows a bait again that it left a moment ago. Both come only from what its senses reported. `LineShy` of the flounder is 0.5 instead of 1 [E]: anglers catch them on leaders of 30 lb and more. The table of baits for the flounder above has the new numbers; what moved is 1 m up (23 before), 3 m up (0) and murky water without scent (12).
+
+The packed fish is 8 bytes longer and its mark is now `FSH8`, so every PC needs the same build. What it does to the pace of the fishing: "How many fish" in `REEF.md`.
