@@ -19,7 +19,9 @@ namespace Leviathan.Feel
     public sealed class ControlShaper
     {
         /// <summary>No arm swings a rod faster than this, in rad/s, or brings its butt up to speed faster, in m/s2. A rod that fell behind comes after its angler this much faster, in m/s. Farther than NewPlace, in m, means that the angler is somewhere else now.</summary>
-        const float FastestTurn = 16, FastestStart = 120, CatchUp = 3, NewPlace = 3;
+        public const float ArmSpeed = 16, GentleSpeed = 5; const float FastestStart = 120, CatchUp = 3, NewPlace = 3;
+        /// <summary>How fast the rod may turn, in rad/s. With a rig hanging at the tip a person turns gently. Without that, the rod caught up after a stutter at full arm speed, 30 m/s at the tip, and flung the sinker off.</summary>
+        public float FastestTurn = ArmSpeed;
         public float FullCrankRpm = 190, DragSetting = .35f, BrakeDial = .4f; float crank; bool known; float3 butt; quaternion turn; float3 aim; float pace;
         public void Clear() { crank = pace = 0; known = false; }
         public AnglerControlInput Step(in ReelHands h, float3 rodButt, quaternion rodRotation, float dt)
