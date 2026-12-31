@@ -97,15 +97,9 @@ namespace Leviathan.Client
         /// <summary>An old fish that the new simulation has taken over isn't drawn, unless an AI angler has it on the line.</summary>
         public bool Replaces(in FishState f) => On && IsNew(f.Species) && f.Mode != FishMode.Hooked;
         /// <summary>
-        /// How many of a kind, and in which circles. These numbers set the pace of the fishing. Most fish are at the wrecks. Four patches of flounder lie on the open sand, somewhere else in every world, and between them
-        /// there is next to nothing, so it matters where the boat drifts. Measured, see docs/REEF.md. -reeffish 2 doubles them, for trying out.
+        /// How many of a kind, and in which circles, from ReefCrowd. -reeffish 2 doubles them, for trying out.
         /// </summary>
-        (int Count, float2 Centre, float Radius)[] Crowd(SpeciesDef d)
-        {
-            var wrecks = new float2(4, 14); if (d.Id == SpeciesId.BlackSeaBass) return new[] { (More(90), wrecks, 40f) }; if (d.Id == SpeciesId.Bluefish) { float way = (app.Net.SeaSeed % 360) * Mathf.Deg2Rad; return new[] { (More(30), wrecks + 75 * new float2(Mathf.Cos(way), Mathf.Sin(way)), 8f) }; } /* One school, close together from the start. It comes by the wrecks now and then: starting there, it took every bait within seconds. */ if (d.Id != SpeciesId.SummerFlounder) return new[] { (More(d.Population), wrecks, 130f) };
-            float turn = app.Net.SeaSeed % 90 * Mathf.Deg2Rad; float2 Patch(int i) => wrecks + 65 * new float2(Mathf.Cos(turn + i * Mathf.PI / 2), Mathf.Sin(turn + i * Mathf.PI / 2));
-            return new[] { (More(150), wrecks, 40f), (More(40), Patch(0), 30f), (More(40), Patch(1), 30f), (More(40), Patch(2), 30f), (More(40), Patch(3), 30f), (More(40), wrecks, 130f) };
-        }
+        (int Count, float2 Centre, float Radius)[] Crowd(SpeciesDef d) { var all = ReefCrowd.Of((ushort)d.Id, new float2(4, 14), app.Net.SeaSeed, d.Population); for (int i = 0; i < all.Length; i++) all[i].Count = More(all[i].Count); return all; }
         static int More(int n) { var a = Environment.GetCommandLineArgs(); int i = Array.IndexOf(a, "-reeffish"); return i >= 0 && i + 1 < a.Length && float.TryParse(a[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float k) ? Mathf.Clamp(Mathf.RoundToInt(n * k), 0, 1000) : n; }
         void Stock()
         {
@@ -260,7 +254,7 @@ namespace Leviathan.Client
         public bool Biting => On && caught == null && Rod.State == RigState.Out && Rod.Fight.Fish.Contact == HookContact.Mouthed;
         void Fight(TackleSim r)
         {
-            if (Biting) Say("BITE!  Raise the rod and reel", .5f);
+            if (Biting && Hud.BitePrompt) Say("BITE!  Raise the rod and reel", .5f);
             bool on = r.State == RigState.Out && r.Fight.Fish.Contact == HookContact.Hooked; if (on && !hooked) { open = false; Say("Fish on!", 2); } hooked = on;
             if (on && r.Bait.y > -3.5f && !NetInHand && Time.time - notedAt > 25) { notedAt = Time.time; Say("Hold F for the net. Move it with the mouse, and lift with the left button.", 5); }
         }

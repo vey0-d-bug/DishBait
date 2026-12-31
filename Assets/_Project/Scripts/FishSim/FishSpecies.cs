@@ -66,7 +66,7 @@ namespace Leviathan.FishSim
         public float BestPrey, LargestPrey;       // length of the prey as a share of its own
         public float MealShare;                   // stomach size as a share of body mass
         public float DigestHours;                 // to empty a full stomach at TempOpt
-        public float LineShy = 1f;                // how much a line it can see puts it off, next to a flounder
+        public float LineShy = 1f;                // how much a line it can see puts it off: 1 = as much as anything, 0 = not at all
         public float Curious;                     // 0..1: how much a still thing interests it, next to one that moves. For a fish that also scavenges
         public float Wariness;                    // 0..1, the middle of the species
 
@@ -123,7 +123,7 @@ namespace Leviathan.FishSim
             Burst = 1.5f,                                                            // [E]
             TempOpt = 17f, TempWidth = 6f, MinOxygen = 2.0f,                         // [E]; critical oxygen 2.0 mg/L [M] Capossela 2013
             BestPrey = 0.25f, LargestPrey = 0.50f,                                   // [M] Staudinger 2010: 0.25 in choice trials, 0.51 was the largest it got down
-            MealShare = 0.045f, DigestHours = 16f, Wariness = 0.35f,                 // [E]
+            MealShare = 0.045f, DigestHours = 16f, Wariness = 0.35f, LineShy = 0.5f, // [E]
             GapeShare = 0.11f, GrabRadius = 0.07f, JawN = 22f,                       // [E]
             ThrustN = 14f, WhiteSeconds = 28f, RecoverSeconds = 900f, TrophyKg = 4.5f, // [E]; New Jersey anglers call 10 lb a doormat
         };

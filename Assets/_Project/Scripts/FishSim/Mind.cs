@@ -40,6 +40,10 @@ namespace Leviathan.FishSim
 
         struct Loss { public TraceReason Why; public float Size; public void Add(TraceReason why, float size) { if (size > Size) { Size = size; Why = why; } } }
 
+        /// <summary>How long it remembers that the bait moved, s, and over how long it judges how fast the bait goes, s. [E]</summary>
+        const float LifeSeconds = 12f, PaceSeconds = 1.2f;
+        static float Alive(float speed) => math.saturate((speed - 0.015f) / 0.06f);
+
         public static float Wariness(FishSpecies s, in FishCore f) => math.saturate(s.Wariness * math.lerp(1.4f, 0.6f, f.Boldness));
         public static float Comfort(FishSpecies s, float tempC, float oxygen) { float t = (tempC - s.TempOpt) / s.TempWidth; return math.exp(-0.5f * t * t) * math.saturate((oxygen - s.MinOxygen) / 2.5f); }
 
@@ -56,7 +60,8 @@ namespace Leviathan.FishSim
             float k = math.log(math.max(0.02f, rel) / s.BestPrey) / 0.75f, meal = math.exp(-0.5f * k * k); if (rel > s.LargestPrey) meal *= math.exp(-(rel - s.LargestPrey) * 20f); loss.Add(rel > s.BestPrey ? TraceReason.TooLarge : TraceReason.BelowThreshold, (1f - meal) * 0.5f);
 
             // Is it food? It moves like something alive, it flashes, it smells right.
-            float speed = math.length(b.Velocity), alive = math.saturate((speed - 0.015f) / 0.06f), wobble = math.saturate(b.WobbleHz / 2f) * 0.5f;
+            bool watched = b.Token == f.BaitToken; // one hop or one pause doesn't change what it thinks of a bait that it has been watching
+            float speed = watched ? f.BaitPace : math.length(b.Velocity), alive = watched ? f.BaitLife : Alive(math.length(b.Velocity)), wobble = math.saturate(b.WobbleHz / 2f) * 0.5f;
             float life = math.max(math.max(alive, wobble), s.Curious) * sure, smell = math.saturate(1.2f - f.ScentAge / 30f), // a scent stays on its mind for half a minute [E]
                  line = math.saturate((b.LineRatio - 1f) / 6f), known = f.FearOf(b.Length, b.Bright, b.Flash, b.WobbleHz, smell, now);
             float x = -1.7f + 2.4f * life + 0.9f * math.saturate(b.Flash) * sure + 2.4f * smell + (b.Felt ? 0.7f : 0f) - 3.0f * line * (0.5f + wary) * s.LineShy - 7f * known;
@@ -86,7 +91,7 @@ namespace Leviathan.FishSim
         {
             count = 0; float wary = Wariness(s, f) * (w.MatesFeeding > 0 ? 0.5f : 1f); /* others that feed make it bold [E] */ bool low = s.School <= 0f;
             // ---- drives
-            f.Fear = math.max(0f, f.Fear - dt / 90f * (1.2f - wary)); f.Bored = math.max(0f, f.Bored - dt / 60f); f.SaidTimer -= dt; f.ScentAge += dt; f.SoundTimer -= dt; f.WatchTimer -= dt;
+            f.Fear = math.max(0f, f.Fear - dt / 90f * (1.2f - wary)); f.Bored = math.max(0f, f.Bored - dt / 60f); f.SaidTimer -= dt; f.ScentAge += dt; f.BaitLife *= math.exp(-dt / LifeSeconds); f.SoundTimer -= dt; f.WatchTimer -= dt;
             if (f.Fear < 0.05f) f.FleeWhy = TraceReason.Detected;
 
             // ---- danger first
@@ -123,7 +128,7 @@ namespace Leviathan.FishSim
             bool awake = f.Bury < 0.5f || f.Emerging != 0; int best = -1; float bestValue = 0; TraceReason why = TraceReason.BelowThreshold;
             for (int i = 0; i < baits.Length; i++)
             {
-                if (baits[i].Ratio <= 1f) continue;
+                if (baits[i].Ratio <= 1f) continue; if (baits[i].Token == f.BaitToken) { float run = math.length(baits[i].Velocity); f.BaitLife = math.max(f.BaitLife, Alive(run)); f.BaitPace += (run - f.BaitPace) * (1f - math.exp(-dt / PaceSeconds)); }
                 float v = Value(s, f, baits[i], w, now, out var y) + (baits[i].Token == f.BaitToken ? 0.03f : 0f);
                 if (best < 0 || v > bestValue) { best = i; bestValue = v; why = y; }
             }
@@ -131,7 +136,7 @@ namespace Leviathan.FishSim
             if (best >= 0)
             {
                 var b = baits[best]; bestValue -= math.max(0f, f.ChaseTime - 20f) * 0.01f; // it doesn't go on for ever after something it can't get [E]
-                if (b.Token != f.BaitToken) { if (after) f.Belief *= 0.5f; else { f.Belief = 0; f.WatchTimer = 1.5f; } f.BaitToken = b.Token; Say(ref f, said, ref count, TraceReason.Detected, b.By, b.Ratio, 1f, b.Token); }
+                if (b.Token != f.BaitToken) { if (after) f.Belief *= 0.5f; else { f.Belief = 0; f.WatchTimer = 1.5f; } f.BaitToken = b.Token; f.BaitPace = math.length(b.Velocity); f.BaitLife = math.max(b.Token == f.LastSaidAbout ? f.BaitLife : 0f, Alive(f.BaitPace)); /* it knows a bait again that it left a moment ago */ Say(ref f, said, ref count, TraceReason.Detected, b.By, b.Ratio, 1f, b.Token); }
                 float rate = 1.6f * (1f - 1f / b.Ratio) + (b.Felt ? 1.5f : 0f) + (f.ScentAge < 6f ? 0.5f : 0f); // clear senses convince faster
                 f.Belief += (bestValue - f.Belief) * (1f - math.exp(-dt * rate)); f.BaitAt = b.At; f.BaitVel = b.Velocity; f.BaitLost = 0; f.BaitSense = b.By;
                 f.BaitLength = b.Length; f.BaitBright = b.Bright; f.BaitFlash = b.Flash; f.BaitWobble = b.WobbleHz;

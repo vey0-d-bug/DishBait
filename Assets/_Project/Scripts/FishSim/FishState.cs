@@ -32,6 +32,7 @@ namespace Leviathan.FishSim
         // mouth. Held = seconds since it took the bait and, once hooked, since its last run began.
         public float InMouth, Patience, Held, Depth, Tear, BaitRatio; public MouthFeel Feel; public CompoundProfile Taste; public byte Deep;
         public float BaitLength, BaitBright, BaitFlash, BaitWobble;
+        public float BaitLife, BaitPace; // what it remembers of the way the bait it watches has moved: how alive it was a moment ago, and how fast it goes on the whole, m/s
         // fight
         public float Effort, ShakeTimer, LastPull; public byte Running, ShakeCount; public double HookedAt;
         public BadMemory M0, M1, M2, M3, M4, M5;

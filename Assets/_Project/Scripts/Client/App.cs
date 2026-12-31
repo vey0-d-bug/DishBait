@@ -103,7 +103,7 @@ namespace Leviathan.Client
             {
                 case SessionEvent.CastReleased: Audio.At("RodWhoosh", p.Pos + Vector3.up, v); if (me) Audio.Ui("LineOut", .5f); break;
                 case SessionEvent.Splash: Audio.At("Plop" + UnityEngine.Random.Range(0, 3), at, v); Ripples?.Splash(at, .16f, .075f, .5f); Fx.Spray(at + Vector3.up * .03f, Vector3.up * 1.7f, 26, .05f, .45f); break;
-                case SessionEvent.Bite: Audio.At("Plop1", at, v); Ripples?.Splash(at, .13f, -.05f, .3f); if (me) { Audio.Ui("BaitTick", .9f); Hud.Note("BITE! Strike with the right mouse button", 1.2f); } break;
+                case SessionEvent.Bite: Audio.At("Plop1", at, v); Ripples?.Splash(at, .13f, -.05f, .3f); if (me) { Audio.Ui("BaitTick", .9f); if (Hud.BitePrompt) Hud.Note("BITE! Strike with the right mouse button", 1.2f); } break;
                 case SessionEvent.HookedUp: Audio.At("Splash1", at, v); Ripples?.Splash(at, .4f, .11f, 1); if (me) Hud.Note("Fish on!", 2); break;
                 case SessionEvent.MissedStrike: if (me) Hud.Note("Missed it", 1.6f); break;
                 case SessionEvent.HookThrown: if (me) Hud.Note("The fish threw the hook. Keep the line tight.", 3); break;

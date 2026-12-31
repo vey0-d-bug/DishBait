@@ -25,6 +25,17 @@ namespace Leviathan.Tests.FishSim
             Assert.IsTrue(order.Contains(TraceReason.Took), "never took it"); Assert.Less(order.IndexOf(TraceReason.Detected), order.IndexOf(TraceReason.Approached)); Assert.Less(order.IndexOf(TraceReason.Approached), order.IndexOf(TraceReason.Took)); foreach (var s in w.Said.All.Where(s => s.Reason == TraceReason.Detected || s.Reason == TraceReason.Took)) Assert.Greater(s.Signal, s.Threshold);
         }
 
+        /// <summary>An angler lifts the bait and lets it lie. The fish that saw it move keeps that in mind for a while, so more of them take it than one that never moved, and a pause of half a minute costs bites.</summary>
+        [Test] public void AFishRemembersThatTheBaitMoved()
+        {
+            int Took(Func<double, float> x)
+            {
+                var took = new int[24]; System.Threading.Tasks.Parallel.For(0, took.Length, i => { var w = new FishLab { Tide = 0.05f }; w.Fish.Add(F, 0.8f + 0.06f * i, default, 3000 + (uint)i * 17); w.Baits.Add(new Bait { Rig = Bait.Squid(), Path = t => new float3(x(t), -w.DepthM + 0.05f, 0.4f), LineSeen = 0.15f }); w.Lines[1] = new FishLab.Line { RodTip = new float3(3, 2, 0.4f) }; w.Run(60, () => w.Heard(TraceReason.Took)); took[i] = w.Heard(TraceReason.Took) ? 1 : 0; }); return took.Sum();
+            }
+            float Hops(double t, double every) { double k = Math.Floor(t / every), u = Math.Min(1, (t - k * every) / 0.8); return 3f - 0.25f * (float)(k + u); } // 25 cm in 0.8 s, then it lies still
+            int still = Took(t => 3f), often = Took(t => Hops(t, 6)), seldom = Took(t => Hops(t, 30)); TestContext.WriteLine($"of 24: lying still {still}, hopped every 6 s {often}, every 30 s {seldom}"); Assert.Greater(often, still + 3); Assert.Less(seldom, often);
+        }
+
         [Test] public void ABaitBehindAWreckCantBeSeenButCanBeSmelled()
         {
             // The bait hangs still 6 m up-current, behind a wreck too tall and wide to look over. The first fish has the scent switched off.

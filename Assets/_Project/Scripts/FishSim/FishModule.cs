@@ -481,7 +481,7 @@ namespace Leviathan.FishSim
         // ---- moving a fish to another PC ---------------------------------------------------------------------------------
 
         [StructLayout(LayoutKind.Sequential)] struct Packet { public uint Mark; public int HasBones; public FishCore Core; public SpineState Bones; public SpineOutput Last; }
-        const uint Mark = 0x37485346; // "FSH7"; change it whenever FishCore or SpineState changes
+        const uint Mark = 0x38485346; // "FSH8"; change it whenever FishCore or SpineState changes
         public static unsafe int PacketBytes => sizeof(Packet);
 
         public unsafe int Pack(uint fishId, uint toPlayer, Span<byte> into)

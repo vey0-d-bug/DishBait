@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Src: the checkout to measure. Maths: Unity.Mathematics/src. Here: this folder. run.sh copies this file to a work folder and sets all three. -->
+  <PropertyGroup><P>$(Src)/Assets/_Project/Scripts</P><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><RollForward>Major</RollForward><AllowUnsafeBlocks>true</AllowUnsafeBlocks><EnableDefaultCompileItems>false</EnableDefaultCompileItems><Nullable>disable</Nullable><LangVersion>9.0</LangVersion><NoWarn>CS0436;CS0162;CS0649;CS0169;CS0414;CS8981;CS1591;CS0219;CS1587;CS0618;CS0108;CS0659;CS0660;CS0661</NoWarn><InvariantGlobalization>true</InvariantGlobalization><ServerGarbageCollection>false</ServerGarbageCollection><ConcurrentGarbageCollection>false</ConcurrentGarbageCollection><TieredPGO>true</TieredPGO></PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Maths)/Unity.Mathematics/**/*.cs" Exclude="$(Maths)/Unity.Mathematics/math_unity_conversion.cs;$(Maths)/Unity.Mathematics/PropertyAttributes.cs;$(Maths)/Unity.Mathematics/Properties/**" />
+    <Compile Include="$(P)/Contracts/*.cs;$(P)/FishSim/*.cs;$(P)/Tackle/*.cs;$(P)/Landing/*.cs;$(P)/Reef/*.cs" />
+    <Compile Include="$(P)/Water/*.cs" Exclude="$(P)/Water/WaterGpu.cs" />
+    <Compile Include="$(P)/Feel/*.cs" Exclude="$(P)/Feel/FeelDevices.cs;$(P)/Feel/ReplayView.cs;$(P)/Feel/PadDevice.cs;$(P)/Feel/Sheet.cs" />
+    <Compile Include="$(P)/Core/*.cs" Exclude="$(P)/Core/FishEyes.cs;$(P)/Core/PersonBody.cs" />
+    <Compile Include="$(Src)/Tools/fightbench/UnityHalf.cs;$(Src)/Tools/fightbench/Burst.cs;$(Here)/*.cs" />
+  </ItemGroup>
+</Project>

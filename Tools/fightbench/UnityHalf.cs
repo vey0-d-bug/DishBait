@@ -2,7 +2,7 @@ using System;using Unity.Mathematics;
 namespace UnityEngine
 {
     public sealed class TextAsset { public byte[] bytes; }
-    public static class Resources { public static T Load<T>(string path) where T : class => null; }
+    public static class Resources { public static Func<string, object> Find; public static T Load<T>(string path) where T : class => Find?.Invoke(path) as T; }
  public static class Mathf {
   public const float PI=(float)Math.PI, Deg2Rad=PI/180f, Rad2Deg=180f/PI;
   public static float Sin(float x)=>MathF.Sin(x); public static float Cos(float x)=>MathF.Cos(x); public static float Tan(float x)=>MathF.Tan(x); public static float Asin(float x)=>MathF.Asin(x); public static float Acos(float x)=>MathF.Acos(x); public static float Atan(float x)=>MathF.Atan(x); public static float Atan2(float y,float x)=>MathF.Atan2(y,x);
