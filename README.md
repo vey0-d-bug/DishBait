@@ -32,7 +32,7 @@ Start Steam, then switch on "Steam friends" in the `Esc` menu. The game remember
 
 `-nosteam` keeps Steam off whatever the menu says. Until the game has its own number on Steam, it shows up there as Valve's test game "Spacewar".
 
-The game starts muted. Turn the sound on in the `Esc` menu, or start it with `-sound`.
+The game starts muted. Turn the sound on in the `Esc` menu, or start it with `-sound`. A build can also play water sounds from a licensed library, which is not in this repository: see [docs/WATERSOUNDS.md](docs/WATERSOUNDS.md).
 
 ### Controls
 

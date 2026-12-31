@@ -244,22 +244,25 @@ namespace Leviathan.Client
         {
             switch (e)
             {
-                case TackleEvent.Splash: Vector3 at = r.Sinker; at.y = 0; app.Audio.At("Plop1", at, 1); app.Ripples?.Splash(at, .16f, .075f, .5f); app.Fx.Spray(at + Vector3.up * .03f, Vector3.up * 1.7f, 26, .05f, .45f); break;
+                case TackleEvent.Splash: Vector3 at = r.Sinker; at.y = 0; if (!app.Audio.Water.Here || app.Rig != null && app.Rig.Underwater > .5f) app.Audio.At("Plop1", at, 1); /* else the splash comes from WaterSounds, which hears every sinker */ app.Ripples?.Splash(at, .16f, .075f, .5f); app.Fx.Spray(at + Vector3.up * .03f, Vector3.up * 1.7f, 26, .05f, .45f); break;
                 case TackleEvent.Bottom: if (open && spool.Bottom()) { open = false; spool.Shut(); Say(Down, 3); } break;
                 case TackleEvent.Snagged: Say("Hung up. Work the rod up and down to shake it loose, or drive back over it.", 4); break;
                 case TackleEvent.Freed: Say("It came free.", 2); break;
                 case TackleEvent.SinkerLost: Say("The sinker is gone. Press Q for a new one.", 4); break;
-                case TackleEvent.RigLost: open = false; app.Audio.At("LineSnap", app.Player.Pos + Vector3.up, 1); Say("The line parted and the rig is gone. Click to tie on a new one.", 4); break;
+                case TackleEvent.RigLost: open = false; if (!app.Audio.Water.Snapped(app.Player.Pos + Vector3.up)) app.Audio.At("LineSnap", app.Player.Pos + Vector3.up, 1); Say("The line parted and the rig is gone. Click to tie on a new one.", 4); break;
                 case TackleEvent.RodBroke: open = false; app.Audio.At("LineSnap", app.Player.Pos + Vector3.up, 1); Say("The rod broke. Press Q for the spare.", 5); break;
                 case TackleEvent.Tangled: Say("The spool ran on and the line is in a knot. It takes a few seconds to pick out. Next time, click on the way down to slow it.", 5); break;
                 case TackleEvent.TangleCleared: Say("The knot is out.", 2); break;
                 case TackleEvent.Back: open = false; break;
             }
         }
+        /// <summary>The reel's lever clicks when it goes over to free spool and back. Silent while the player is put somewhere, and without its two files.</summary>
+        void Lever() { if (open != leverOpen && calm <= 0) app.Audio.Maybe(open ? "LeverOpen" : "LeverShut", .6f); leverOpen = open; } bool leverOpen;
         /// <summary>A fish has the bait in its mouth right now, so raising the rod can set the hook. The same state that the strike itself goes by.</summary>
         public bool Biting => On && caught == null && Rod.State == RigState.Out && Rod.Fight.Fish.Contact == HookContact.Mouthed;
         void Fight(TackleSim r)
         {
+            Lever();
             if (Biting) Say("BITE!  Raise the rod and reel", .5f);
             bool on = r.State == RigState.Out && r.Fight.Fish.Contact == HookContact.Hooked; if (on && !hooked) { open = false; Say("Fish on!", 2); } hooked = on;
             if (on && r.Bait.y > -3.5f && !NetInHand && Time.time - notedAt > 25) { notedAt = Time.time; Say("Hold F for the net. Move it with the mouse, and lift with the left button.", 5); }
@@ -279,6 +282,7 @@ namespace Leviathan.Client
         /// <summary>Keep or let go. True when the fish was one of ours.</summary>
         public bool Resolve(bool keep)
         {
+            if (caught != null && !keep) app.Audio.Water.Released(app.Player.Pos + app.Player.Flat * 2.2f, caught.Kg);
             if (caught == null) return false; if (!keep) { Vector3 at = app.Player.Pos + app.Player.Flat * 2.2f; at.y = -.4f; LandingModule.LetGo(Sim.Fish, caught, at, Sim.Time); } else Newcomer((SpeciesId)caught.Species); caught = null; uint id = me; app.Server.Run(w => { if (w.Players.TryGetValue(id, out var p)) w.ResolveCatch(p, keep); }); return true;
         }
 
@@ -297,6 +301,7 @@ namespace Leviathan.Client
                 v.Sense = new FishSense { Mode = ModeOf(f.Activity), Stamina = d.Stamina, Light = Mathf.Clamp01(app.Rig.SunElevation / 25f + .02f) * Mathf.Exp(at.y * .08f), HasTarget = d.HasGaze, Target = d.Gaze };
             }
             foreach (var id in gone) { UnityEngine.Object.Destroy(drawn[id].gameObject); drawn.Remove(id); }
+            app.Audio.Water.Reef(app, Sim, fish, fishCount, dt);
         }
         static FishMode ModeOf(FishActivity a) => a switch { FishActivity.Rest or FishActivity.Buried => FishMode.Rest, FishActivity.Forage => FishMode.Feed, FishActivity.Investigate => FishMode.Investigate, FishActivity.Follow => FishMode.Stalk, FishActivity.Strike => FishMode.Strike, FishActivity.Hooked => FishMode.Hooked, FishActivity.Flee => FishMode.Flee, _ => FishMode.Cruise };
 

@@ -40,7 +40,15 @@ namespace Leviathan.EditorTools
             One("LineSnap", .6f, (t, r, s) => r * Mathf.Exp(-t * 190) + Mathf.Sin(2 * Mathf.PI * (900 - 700 * Mathf.Min(1, t * 6)) * t) * Mathf.Exp(-t * 15) * .6f); One("BaitTick", .25f, (t, r, s) => (Mathf.Sin(2 * Mathf.PI * 1320 * t) + .5f * Mathf.Sin(2 * Mathf.PI * 1980 * t)) * Mathf.Exp(-t * 26) * .35f);
             One("Trophy", 3.2f, (t, r, s) => { float x = 0; float[] f = { 261.63f, 329.63f, 392f, 523.25f, 659.25f }; for (int k = 0; k < 5; k++) { float u = t - k * .12f; if (u > 0) x += (Mathf.Sin(2 * Mathf.PI * f[k] * u) + .35f * Mathf.Sin(4 * Mathf.PI * f[k] * u) + .15f * Mathf.Sin(6 * Mathf.PI * f[k] * u)) * Mathf.Exp(-u * 1.7f) * Mathf.Min(1, u * 90); } return x * .16f; });
             One("UiClick", .09f, (t, r, s) => Mathf.Sin(2 * Mathf.PI * 1700 * t) * Mathf.Exp(-t * 80) * .3f); One("Gull", 1.6f, (t, r, s) => { float x = 0; for (int k = 0; k < 3; k++) { float u = t - k * .5f; if (u > 0 && u < .38f) { float f = 1500 + 500 * Mathf.Sin(u / .38f * Mathf.PI); x += (Mathf.Sin(2 * Mathf.PI * f * u) + .5f * Mathf.Sin(4 * Mathf.PI * f * u)) * Mathf.Sin(u / .38f * Mathf.PI) * .28f; } } return x; });
-            AssetDatabase.Refresh(); Debug.Log($"[LVN] audio: {Directory.GetFiles(Dir, "*.wav").Length} WAV files");
+            int own = Private(); AssetDatabase.Refresh(); Debug.Log($"[LVN] audio: {own} private files taken over"); Debug.Log($"[LVN] audio: {Directory.GetFiles(Dir, "*.wav").Length} WAV files");
+        }
+
+        /// <summary>Sounds that may not be in the repository. Any WAV files in GeneratedRaw/audio come in as they are, and without that folder the game plays only what is made here. See docs/WATERSOUNDS.md.</summary>
+        public const string Raw = "GeneratedRaw/audio";
+        static int Private()
+        {
+            foreach (var pattern in new[] { "Water_*.wav", "Lever*.wav" }) foreach (var old in Directory.GetFiles(Dir, pattern)) if (!File.Exists($"{Raw}/{Path.GetFileName(old)}")) AssetDatabase.DeleteAsset($"{Dir}/{Path.GetFileName(old)}");
+            if (!Directory.Exists(Raw)) return 0; int n = 0; foreach (var f in Directory.GetFiles(Raw, "*.wav")) { File.Copy(f, $"{Dir}/{Path.GetFileName(f)}", true); n++; } return n;
         }
 
         sealed class St { public Lp[] l = { new(), new(), new() }; public Bp[] b = { new(), new(), new() }; }

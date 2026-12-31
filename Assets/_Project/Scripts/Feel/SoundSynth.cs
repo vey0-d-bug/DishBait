@@ -42,7 +42,23 @@ namespace Leviathan.Feel
             float g = (float)Math.Pow(10, (e.SplDb - 20 * Math.Log10(r) - (ears.UnderWater ? 170 : 160)) / 20); return Math.Min(.9f, (float)Math.Pow(g, .6f)); // quiet things stay audible
         }
 
+        /// <summary>
+        /// Sinkers and lifted nets that a file plays instead of this class. The player of the files switches it on, and takes them out every frame. Under water everything is still made here: that is another sound.
+        /// </summary>
+        public sealed class Handover
+        {
+            readonly System.Collections.Generic.Queue<WaterMoment> waiting = new(); bool on;
+            public bool On { get => on; set { on = value; if (!on) waiting.Clear(); } }
+            internal bool Give(WaterCue kind, float3 at, float strength, in Ears ears) { if (!on || ears.UnderWater) return false; if (waiting.Count < 32) waiting.Enqueue(new WaterMoment { Kind = kind, At = at, Strength = strength }); return true; }
+            public bool TryTake(out WaterMoment m) { m = default; if (waiting.Count == 0) return false; m = waiting.Dequeue(); return true; }
+        }
+        public readonly Handover Recorded = new();
+
         public void Hear(in AcousticImpulseEvent e, in Ears ears)
+        {
+            if (e.Type == ImpulseType.Splashdown && Recorded.Give(WaterCue.SinkerIn, e.Origin, WaterMix.SinkerStrength(e.SplDb), ears)) return; Make(e, ears);
+        }
+        void Make(in AcousticImpulseEvent e, in Ears ears)
         {
             float g = Arrives(e, ears, out float late); if (g < .003f) return; float3 right = SpaceFormulas.Turn(ears.Rotation, new float3(1, 0, 0)); float dx = e.Origin.x - ears.Position.x, dy = e.Origin.y - ears.Position.y, dz = e.Origin.z - ears.Position.z, r = Math.Max(.3f, (float)Math.Sqrt(dx * dx + dy * dy + dz * dz));
             // Sound is so fast in water that ears can barely tell left from right there.
@@ -64,7 +80,7 @@ namespace Leviathan.Feel
         /// <summary>The hoop meeting water or hull, and water running out of the mesh. Fish don't get these: this is only for the ears. Levels are our own estimates.</summary>
         public void Hear(in NetSound s, in Ears ears)
         {
-            float db = (float)Math.Log10(Math.Max(.01f, s.Speed)); Hear(s.Kind switch
+            if (s.Kind == CueKind.NetDrain && Recorded.Give(WaterCue.NetOut, s.At, Math.Clamp(s.Speed / 1.5f, .2f, 1), ears)) return; float db = (float)Math.Log10(Math.Max(.01f, s.Speed)); Make(s.Kind switch
             {
                 CueKind.NetHull => new AcousticImpulseEvent { Origin = s.At, Type = ImpulseType.HullBang, FreqHzBand = new float2(230, 900), SplDb = 140 + 25 * db, DurationSeconds = .06f },
                 CueKind.NetDrain => new AcousticImpulseEvent { Origin = s.At, Type = ImpulseType.SurfacePop, FreqHzBand = new float2(900, 5000), SplDb = 122 + 20 * db, DurationSeconds = .6f },

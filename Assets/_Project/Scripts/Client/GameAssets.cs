@@ -42,6 +42,7 @@ namespace Leviathan.Client
         }
         public Material Mat(string n) => (m ??= Map(Materials, "M_")).TryGetValue(n, out var g) ? g : throw new ArgumentException("no material " + n);
         public AudioClip Clip(string n) => (c ??= Map(Clips, "")).TryGetValue(n, out var g) ? g : throw new ArgumentException("no clip " + n);
+        public bool TryClip(string n, out AudioClip clip) => (c ??= Map(Clips, "")).TryGetValue(n, out clip);
         public GameObject Spawn(string n, Transform parent = null) { var g = Instantiate(Prefab(n), parent, false); g.name = n; return g; }
     }
 }
