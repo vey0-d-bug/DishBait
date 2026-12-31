@@ -40,7 +40,7 @@ namespace Leviathan.Feel
 
         void Update()
         {
-            if (Module == null) return; volume = FeelSettings.Volume; if (Module.Steps != steps) { steps = Module.Steps; moved = Time.unscaledTime; } bool live = Time.unscaledTime - moved < .1f && Application.isFocused; strength = live ? FeelSettings.Strength : 0;
+            if (Module == null) return; volume = AudioListener.volume <= 0 ? 0 : FeelSettings.Volume; /* sound computed here comes through even with the listener at zero */ if (Module.Steps != steps) { steps = Module.Steps; moved = Time.unscaledTime; } bool live = Time.unscaledTime - moved < .1f && Application.isFocused; strength = live ? FeelSettings.Strength : 0;
             DualSense.Setup(true, FeelSettings.BluetoothExperiment); DualSense.Look(); bool sony = HoldsDualSense && DualSense.Connected; Module.ToHands = sony && DualSense.Fine && strength > 0 ? Play : null; var none = TriggerEffect.None; bool triggers = sony && live && FeelSettings.Triggers;
             if (DualSense.Connected) DualSense.Set(triggers ? Module.Triggers.Right : none, triggers ? Module.Triggers.Left : none, sony ? Module.Motors.Low * strength : 0, sony ? Module.Motors.High * strength : 0);
             // Unity's own rumble switches a DualSense's fine haptics off, and by Bluetooth it does nothing, so a DualSense never gets it.
