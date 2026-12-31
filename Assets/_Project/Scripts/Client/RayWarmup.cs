@@ -25,8 +25,8 @@ namespace Leviathan.Client
 
     /// <summary>
     /// Behind the black loading screen, before anybody sees the reef: shows every material of the game to the camera on small squares, and switches the four ray traced effects on one after the other.
-    /// The graphics driver makes a program for each effect and material the first time they meet, on many cores and with much memory. All at once and in the middle of a fight, that froze the game. The driver keeps what it made,
-    /// so on later starts this is over in a moment. Unity's own warm-up (GraphicsStateCollection) has no ray tracing. -nowarm leaves it out, for comparing.
+    /// The graphics driver makes a program for each effect and material the first time they meet, which can hold up the picture. Better here than in the middle of a fight. The driver keeps what it made, so on later starts
+    /// this should be over sooner. How much it helps is still to be measured. It has nothing to do with the memory: that is taken by loaded models and pictures. Unity's own warm-up (GraphicsStateCollection) has no ray tracing. -nowarm leaves it out, for comparing.
     /// </summary>
     public sealed class RayWarmup : MonoBehaviour
     {
