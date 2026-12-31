@@ -6,7 +6,8 @@
 set -e
 here=$(cd "$(dirname "$0")" && pwd); root=$here/../..; heights=$(realpath "${1:-$root/Assets/StreamingAssets/World/jersey.lvh}"); out=$root/Assets/_Project/Resources/Water; work=${WATER_WORK:-$(mktemp -d)}; mkdir -p "$out" "$work"
 cd "$work" # away from the repository's global.json, which asks for Unity 7's SDK
-dotnet build "$here/water.csproj" -c Release -v q --nologo -o "$work/bin" -p:BaseIntermediateOutputPath="$work/obj/"
+echo '<configuration><packageSources><clear /><add key="nuget" value="https://api.nuget.org/v3/index.json" /></packageSources></configuration>' > "$work/nuget.config"  # not the repository's, which looks for Unity's own packages
+dotnet build "$here/water.csproj" -c Release -v q --nologo -o "$work/bin" -p:BaseIntermediateOutputPath="$work/obj/" -p:RestoreConfigFile="$work/nuget.config"
 python3 "$here/bottom.py" "$out/jersey_bottom.bytes"
 dotnet "$work/bin/water.dll" bake "$heights" "$work/jersey_flow.bytes" "${2:-0.3}" "${3:-2}"
 cp "$work/jersey_flow.bytes" "$out/jersey_flow.bytes"

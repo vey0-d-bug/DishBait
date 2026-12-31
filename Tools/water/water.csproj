@@ -4,6 +4,6 @@
     <Compile Include="*.cs" />
     <Compile Include="../../Assets/_Project/Scripts/Water/*.cs" Exclude="../../Assets/_Project/Scripts/Water/WaterGpu.cs" />
     <Compile Include="../../Assets/_Project/Scripts/Contracts/*.cs" />
-    <Compile Include="../../Assets/_Project/Scripts/Core/Bathymetry.cs;../../Assets/_Project/Scripts/Core/Environment.cs;../../Assets/_Project/Scripts/Core/WorldLayout.cs;../../Assets/_Project/Scripts/Core/Rng.cs" />
+    <Compile Include="../../Assets/_Project/Scripts/Core/Bathymetry.cs;../../Assets/_Project/Scripts/Core/Environment.cs;../../Assets/_Project/Scripts/Core/WorldLayout.cs;../../Assets/_Project/Scripts/Core/Sunken.cs;../../Assets/_Project/Scripts/Core/Sunken.g.cs;../../Assets/_Project/Scripts/Core/Rng.cs" />
   </ItemGroup>
 </Project>

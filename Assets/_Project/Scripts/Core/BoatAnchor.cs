@@ -10,6 +10,8 @@ namespace Leviathan.Core
     {
         /// <summary>The tide carries the hull, and the wind pushes its sides and top along at about a twentieth of its own speed.</summary>
         public static Vector3 Velocity(Vector3 tide, Vector3 wind) => new Vector3(tide.x, 0, tide.z) * .45f + new Vector3(wind.x, 0, wind.z) * .055f;
+        /// <summary>The tide at one place of the Jersey map, m/s, where somebody knows it better than one number for the whole sea: the inlet runs ten times as hard as the reef. Called from the server's thread.</summary>
+        public static System.Func<float, float, Vector3, Vector3> Stream;
         /// <summary>A drifting boat slowly turns its side to the wind.</summary>
         public static void Swing(BoatBody b, Vector3 wind, float dt)
         {

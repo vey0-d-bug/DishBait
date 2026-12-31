@@ -81,11 +81,11 @@ namespace Leviathan.Client
 
         void Start()
         {
-            if (told != null) { app.Hud.Note("The new rod, line and fish are back.", 5); Sim.NewWorld(); Stock(); } told = null; lastTold = null; On = true; calm = 2; open = pressed = hooked = false; boatWas.Clear(); Gear(true); uint id = me; app.Server.Run(w => { if (w.Players.TryGetValue(id, out var p)) p.Session.RunElsewhere(true); });
+            if (told != null) { app.Hud.Note("The new rod, line and fish are back.", 5); Sim.NewWorld(); Stock(); } told = null; lastTold = null; On = true; calm = 2; BoatDrift.Stream = Sim.Sea.Stream; open = pressed = hooked = false; boatWas.Clear(); Gear(true); uint id = me; app.Server.Run(w => { if (w.Players.TryGetValue(id, out var p)) p.Session.RunElsewhere(true); });
         }
         void Stop()
         {
-            On = false; ReefHaze.NoWater(); open = hooked = false; netHands.Read(default, 0); Sim.SetNet(me, default); Rod?.ResetLine(); foreach (var id2 in new List<uint>(others.Keys)) Leave(id2); if (net != null) net.Hide(); foreach (var f in drawn.Values) if (f != null) UnityEngine.Object.Destroy(f.gameObject); drawn.Clear(); if (app.Player != null) app.Player.LineOff(); uint id = me; app.Server?.Run(w => { if (w.Players.TryGetValue(id, out var p)) p.Session.RunElsewhere(false); });
+            On = false; BoatDrift.Stream = null; ReefHaze.NoWater(); open = hooked = false; netHands.Read(default, 0); Sim.SetNet(me, default); Rod?.ResetLine(); foreach (var id2 in new List<uint>(others.Keys)) Leave(id2); if (net != null) net.Hide(); foreach (var f in drawn.Values) if (f != null) UnityEngine.Object.Destroy(f.gameObject); drawn.Clear(); if (app.Player != null) app.Player.LineOff(); uint id = me; app.Server?.Run(w => { if (w.Players.TryGetValue(id, out var p)) p.Session.RunElsewhere(false); });
         }
         public void Dispose()
         {
@@ -102,17 +102,34 @@ namespace Leviathan.Client
         /// </summary>
         (int Count, float2 Centre, float Radius)[] Crowd(SpeciesDef d)
         {
-            var wrecks = new float2(4, 14); if (d.Id == SpeciesId.BlackSeaBass) return new[] { (More(90), wrecks, 40f) }; if (d.Id == SpeciesId.Bluefish) { float way = (app.Net.SeaSeed % 360) * Mathf.Deg2Rad; return new[] { (More(30), wrecks + 75 * new float2(Mathf.Cos(way), Mathf.Sin(way)), 8f) }; } /* One school, close together from the start. It comes by the wrecks now and then: starting there, it took every bait within seconds. */ if (d.Id != SpeciesId.SummerFlounder) return new[] { (More(d.Population), wrecks, 130f) };
+            var wrecks = stocked; if (d.Id == SpeciesId.BlackSeaBass) return new[] { (More(90), wrecks, 40f) }; if (d.Id == SpeciesId.Bluefish) { float way = (app.Net.SeaSeed % 360) * Mathf.Deg2Rad; return new[] { (More(30), wrecks + 75 * new float2(Mathf.Cos(way), Mathf.Sin(way)), 8f) }; } /* One school, close together from the start. It comes by the wrecks now and then: starting there, it took every bait within seconds. */ if (d.Id != SpeciesId.SummerFlounder) return new[] { (More(d.Population), wrecks, 130f) };
             float turn = app.Net.SeaSeed % 90 * Mathf.Deg2Rad; float2 Patch(int i) => wrecks + 65 * new float2(Mathf.Cos(turn + i * Mathf.PI / 2), Mathf.Sin(turn + i * Mathf.PI / 2));
             return new[] { (More(150), wrecks, 40f), (More(40), Patch(0), 30f), (More(40), Patch(1), 30f), (More(40), Patch(2), 30f), (More(40), Patch(3), 30f), (More(40), wrecks, 130f) };
         }
         static int More(int n) { var a = Environment.GetCommandLineArgs(); int i = Array.IndexOf(a, "-reeffish"); return i >= 0 && i + 1 < a.Length && float.TryParse(a[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float k) ? Mathf.Clamp(Mathf.RoundToInt(n * k), 0, 1000) : n; }
+        static readonly float2 Middle = new(4, 14); float2 stocked = Middle; float look = 2; readonly Queue<SpeciesDef> moving = new();
+        /// <summary>
+        /// The map is 10 km wide, and fish that nobody can meet cost time all the same. So they are where the player's boat is: when it slows down somewhere else, those left behind go and others live there, on the nearest
+        /// wreck if there is one. In water with 25 ft of sight nobody sees them come. One kind a frame, so that no frame gets long.
+        /// </summary>
+        void Crowds(float dt)
+        {
+            if (moving.Count > 0) { Settle(moving.Dequeue()); return; } look -= dt; if (look > 0) return; look = 2; if (caught != null || hooked || app.Player.Boat == null || !boatNow.TryGetValue(app.Player.Boat.Id, out var b)) return;
+            var at = new float2(b.Position.x, b.Position.z); if (math.distancesq(at, stocked) < 200 * 200 || math.lengthsq(b.Velocity) > 25 || bed.DepthAt(at.x, at.y) < 1.2f) return;
+            float2 to = at; float best = 140 * 140; if (math.distancesq(at, Middle) < 200 * 200) to = Middle; else foreach (var t in Sunken.All) { float2 q = new(t.X, t.Z); float far = math.distancesq(q, at); if (far < best) { best = far; to = q; } }
+            if (math.distancesq(to, stocked) < 1) return; stocked = to; foreach (var d in Species.All) if (Array.IndexOf(d.Sectors, SectorId.JerseyReef) >= 0 && FishSpecies.Get((ushort)d.Id) != null) moving.Enqueue(d);
+            if (Sim.Fish.Count > fish.Length) fish = new FishAgentState[Sim.Fish.Count + 64]; fishCount = Sim.Fish.CopyAgents(fish); int left = 0; for (int i = 0; i < fishCount; i++) if (fish[i].Activity != FishActivity.Hooked && math.distancesq(new float2(fish[i].Position.x, fish[i].Position.z), at) > 60 * 60) { Sim.Fish.Remove(fish[i].FishId); left++; } fishCount = 0; Debug.Log($"[LVN] reef: the boat is at {at.x:0}, {at.y:0}; {left} fish left behind, the new ones live round {to.x:0}, {to.y:0}");
+        }
+        void Settle(SpeciesDef d) { uint seed = (app.Net.SeaSeed ^ 0x51AB1Eu) + (uint)d.Id * 977 + (uint)(int)math.floor(stocked.x) * 73856093u ^ (uint)(int)math.floor(stocked.y) * 19349663u; if (math.distancesq(stocked, Middle) < 1) seed = (app.Net.SeaSeed ^ 0x51AB1Eu) + (uint)d.Id * 977; var kind = FishSpecies.Get((ushort)d.Id); foreach (var (count, centre, radius) in Crowd(d)) Sim.Populate(new[] { new ReefStock { Kind = kind, Count = count, TypicalKg = d.TypicalKg, MinKg = d.MinKg, MaxKg = d.MaxKg } }, centre, radius, seed += 7717); }
+        readonly Dictionary<uint, BoatState> boatNow = new();
+
         void Stock()
         {
+            stocked = Middle; moving.Clear();
             // Where steel scrap lies on the sand: nobody settles down on it. Items hold x, height, z and scale.
             var scrap = new List<float3>(); foreach (var s in UnityEngine.Object.FindObjectsByType<InstancedScatter>(FindObjectsInactive.Include, FindObjectsSortMode.None)) if (s.Data != null && s.name.StartsWith("Instanced SteelScrap")) { float wide = s.name[^1] switch { '0' => .33f, '1' => .48f, _ => .25f }; foreach (var i in s.Data.Items) scrap.Add(new float3(i.x, i.z, wide * i.w)); }
             Sim.Fish.SetClutter(scrap.ToArray()); Debug.Log($"[LVN] reef: {scrap.Count} pieces of scrap to lie clear of");
-            foreach (var d in Species.All) if (Array.IndexOf(d.Sectors, SectorId.JerseyReef) >= 0 && FishSpecies.Get((ushort)d.Id) is { } kind) { uint seed = (app.Net.SeaSeed ^ 0x51AB1Eu) + (uint)d.Id * 977; foreach (var (count, centre, radius) in Crowd(d)) Sim.Populate(new[] { new ReefStock { Kind = kind, Count = count, TypicalKg = d.TypicalKg, MinKg = d.MinKg, MaxKg = d.MaxKg } }, centre, radius, seed += 7717); }
+            foreach (var d in Species.All) if (Array.IndexOf(d.Sectors, SectorId.JerseyReef) >= 0 && FishSpecies.Get((ushort)d.Id) != null) Settle(d);
         }
 
         // ---- the frame -----------------------------------------------------------------------------------------------------
@@ -121,7 +138,7 @@ namespace Leviathan.Client
         public void Tick(float dt)
         {
             if (!On || dt <= 0) return; var c = app.Player.Controls; Gear(false); Boats(dt); Bodies(dt); Hands(c, dt); Think(dt);
-            Sim.Advance(dt); gpu.Upload(); float ntu = Sim.Sea.State.Ntu; ReefHaze.FromWater(WaterClarity.DiverSight(ntu), ntu); ping += dt; if (ping >= PingEvery) { Sim.Ping(ping); ping = 0; }
+            Sim.Advance(dt); gpu.Follow(app.Cam.transform.position.x, app.Cam.transform.position.z); gpu.Upload(); Crowds(dt); float ntu = Sim.Sea.State.Ntu; ReefHaze.FromWater(WaterClarity.DiverSight(ntu), ntu); ping += dt; if (ping >= PingEvery) { Sim.Ping(ping); ping = 0; }
             var rod = Rod; var hub = Sim.Feel; hub.RodTip = rod.RodTip; hub.RodRight = app.Player.RodTurn * Vector3.right; hub.FreeSpool = open; var ear = app.Cam.transform; hub.Ears = new Ears { Position = ear.position, Rotation = ear.rotation, UnderWater = app.Rig != null && app.Rig.Underwater > .5f };
             InstancedScatter.Ground = bed; InstancedScatter.Clock = Sim.Time + Sim.Behind; Fight(rod); DrawFish(dt); DrawNet(dt); if (caught == null) { if (c.Why) Replay.Toggle(); Replay.Tick(); } /* the catch screen comes first */ Meter.Tick(hub.Line); Report(dt, rod);
         }
@@ -147,7 +164,7 @@ namespace Leviathan.Client
             {
                 if (n >= boats.Length) break; Vector3 at = v.transform.position; Quaternion q = v.transform.rotation; var b = new BoatState { BoatId = id, Position = at, Rotation = q };
                 if (boatWas.TryGetValue(id, out var was) && (at - was.At).sqrMagnitude < 25) { b.Velocity = (at - was.At) / dt; (q * Quaternion.Inverse(was.Turn)).ToAngleAxis(out float deg, out var axis); if (deg > 180) deg -= 360; if (float.IsFinite(axis.x)) b.AngularVelocity = axis * (deg * Mathf.Deg2Rad / dt); }
-                boatWas[id] = (at, q); boats[n++] = b; if (hulls.Add(id)) Sim.SetHull(id, new HullShape { Length = WorldLayout.BoatLength, Beam = WorldLayout.BoatBeam, Gunwale = WorldLayout.BoatDeckSpots[0].y + LandingNetBody.RailHeight, Keel = -.9f });
+                boatWas[id] = (at, q); boatNow[id] = b; boats[n++] = b; if (hulls.Add(id)) Sim.SetHull(id, new HullShape { Length = WorldLayout.BoatLength, Beam = WorldLayout.BoatBeam, Gunwale = WorldLayout.BoatDeckSpots[0].y + LandingNetBody.RailHeight, Keel = -.9f });
                 if (Sim.Screen != null && app.Assets.SonarGlow != null && id == Boat && screens.Add(v.transform)) SonarScreen.AddTo(v.transform, id, Sim.Screen, app.Assets.SonarGlow);
             }
             Sim.Sea.Drawn = sea.Refresh(app.Rig != null ? app.Rig.Water : null, boats.AsSpan(0, n), Sim.Time + Sim.Behind + dt) ? sea : null; Cost(dt); Sim.SetBoats(boats.AsSpan(0, n)); Sim.LocalBoat = Boat;
@@ -309,13 +326,17 @@ namespace Leviathan.Client
         void Wrecks()
         {
             if (Sim.Screen == null || app.Rig == null) return; var done = new HashSet<int>();
+            foreach (var s in app.Rig.GetComponentsInChildren<InstancedScatter>(true))
+            {
+                int k = s.name.StartsWith("Instanced ") ? Array.IndexOf(Sunken.Names, s.name[10..]) : -1; if (k < 0 || !s.Lods[^1].isReadable || !done.Add(Sunken.First + k)) continue; var m = s.Lods[^1]; var p = new List<float3>(); foreach (var v in m.vertices) p.Add(v); Sim.Screen.Shapes.Register((uint)(ProxyShape.Locomotive + Sunken.First + k), p.ToArray(), m.triangles);
+            }
             foreach (var t in app.Rig.GetComponentsInChildren<Transform>(true))
             {
-                int kind = t.name == "Locomotive" ? 0 : t.name.StartsWith("SubwayCar") && t.name.Length == 10 ? t.name[9] - '0' + 1 : -1; if (kind < 0 || !done.Add(kind)) continue; var points = new List<float3>(); var corners = new List<int>();
+                int kind = t.name == "Locomotive" ? 0 : t.name.StartsWith("SubwayCar") && t.name.Length == 10 ? t.name[9] - '0' + 1 : Array.IndexOf(Sunken.Names, t.name) is >= 0 and var k ? Sunken.First + k : -1; if (kind < 0 || !done.Add(kind)) continue; var points = new List<float3>(); var corners = new List<int>();
                 foreach (var r in t.GetComponentsInChildren<MeshRenderer>(true))
                 {
-                    if (r.name.Contains("_LOD") && !r.name.EndsWith("_LOD0")) continue; var m = r.GetComponent<MeshFilter>().sharedMesh; if (m == null) continue; if (!m.isReadable) { Debug.LogWarning($"[LVN] sonar: the mesh {m.name} can't be read, so that wreck stays invisible to it"); continue; }
-                    var mats = r.sharedMaterials; var place = t.worldToLocalMatrix * r.transform.localToWorldMatrix; int first = points.Count; bool any = false; for (int s = 0; s < m.subMeshCount && s < mats.Length; s++) if (mats[s] != null && (mats[s].name.Contains("ReefIron") || mats[s].name.Contains("ReefSteel"))) { any = true; foreach (int i in m.GetTriangles(s)) corners.Add(first + i); } if (any) foreach (var p in m.vertices) points.Add(place.MultiplyPoint3x4(p));
+                    if (r.name.Contains("_LOD") && !r.name.EndsWith(kind < Sunken.First ? "_LOD0" : "_LOD1")) continue; /* the simple model of the many small ones has all their steel */ var m = r.GetComponent<MeshFilter>().sharedMesh; if (m == null) continue; if (!m.isReadable) { Debug.LogWarning($"[LVN] sonar: the mesh {m.name} can't be read, so that wreck stays invisible to it"); continue; }
+                    var mats = r.sharedMaterials; var place = t.worldToLocalMatrix * r.transform.localToWorldMatrix; int first = points.Count; bool any = false; for (int s = 0; s < m.subMeshCount && s < mats.Length; s++) if (mats[s] != null && (mats[s].name.Contains("ReefIron") || mats[s].name.Contains("ReefSteel") || mats[s].name.Contains("ReefConcrete"))) { any = true; foreach (int i in m.GetTriangles(s)) corners.Add(first + i); } if (any) foreach (var p in m.vertices) points.Add(place.MultiplyPoint3x4(p));
                 }
                 if (corners.Count > 0) Sim.Screen.Shapes.Register((uint)(ProxyShape.Locomotive + kind), points.ToArray(), corners.ToArray()); else Debug.LogWarning($"[LVN] sonar: no steel found on {t.name}");
             }

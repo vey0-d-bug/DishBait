@@ -254,9 +254,13 @@ namespace Leviathan.Net
             }
             b.Body.Throttle = throttle; b.Body.Steer = steer; b.Body.Step(dt, s.Surface); b.Anchor.Step(dt, b.Body, s.Bed.HeightAt);
             // In the fjord a sea anchor keeps an unattended boat off the cliffs. Off Jersey the whole fleet drifts with the tide and, more so, the wind.
-            if (Mathf.Abs(throttle) < 0.01f) { Vector3 v = b.Body.Vel, set = s.Id == SectorId.JerseyReef ? BoatDrift.Velocity(Clock.Tide(s.Id), s.Weather.Now.WindVector) : Vector3.zero; float k = Mathf.Exp(-dt * 0.8f); b.Body.Vel = new Vector3(Mathf.Lerp(set.x, v.x, k), v.y, Mathf.Lerp(set.z, v.z, k)); bool crewed = pilot != null && !pilot.IsBot; if ((crewed || b.Id == 0) && b.Anchor.State != AnchorState.Holding && set != Vector3.zero) BoatDrift.Swing(b.Body, s.Weather.Now.WindVector, dt); }
+            if (Mathf.Abs(throttle) < 0.01f) { Vector3 v = b.Body.Vel, set = s.Id == SectorId.JerseyReef ? BoatDrift.Velocity(BoatDrift.Stream is { } here ? here(b.Body.Pos.x, b.Body.Pos.z, Clock.Tide(s.Id)) : Clock.Tide(s.Id), s.Weather.Now.WindVector) : Vector3.zero; float k = Mathf.Exp(-dt * 0.8f); b.Body.Vel = new Vector3(Mathf.Lerp(set.x, v.x, k), v.y, Mathf.Lerp(set.z, v.z, k)); bool crewed = pilot != null && !pilot.IsBot; if ((crewed || b.Id == 0) && b.Anchor.State != AnchorState.Holding && set != Vector3.zero) BoatDrift.Swing(b.Body, s.Weather.Now.WindVector, dt); }
             if (b.Id is > 0 and < ServerBoat.FirstExtra && (pilot == null || pilot.IsBot)) foreach (var o in s.Boats) { if (o == b || !o.Crewed) continue; Vector3 off = b.Body.Pos - o.Body.Pos; off.y = 0; float gap = off.magnitude; if (gap < 13f && gap > .01f) b.Body.Vel += off / gap * ((13f - gap) * .35f * dt); } // AI skippers keep clear
-            if (s.Bed.DepthAt(b.Body.Pos.x, b.Body.Pos.z) < 3f) { Vector3 n = s.Bed.NormalAt(b.Body.Pos.x, b.Body.Pos.z); n.y = 0; b.Body.Vel += n.normalized * dt * 6f; }
+            float water = s.Bed.DepthAt(b.Body.Pos.x, b.Body.Pos.z), needs = s.Id == SectorId.JerseyReef ? 1.7f : 3f; /* the bay and the bars off the inlet are shoal, and this boat draws 3 ft */ if (water < needs)
+            {
+                Vector3 n = s.Bed.NormalAt(b.Body.Pos.x, b.Body.Pos.z); n.y = 0; n = n.normalized; b.Body.Vel += n * dt * 6f;
+                float into = Vector3.Dot(b.Body.Vel, n); if (water < .6f * needs && into < 0) b.Body.Vel -= n * (into * (1 - Mathf.Exp(-dt * 12))); // aground on sand, or against the stones of a jetty: it stops, however hard it was driven
+            }
         }
     }
 }

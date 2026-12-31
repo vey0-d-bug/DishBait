@@ -114,7 +114,7 @@ namespace Leviathan.EditorTools
                 case SectorId.AlpineLake: AlpineProps(G); Mists(rig, (new Vector3(20, 3.2f, 130), new Vector3(330, 7, 190), 34), (new Vector3(20, 5, 330), new Vector3(420, 12, 260), 60), (new Vector3(-42, 9, 62), new Vector3(90, 22, 120), 95), (new Vector3(170, 14, 190), new Vector3(120, 30, 260), 110)); break;
                 case SectorId.TimberlineMarina: MarinaProps(G); Mists(rig, (new Vector3(130, 5, 180), new Vector3(400, 12, 300), 70), (new Vector3(-40, 16, 110), new Vector3(180, 34, 120), 120), (new Vector3(150, 40, 420), new Vector3(700, 60, 220), 210)); break;
                 case SectorId.NordicFjord: Mists(rig, (new Vector3(150, 25, 320), new Vector3(800, 70, 600), 260), (new Vector3(-90, 90, 160), new Vector3(160, 120, 500), 190)); break;
-                case SectorId.JerseyReef: JerseyProps(G); Mists(rig, (new Vector3(-820, 14, 150), new Vector3(500, 34, 1500), 900)); break;
+                case SectorId.JerseyReef: JerseyProps(G); Mists(rig, (new Vector3(-6500, 14, -300), new Vector3(900, 34, 3600), 900), (new Vector3(-5900, 14, 3000), new Vector3(700, 34, 3600), 900)); break;
                 default: RiverProps(G); Mists(rig, (new Vector3(0, 3, 45), new Vector3(60, 7, 90), 60)); break;
             }
             Solid(bed); return Finish(scene);
@@ -203,10 +203,32 @@ namespace Leviathan.EditorTools
 
         static void JerseyProps(Func<float, float, float> G)
         {
-            var g = Group("Reef"); foreach (var (x, z, yaw, roll, kind) in WorldLayout.Reef) { float y = float.MaxValue; for (int i = -7; i <= 7; i++) { Vector3 q = Quaternion.Euler(0, yaw, 0) * Vector3.forward * i; y = Mathf.Min(y, G(x + q.x, z + q.z)); } var o = Put(kind == 0 ? "Locomotive" : "SubwayCar" + (kind - 1), new Vector3(x, y + (kind == 0 ? -.05f : .02f), z), 0, 1, g, new Vector3(kind == 0 ? -1.5f : 1.2f, yaw, roll)); }
-            SeaFloor(); var r = new Rng(12);
-            // The coast: jetties on both sides of the inlet, a lighthouse on the point, and a row of beach houses.
-            var c = Group("Coast"); foreach (float side in new[] { 52f, 188f }) for (int i = 0; i < 9; i++) Put("Jetty", new Vector3(-990 + i * 29f, 0, side), 90, 1, c); Put("Lighthouse", new Vector3(-1010, Mathf.Max(1.5f, G(-1010, 232)), 232), 0, 1.35f, c); for (int i = 0; i < 64; i++) { float z = (i < 32 ? 262 + i * 27f : -40 - (i - 32) * 27f) + r.Range(-4, 4), x = -1000 - r.Range(0, 26) - (i % 3 == 0 ? 34 : 0); Put("BeachHouse" + r.Int(0, 4), new Vector3(x, G(x, z) + 1.0f, z), 90 + r.Range(-5, 5), r.Range(.95f, 1.25f), c); } Put("Buoy", new Vector3(-46, 0, 58), 0, 2.6f, c);
+            var g = Group("Reef"); int n = 0; foreach (var t in Sunken.All)
+            {
+                Sunken.Rest(t, G, out var at, out var turn); string name = t.Kind == 0 ? "Locomotive" : t.Kind < Sunken.First ? "SubwayCar" + (t.Kind - 1) : Sunken.Names[t.Kind - Sunken.First]; if (name == "ReefBall") continue;
+                Put(name, at, 0, 1, g, turn.eulerAngles); n++;
+            }
+            var balls = Sunken.All.Where(t => t.Kind >= Sunken.First && Sunken.Names[t.Kind - Sunken.First] == "ReefBall").Select(t => { Sunken.Rest(t, G, out var at, out var turn); return (at, turn, 1f); }).ToList(); Many("ReefBall", balls, g, 5, 24, 16); SeaFloor(); Debug.Log($"[LVN] reef: {n} wrecks and {balls.Count} reef balls");
+            Coast();
+        }
+
+        /// <summary>The real coast, from the list that Tools/blender/coast.py writes: jetties, lighthouse, the houses of Barnegat Light, shrubs and buoys. Houses and shrubs are many and far away, so they are drawn instanced.</summary>
+        static void Coast()
+        {
+            string f = "GeneratedRaw/scatter/jersey_coast.txt"; if (!File.Exists(f)) throw new Exception(f + " is missing. Run Tools/blender/build.py with the part coast."); var c = Group("Coast"); var many = new SortedDictionary<string, List<(Vector3, Quaternion, float)>>(StringComparer.Ordinal);
+            foreach (var line in File.ReadLines(f))
+            {
+                var p = line.Split(' '); if (p.Length < 6) continue; float N(int i) => float.Parse(p[i], Inv); var at = new Vector3(N(1), N(2), N(3)); var turn = Quaternion.Euler(0, N(4), 0);
+                if (p[0].StartsWith("BeachHouse") || p[0].StartsWith("Shrub")) { if (!many.TryGetValue(p[0], out var l)) many[p[0]] = l = new List<(Vector3, Quaternion, float)>(); l.Add((at, turn, N(5))); }
+                else { var o = Put(p[0], at, N(4), N(5), c); if (p[0].StartsWith("Buoy")) o.AddComponent<Afloat>(); }
+            }
+            foreach (var (kind, l) in many) Many(kind, l, c, 90, kind.StartsWith("Shrub") ? 2500 : 9500, 200);
+        }
+        static void Many(string kind, List<(Vector3 at, Quaternion turn, float size)> l, Transform g, float lod, float seen, float cell)
+        {
+            var mf = MeshForge.Prefab(kind).GetComponentsInChildren<MeshFilter>(true); var c = new GameObject("Instanced " + kind).AddComponent<InstancedScatter>(); c.transform.SetParent(g, false); c.Lods = mf.Select(q => q.sharedMesh).ToArray(); c.Materials = mf[0].GetComponent<MeshRenderer>().sharedMaterials; c.FarMaterials = mf[^1].GetComponent<MeshRenderer>().sharedMaterials;
+            c.LodDistance = lod; c.MaxDistance = seen; c.CellSize = cell; c.Shadows = true; string ap = $"{Set}/Scatter_coast_{kind}.asset"; var data = AssetDatabase.LoadAssetAtPath<ScatterData>(ap); if (data == null) { data = ScriptableObject.CreateInstance<ScatterData>(); AssetDatabase.CreateAsset(data, ap); }
+            data.Items = l.Select(q => new Vector4(q.at.x, q.at.y, q.at.z, q.size)).ToArray(); data.Rotations = l.Select(q => q.turn).ToArray(); data.Room = Array.Empty<float>(); EditorUtility.SetDirty(data); c.Data = data;
         }
 
         static void RiverProps(Func<float, float, float> G)

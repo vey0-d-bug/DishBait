@@ -8,13 +8,11 @@ using UnityEngine;
 namespace Leviathan.Water
 {
     /// <summary>
-    /// The sunken cars and the locomotive as walls, roofs, doorways and windows, with the measures of Tools/blender/reef.py, standing where SceneForge puts the models.
+    /// Everything sunk on the reef as walls, roofs, doorways and windows, with the measures of Tools/blender/reef.py and sunken.py, standing where SceneForge puts the models.
     /// The flow tool, sight and scent all use this one shape, so a current runs through the same doorway that a fish can look through.
     /// </summary>
     public sealed class WreckShapes
     {
-        public const float SteelImpedanceMRayl = 46f;
-
         /// <summary>A box or a lying cylinder in the wreck's own space: floor at y = 0, long side along z.</summary>
         public readonly struct Part
         {
@@ -30,18 +28,22 @@ namespace Leviathan.Water
             public Vector3 Local(Vector3 p) => Inverse * (p - Position);
         }
 
+        /// <summary>In the order of Sunken.All: the ten in the middle of the reef first.</summary>
         public readonly Wreck[] All;
-        static readonly Part[] Loco = LocoParts(), Car = CarParts();
+        static readonly Part[][] Kinds = AllParts();
+        static Part[][] AllParts()
+        {
+            var a = new Part[Sunken.First + Sunken.Names.Length][]; a[0] = LocoParts(); a[1] = a[2] = a[3] = CarParts();
+            for (int k = Sunken.First; k < a.Length; k++) { var b = Sunken.Shape(k); a[k] = new Part[b.Length / 6]; for (int i = 0; i < a[k].Length; i++) a[k][i] = new Part(new Vector3(b[6 * i], b[6 * i + 1], b[6 * i + 2]), new Vector3(b[6 * i + 3], b[6 * i + 4], b[6 * i + 5]) / 2); }
+            return a;
+        }
 
         public WreckShapes(Bathymetry bed)
         {
             var list = new List<Wreck>();
-            foreach (var (x, z, yaw, roll, kind) in WorldLayout.Reef)
+            foreach (var t in Sunken.All)
             {
-                // The same resting height and tilt as SceneForge.JerseyProps.
-                float y = float.MaxValue;
-                for (int i = -7; i <= 7; i++) { Vector3 q = Quaternion.Euler(0, yaw, 0) * Vector3.forward * i; y = Mathf.Min(y, bed.HeightAt(x + q.x, z + q.z)); }
-                var w = new Wreck { Position = new Vector3(x, y + (kind == 0 ? -.05f : .02f), z), Rotation = Quaternion.Euler(kind == 0 ? -1.5f : 1.2f, yaw, roll), Kind = kind, Parts = kind == 0 ? Loco : Car };
+                Sunken.Rest(t, bed.HeightAt, out var at, out var turn); var w = new Wreck { Position = at, Rotation = turn, Kind = t.Kind, Parts = Kinds[t.Kind] };
                 w.Inverse = Quaternion.Inverse(w.Rotation);
                 foreach (var p in w.Parts)
                 {
@@ -103,12 +105,15 @@ namespace Leviathan.Water
             return Mathf.Min(0, Mathf.Max(x, Mathf.Max(y, z))) + Mathf.Sqrt(ox * ox + oy * oy + oz * oz);
         }
 
+        const float Reach = 10f; // up to this distance only the neighbours are asked, see Sunken.Near
+
         /// <summary>Metres to the nearest steel, below zero inside it. Gives up beyond "far" and returns that. Open doorways count as open.</summary>
         public float Distance(Vector3 p, float far = 1000f)
         {
-            float best = far;
-            foreach (var w in All)
+            float best = far; int[] near = far <= Reach ? Sunken.Near(p.x, p.z) : null; int count = near?.Length ?? All.Length;
+            for (int k = 0; k < count; k++)
             {
+                var w = All[near != null ? near[k] : k];
                 Vector3 d = p - w.Position; float reach = w.Radius + w.Half.y + best; if (d.x * d.x + d.z * d.z > reach * reach) continue;
                 Vector3 q = w.Inverse * d; if (Distance(w.Hull, q) >= best) continue; foreach (var part in w.Parts) best = Mathf.Min(best, Distance(part, q));
             }
@@ -118,10 +123,10 @@ namespace Leviathan.Water
         /// <summary>Metres to the nearest steel, up to 10, and the way out of it.</summary>
         public SolidSample Sample(float3 pos)
         {
-            const float Far = 10f; var p = new Vector3(pos.x, pos.y, pos.z); float best = Far; Vector3 n = Vector3.up;
-            foreach (var w in All)
+            const float Far = Reach; var p = new Vector3(pos.x, pos.y, pos.z); float best = Far; Vector3 n = Vector3.up;
+            foreach (int k in Sunken.Near(p.x, p.z))
             {
-                Vector3 d = p - w.Position; float reach = w.Radius + w.Half.y + best; if (d.sqrMagnitude > reach * reach) continue;
+                var w = All[k]; Vector3 d = p - w.Position; float reach = w.Radius + w.Half.y + best; if (d.sqrMagnitude > reach * reach) continue;
                 Vector3 q = w.Inverse * d; if (Distance(w.Hull, q) >= best) continue; int hit = -1; for (int i = 0; i < w.Parts.Length; i++) { float x = Distance(w.Parts[i], q); if (x < best) { best = x; hit = i; } }
                 if (hit >= 0) n = w.Rotation * Normal(w.Parts[hit], q);
             }
@@ -136,9 +141,9 @@ namespace Leviathan.Water
         /// <summary>True when this spot of the map lies under or inside a wreck.</summary>
         public bool Covers(float x, float z)
         {
-            foreach (var w in All)
+            foreach (int k in Sunken.Near(x, z))
             {
-                float dx = x - w.Position.x, dz = z - w.Position.z; if (dx * dx + dz * dz > w.Radius * w.Radius) continue;
+                var w = All[k]; float dx = x - w.Position.x, dz = z - w.Position.z; if (dx * dx + dz * dz > w.Radius * w.Radius) continue;
                 Vector3 q = w.Local(new Vector3(x, w.Position.y + w.Half.y, z)); if (Mathf.Abs(q.x) <= w.Half.x && Mathf.Abs(q.z) <= w.Half.z) return true;
             }
             return false;
@@ -148,9 +153,10 @@ namespace Leviathan.Water
         public const float Skin = .05f;
         public bool Blocks(Vector3 a, Vector3 b, float skinMetres = Skin)
         {
-            foreach (var w in All)
+            float across = Mathf.Sqrt((b.x - a.x) * (b.x - a.x) + (b.z - a.z) * (b.z - a.z)); int legs = Mathf.Max(1, Mathf.CeilToInt(across / (2 * Reach))); // each leg asks the neighbours of its middle
+            for (int leg = 0; leg < legs; leg++) foreach (int k in Sunken.Near(a.x + (b.x - a.x) * (leg + .5f) / legs, a.z + (b.z - a.z) * (leg + .5f) / legs))
             {
-                Vector3 mid = w.Position + w.Rotation * new Vector3(0, w.Half.y, 0), ab = b - a; float t = Mathf.Clamp01(Vector3.Dot(mid - a, ab) / Mathf.Max(1e-6f, ab.sqrMagnitude));
+                var w = All[k]; Vector3 mid = w.Position + w.Rotation * new Vector3(0, w.Half.y, 0), ab = b - a; float t = Mathf.Clamp01(Vector3.Dot(mid - a, ab) / Mathf.Max(1e-6f, ab.sqrMagnitude));
                 if ((a + ab * t - mid).sqrMagnitude > w.Radius * w.Radius) continue;
                 Vector3 p = w.Local(a), d = w.Local(b) - p; float skin = skinMetres / Mathf.Max(2.01f * skinMetres + 1e-6f, d.magnitude);
                 foreach (var part in w.Parts) if (Hit(part, p, d, skin, 1 - skin)) return true;
@@ -178,7 +184,7 @@ namespace Leviathan.Water
             for (int i = 0; i < n; i++)
             {
                 var w = All[i]; var r = w.Rotation;
-                into[i] = new AcousticSceneProxy { Position = new float3(w.Position.x, w.Position.y, w.Position.z), Rotation = new quaternion { value = new float4(r.x, r.y, r.z, r.w) }, Scale = new float3(1, 1, 1), MeshId = (uint)(ProxyShape.Locomotive + w.Kind), ImpedanceMRayl = SteelImpedanceMRayl, Roughness = .5f };
+                into[i] = new AcousticSceneProxy { Position = new float3(w.Position.x, w.Position.y, w.Position.z), Rotation = new quaternion { value = new float4(r.x, r.y, r.z, r.w) }, Scale = new float3(1, 1, 1), MeshId = (uint)(ProxyShape.Locomotive + w.Kind), ImpedanceMRayl = Sunken.Sound(w.Kind), Roughness = .5f };
             }
             return n;
         }

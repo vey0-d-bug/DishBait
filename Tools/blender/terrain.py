@@ -2,7 +2,7 @@
 import glob, numpy as np, struct, os, math
 from concurrent.futures import ThreadPoolExecutor
 from lvlib import *
-import barnegat, lvlib, seabed
+import barnegat, coast, lvlib, seabed
 
 # Shorelines as polygons (x, z). Inside is water.
 LAKES = {
@@ -112,7 +112,6 @@ def splat(name, x, z, h, ny):
     rock = smooth(.16, .34, st + .07 * n1 + .05 * n2); 
     if name == 'fjord': rock = np.maximum(rock, 1 - smooth(4, 25, land + 8 * n1)); rock = np.maximum(rock, smooth(.1, .24, st + .1 * n1))
     grav = 1 - smooth(2.2, 5.5, land + 2.2 * n1 + 1.2 * n2) if name != 'fjord' else (h < 1).astype(F)
-    if name == 'jersey': rock = rock * 0; grass = smooth(24, 46, land + 7 * n1 + 5 * n2) * smooth(-.25, .15, n1 + .6 * n2); return np.stack([grass, rock, .16 * smooth(.2, .5, n1) * (h < -8), np.ones_like(h)], -1) / (1 + grass + .16 * smooth(.2, .5, n1) * (h < -8))[..., None] if True else None
     if name == 'alpine': grav = np.maximum(grav, .8 * smooth(.25, .5, n1) * (land < 40))
     snow = smooth(520, 760, h + 170 * n1 + 60 * n2) * smooth(.60, .34, st) if name == 'alpine' else np.zeros_like(h); silt = smooth(-9, -20, h); w = np.stack([np.ones_like(h), rock, grav, np.zeros_like(h)], -1)
     w[..., 0] *= (1 - rock) * (1 - grav); w[..., 1] *= 1 - grav * (h < 2); w[..., 2] = grav * np.where(h < 2, 1, 1 - rock); w[..., :3] *= (1 - np.maximum(snow, silt))[..., None]; w[..., 3] = np.maximum(snow, silt); return w / np.maximum(w.sum(-1, keepdims=True), 1e-5)
@@ -135,7 +134,7 @@ def paint(name, tag, size, splat_n, centre=(0, 0)):
     """The splat texture of one ring: how much of each ground lies where."""
     cx, cz = centre; p = os.path.join(lvlib.OUT, 'splat'); os.makedirs(p, exist_ok=True); p = os.path.join(p, f'{name}_{tag}_{splat_n}.rgba'); s = np.linspace(-size / 2, size / 2, splat_n, dtype=F); rows = []
     [os.remove(f) for f in glob.glob(os.path.join(lvlib.OUT, 'splat', f'{name}_{tag}_*.rgba')) if f != p]      # the same ring in another size
-    if name == 'jersey' and tag != 'far':   # out there is nothing but sea floor: fine sand, coarse sand, shell, silt
+    if name == 'jersey':   # fine sand, coarse sand, shell, silt
         seabed.over(lambda x, z: (seabed.weights(seabed.ground(x, z, tag == 'near')) * 255 + .5).astype(np.uint8), s + cx, s + cz, 64).tofile(p); return
     for i in range(0, splat_n, 128):
         sx, sz = np.meshgrid(s + cx, s[i:i + 128] + cz); hh = height(name, sx, sz); ee = max(size / splat_n, .35); ny = 1 / np.sqrt(1 + ((height(name, sx + ee, sz) - hh) / ee) ** 2 + ((height(name, sx, sz + ee) - hh) / ee) ** 2); rows.append((splat(name, sx, sz, hh, ny) * 255 + .5).astype(np.uint8))
@@ -181,6 +180,47 @@ def sand_tiles():
     print(f'  sand tiles: {k * k}, {tris / 1e6:.1f} million triangles in all versions')
 SAND_TILES = None   # a list of (column, row) makes only those
 
+# ---------------------------------------------------------------- the real coast and sea floor round the reef
+COAST_TILE = 400.
+def write_coast():
+    """The whole 10 km for everything that touches it, found by Bathymetry.Load beside jersey.lvh. Format LVH2: like the others, with the middle of the square."""
+    h = barnegat.grids()[0]; p = os.path.join(lvlib.OUT, 'world'); os.makedirs(p, exist_ok=True)
+    with open(os.path.join(p, 'jersey_coast.lvh'), 'wb') as f: f.write(struct.pack('<Iifff', 0x3248564C, barnegat.N, barnegat.SIZE, *barnegat.CENTRE)); f.write(h.astype('<f4').tobytes())
+    print(f'  jersey_coast.lvh {h.min():.1f}..{h.max():.1f} m')
+
+def skirted(x, z, h, drop, uv):
+    """A sheet of ground whose rim hangs down, which closes the cracks to a neighbour of different detail."""
+    nz, nx = h.shape; gz, gx = np.gradient(h, z[1, 0] - z[0, 0], x[0, 1] - x[0, 0]); N = norm(np.stack([-gx, np.ones_like(h), -gz], -1)).reshape(-1, 3); V = np.stack([x, h, z], -1).reshape(-1, 3); t = grid_tris(nx, nz); t = t if np.cross(V[t[:, 1]] - V[t[:, 0]], V[t[:, 2]] - V[t[:, 0]])[:, 1].sum() > 0 else t[:, ::-1]
+    idx = np.arange(nx * nz).reshape(nz, nx); rim = np.concatenate([idx[0, :-1], idx[:-1, -1], idx[-1, :0:-1], idx[:0:-1, 0]]); b0 = len(V) + np.arange(len(rim)); a1, b1 = np.roll(rim, -1), np.roll(b0, -1); s = np.concatenate([np.stack([rim, a1, b0], 1), np.stack([a1, b1, b0], 1)]); W = np.concatenate([V, V[rim] - (0, drop, 0)]).astype(F); c = np.cross(W[s[:, 1]] - W[s[:, 0]], W[s[:, 2]] - W[s[:, 0]]); s = s if ((W[s].mean(1) - V.mean(0)) * c)[:, ::2].sum() > 0 else s[:, ::-1]
+    return W, np.concatenate([t, s]), uv(W[:, 0], W[:, 2]).astype(F), np.concatenate([N, N[rim]]).astype(F)
+
+def coast_tiles():
+    """Tiles of 400 m. Where the ground is so even that wider steps give the same shape to 4 cm, the mesh has fewer points. A tile that lies deep under water all over is called deep: it stops being drawn sooner."""
+    H = barnegat.grids()[0]; q = int(COAST_TILE / barnegat.CELL); k = (barnegat.N - 1) // q; xs, zs = barnegat.WEST + barnegat.CELL * np.arange(barnegat.N, dtype=F), barnegat.SOUTH + barnegat.CELL * np.arange(barnegat.N, dtype=F); tris = n = 0; uv = lambda x, z: np.stack([(x - barnegat.WEST) / barnegat.SIZE, (z - barnegat.SOUTH) / barnegat.SIZE], -1)
+    [os.remove(f) for f in glob.glob(os.path.join(lvlib.OUT, 'meshes', 'terrain', 'jersey_far_*.lvm')) + glob.glob(os.path.join(lvlib.OUT, 'meshes', 'terrain', 'jersey_coast_*.lvm')) + glob.glob(os.path.join(lvlib.OUT, 'meshes', 'terrain', 'jersey_deep_*.lvm'))]
+    def between(h, s): c = h[::s, ::s]; i = np.arange(q + 1) / s; a = np.minimum(i.astype(int), len(c) - 2); f = (i - a)[None]; u = c[:, a] * (1 - f) + c[:, a + 1] * f; return u[a] * (1 - f.T) + u[a + 1] * f.T
+    for j in range(k):
+        for i in range(k):
+            x0, z0 = barnegat.WEST + i * COAST_TILE, barnegat.SOUTH + j * COAST_TILE
+            if -800 <= x0 < 800 and -800 <= z0 < 800: continue      # the finer ring round the reef
+            sl = (slice(j * q, (j + 1) * q + 1), slice(i * q, (i + 1) * q + 1)); h = H[sl]; x, z = np.meshgrid(xs[sl[1]], zs[sl[0]]); top = h.max(); first = next((s for s in (5, 2) if np.abs(between(h, s) - h).max() < .04), 1); n += 1
+            for l, s in enumerate([first] + [s for s in (4, 10, 25) if s > first][:2]): v, t, u, nn = skirted(x[::s, ::s], z[::s, ::s], h[::s, ::s], .15 + .12 * s, uv); tris += len(t); Mesh().add('Terrain_jersey_coast', v, t, u, nn).save(f'terrain/jersey_{"deep" if top < -6 else "coast"}_{j:02d}{i:02d}_LOD{l}', quiet=True)
+    print(f'  coast tiles: {n}, {tris / 1e6:.1f} million triangles in all versions')
+    # The land beyond the square, seen as a low line on the horizon. Only what rises out of the water.
+    h = barnegat.grids()[1].copy(); x, z = np.meshgrid(barnegat.FAR_WEST + barnegat.FAR_CELL * np.arange(barnegat.FAR_NX, dtype=F), barnegat.FAR_SOUTH + barnegat.FAR_CELL * np.arange(barnegat.FAR_NZ, dtype=F)); inside = (x > barnegat.WEST) & (x < barnegat.WEST + barnegat.SIZE) & (z > barnegat.SOUTH) & (z < barnegat.SOUTH + barnegat.SIZE); h[inside] -= 1.5
+    side = barnegat.FAR_CELL * (barnegat.FAR_NZ - 1); v, t, u, nn = skirted(x, z, h, 1., lambda x, z: np.stack([(x - barnegat.FAR_WEST) / side, (z - barnegat.FAR_SOUTH) / side], -1)); c = v[t]; deep = barnegat.WEST + 120, barnegat.WEST + barnegat.SIZE - 120, barnegat.SOUTH + 120, barnegat.SOUTH + barnegat.SIZE - 120
+    m = c.mean(1); t = t[(c[..., 1].max(1) > -1.5) & ~((m[:, 0] > deep[0]) & (m[:, 0] < deep[1]) & (m[:, 2] > deep[2]) & (m[:, 2] < deep[3]))]; used = np.unique(t); re = np.zeros(len(v), np.int32); re[used] = np.arange(len(used)); Mesh().add('Terrain_jersey_far', v[used], re[t], u[used], nn[used]).save('terrain/jersey_far_00')
+
+def paint_coast():
+    """What covers the land: sand, green, yards of gravel, mud. One picture for the square, one for the land beyond."""
+    p = os.path.join(lvlib.OUT, 'splat'); os.makedirs(p, exist_ok=True); side = barnegat.FAR_CELL * (barnegat.FAR_NZ - 1)
+    for tag, n, x0, z0, size in (('coast', 4096, barnegat.WEST, barnegat.SOUTH, barnegat.SIZE), ('far', 2048, barnegat.FAR_WEST, barnegat.FAR_SOUTH, side)):
+        [os.remove(f) for f in glob.glob(os.path.join(p, f'jersey_{tag}_*.rgba'))]; a = (np.arange(n, dtype=F) + .5) / n * size
+        def get(x, z):
+            if tag == 'coast': return coast.cover(x, z, barnegat.flat(x, z))
+            g = barnegat.grids()[1]; u, v = np.clip((x - x0) / barnegat.FAR_CELL, 0, barnegat.FAR_NX - 1).round().astype(int), np.clip((z - z0) / barnegat.FAR_CELL, 0, barnegat.FAR_NZ - 1).round().astype(int); w = coast.cover(x, z, g[v, u]); w[..., 1] += w[..., 2]; w[..., 2] = 0; return w
+        seabed.over(lambda x, z: (get(x, z) * 255 + .5).astype(np.uint8), a + x0, a + z0, 128).tofile(os.path.join(p, f'jersey_{tag}_{n}.rgba'))
+
 def scatter(name, seed=5):
     """Instance lists: kind, x, y, z, yaw, scale. Trees stand on soil, away from docks and buildings."""
     r = np.random.RandomState(seed); L = []
@@ -213,6 +253,6 @@ def scatter(name, seed=5):
 def build():
     for name in os.environ.get('LVN_SECTORS', 'alpine marina fjord river jersey').split():
         write_field(name)
-        if name == 'jersey': write_sand(); sand_tiles(); paint(name, 'near', seabed.NEAR, 8192)
-        else: chunk(name, 'near', 160, 1025, 0, 4096, parts=2)
-        chunk(name, 'mid', 1600, 1025, 99.5 if name == 'jersey' else 79.5, 4096, parts=2); chunk(name, 'far', 9000, 1201, 796, 4096, parts=2); scatter(name)
+        if name == 'jersey': write_sand(); write_coast(); sand_tiles(); paint(name, 'near', seabed.NEAR, 8192); coast_tiles(); paint_coast(); chunk(name, 'mid', 1600, 1025, 99.5, 4096, parts=2); scatter(name); continue
+        chunk(name, 'near', 160, 1025, 0, 4096, parts=2)
+        chunk(name, 'mid', 1600, 1025, 79.5, 4096, parts=2); chunk(name, 'far', 9000, 1201, 796, 4096, parts=2); scatter(name)

@@ -38,8 +38,9 @@ namespace Leviathan.EditorTools
             }
             defs["FishHalibutBlind"] = new Def { Set = "Skin", Tint = H(1, 1, .97f), Coat = .6f, Smooth = new Vector2(.6f, .85f) }; defs["FishMouth"] = new Def { Set = "SkinWet", Tint = H(.95f, .80f, .74f), Type = MaterialId.LitSSS, Profile = "Skin", Coat = .7f, Smooth = new Vector2(.6f, .92f) }; defs["FishEye"] = new Def { Set = "EyeFish", Tri = false, Tile = 1, Coat = 1 }; defs["FishCornea"] = new Def { Set = "EyeFish" }; defs["FishEyeLev"] = new Def { Set = "EyeLeviathan", Tri = false, Tile = 1, Coat = 1, EmissionSet = "EyeLeviathan", Emission = new Color(.1f, .8f, .55f) * 60 };
             defs["Skin"] = new Def { Set = "SkinWet", Type = MaterialId.LitSSS, Profile = "Skin", CoatMap = true, Thick = true }; defs["SkinFace"] = new Def { Set = "Skin", Type = MaterialId.LitSSS, Profile = "Skin", Thick = true }; defs["Nail"] = new Def { Set = "Skin", Tint = H(1f, .95f, .93f), Type = MaterialId.LitSSS, Profile = "Skin", Smooth = new Vector2(.68f, .85f), Coat = .5f, Normal = .25f }; defs["HumanEye"] = new Def { Set = "EyeHuman", Tri = false, Tile = 1, Coat = 1 }; defs["Lips"] = new Def { Set = "Skin", Tint = H(.92f, .66f, .62f), Type = MaterialId.LitSSS, Profile = "Skin", Smooth = new Vector2(.45f, .68f), Thick = true }; Tri("ReflectiveTape", "Plastic", H(.80f, .82f, .80f), new Vector2(.6f, .8f), -1, .6f);
-            Tri("ReefSteel", "ReefSteel", H(2.1f, 2.1f, 2.0f)); Tri("ReefIron", "ReefSteel", H(1.9f, 1.8f, 1.75f)); Tri("Mussel", "Rubber", H(.075f, .08f, .13f), new Vector2(.5f, .8f)); Tri("Anemone", "Skin", H(.98f, .86f, .72f), new Vector2(.4f, .7f)); Tri("Sponge", "Carpet", H(1f, .62f, .30f)); Tri("LightRed", "Paint", H(.60f, .11f, .09f)); Tri("LightWhite", "Paint", H(.90f, .89f, .85f)); Tri("SidingBlue", "Paint", H(.38f, .50f, .58f)); Tri("SidingWhite", "Paint", H(.87f, .86f, .82f)); Tri("SidingGrey", "Paint", H(.52f, .52f, .50f)); Tri("SidingYellow", "Paint", H(.80f, .69f, .44f)); Tri("WindowDark", "Paint", H(.05f, .07f, .09f), new Vector2(.9f, .97f), 1);
+            Tri("ReefSteel", "ReefSteel", H(2.1f, 2.1f, 2.0f)); Tri("ReefIron", "ReefSteel", H(1.9f, 1.8f, 1.75f)); Tri("Mussel", "Rubber", H(.075f, .08f, .13f), new Vector2(.5f, .8f)); Tri("Anemone", "Skin", H(.98f, .86f, .72f), new Vector2(.4f, .7f)); Tri("Sponge", "Carpet", H(1f, .62f, .30f)); Tri("LightRed", "Paint", H(.60f, .11f, .09f)); Tri("LightWhite", "Paint", H(.90f, .89f, .85f)); Tri("ReefConcrete", "FieldStone", H(.62f, .62f, .56f)); Tri("BuoyGreen", "Paint", H(.06f, .36f, .17f)); Tri("SidingBlue", "Paint", H(.38f, .50f, .58f)); Tri("SidingWhite", "Paint", H(.87f, .86f, .82f)); Tri("SidingGrey", "Paint", H(.52f, .52f, .50f)); Tri("SidingYellow", "Paint", H(.80f, .69f, .44f)); Tri("WindowDark", "Paint", H(.05f, .07f, .09f), new Vector2(.9f, .97f), 1);
             defs["Needles"] = new Def { Set = "Needles", Smooth = new Vector2(0, .26f), Tri = false, Tile = 1, Type = MaterialId.LitTranslucent, Profile = "Leaf", TwoSided = true, Cut = true, Thick = true };
+            defs["ShrubLeaf"] = new Def { Set = "Needles", Tint = H(1f, 1f, .72f), Smooth = new Vector2(0, .26f), Tri = false, Tile = 1, Type = MaterialId.LitTranslucent, Profile = "Leaf", TwoSided = true, Cut = true, Thick = true };
             foreach (var (n, s) in new[] { ("Grass", "Grass"), ("Reed", "Reed"), ("ReedStem", "Reed"), ("Fern", "Fern"), ("WaterWeed", "Weed"), ("LilyPad", "Lily") }) defs[n] = new Def { Set = s, Tri = false, Tile = 1, Smooth = n == "LilyPad" ? null : new Vector2(.05f, .5f), Type = MaterialId.LitTranslucent, Profile = "Leaf", TwoSided = true, Thick = true, CoatMap = n == "LilyPad" }; Tri("Cattail", "Carpet", H(1f, .55f, .30f));
             defs["Windscreen"] = new Def { Set = "Plastic", Transparent = true, Alpha = .10f, Tint = H(.55f, .65f, .66f), Smooth = new Vector2(.95f, .97f), TwoSided = true, Normal = .1f }; defs["LampGlass"] = new Def { Set = "Plastic", Transparent = true, Alpha = .18f, Tint = H(1f, .9f, .75f), Smooth = new Vector2(.93f, .97f), TwoSided = true, Normal = .1f }; defs["ClearPlastic"] = new Def { Set = "Plastic", Transparent = true, Alpha = .20f, Tint = H(.86f, .9f, .9f), Smooth = new Vector2(.85f, .93f), TwoSided = true, Normal = .2f }; defs["TrayPlastic"] = new Def { Set = "Plastic", Transparent = true, Alpha = .32f, Tint = H(.88f, .90f, .90f), Smooth = new Vector2(.7f, .85f), TwoSided = true, Normal = .3f }; defs["LipPlastic"] = new Def { Set = "Plastic", Transparent = true, Alpha = .22f, Tint = H(.85f, .92f, .92f), Smooth = new Vector2(.94f, .98f), TwoSided = true, Normal = .1f };
             Glow("BulbGlow", H(1f, .70f, .36f), 5200); Glow("LampBulb", H(1f, .80f, .52f), 5200); Glow("FloodGlow", H(1f, .84f, .60f), 26000); Glow("MastGlow", H(1f, .95f, .85f), 9000); Glow("NavRed", H(1f, .05f, .03f), 2600); Glow("NavGreen", H(.03f, 1f, .32f), 2200); Glow("GlowGreen", H(.2f, 1f, .5f), 40);
@@ -55,8 +56,8 @@ namespace Leviathan.EditorTools
 
         public static void Build()
         {
-            cache.Clear(); var lit = Shader.Find("HDRP/Lit"); foreach (var (n, d) in defs) Fill(Slot(n, lit), d); foreach (var s in new[] { "alpine", "marina", "fjord", "river", "jersey" }) foreach (var t in new[] { "near", "mid", "far" }) Terrain(s, t);
-            AssetDatabase.SaveAssets(); Debug.Log($"[LVN] materials: {defs.Count + 15}");
+            cache.Clear(); var lit = Shader.Find("HDRP/Lit"); foreach (var (n, d) in defs) Fill(Slot(n, lit), d); foreach (var s in new[] { "alpine", "marina", "fjord", "river", "jersey" }) foreach (var t in new[] { "near", "mid", "far" }) Terrain(s, t); Terrain("jersey", "coast");
+            AssetDatabase.SaveAssets(); Debug.Log($"[LVN] materials: {defs.Count + 16}");
         }
 
         static void Fill(Material m, Def d)
@@ -92,11 +93,25 @@ namespace Leviathan.EditorTools
             m.enableInstancing = true; HDMaterial.ValidateMaterial(m); EditorUtility.SetDirty(m);
         }
 
+        /// <summary>The real coast: beach and sea floor, the green of dunes and marsh, the gravel yards of the shore towns, and the mud of the bay. See Tools/blender/coast.py for what lies where.</summary>
+        static void Coast(string ring)
+        {
+            var m = Slot("Terrain_jersey_" + ring, Shader.Find("HDRP/LayeredLit")); m.name = "M_Terrain_jersey_" + ring; string mask = $"Assets/_Project/Generated/Splat/jersey_{ring}.png"; var mt = AssetDatabase.LoadAssetAtPath<Texture2D>(mask); if (mt == null) throw new Exception("missing " + mask);
+            m.SetTexture("_LayerMaskMap", mt); m.SetFloat("_LayerCount", 4); m.SetFloat("_UVBlendMask", 0); string[] sets = { "SeaSand", "FjordTurf", "Pebbles", "SeaSilt" }; float far = ring == "far" ? 8 : 1; float[] k = { 2 * far, 5 * far, 2.5f * far, 2 * far };
+            for (int i = 0; i < 4; i++)
+            {
+                Texture2D T(string map) { var t = TextureForge.Get(sets[i], map); if (t == null) throw new Exception($"texture {sets[i]}_{map} is missing"); return t; }
+                m.SetTexture("_BaseColorMap" + i, T("Albedo")); m.SetTexture("_NormalMap" + i, T("Normal")); m.SetTexture("_MaskMap" + i, T("MaskMap")); m.SetFloat("_NormalScale" + i, 1); m.SetFloat("_UVBase" + i, 4); m.SetFloat("_TexWorldScale" + i, 1f / (TextureForge.Sets[sets[i]].Tile * k[i]));
+                m.SetColor("_BaseColor" + i, i == 1 ? new Color(.92f, .96f, .74f) : i == 2 ? new Color(1f, .97f, .90f) : Color.white); m.SetFloat("_SmoothnessRemapMin" + i, 0); m.SetFloat("_SmoothnessRemapMax" + i, i == 1 ? .4f : .8f);
+            }
+            m.enableInstancing = true; HDMaterial.ValidateMaterial(m); EditorUtility.SetDirty(m);
+        }
+
         static void Terrain(string sector, string ring)
         {
-            if (sector == "jersey" && ring != "far") { SeaFloor(ring); return; }
+            if (sector == "jersey") { if (ring is "near" or "mid") SeaFloor(ring); else Coast(ring); return; }
             var m = Slot($"Terrain_{sector}_{ring}", Shader.Find("HDRP/LayeredLit")); m.name = $"M_Terrain_{sector}_{ring}"; string mask = $"Assets/_Project/Generated/Splat/{sector}_{ring}.png"; var mt = AssetDatabase.LoadAssetAtPath<Texture2D>(mask); if (mt == null) throw new Exception("missing " + mask);
-            m.SetTexture("_LayerMaskMap", mt); m.SetFloat("_LayerCount", 4); m.SetFloat("_UVBlendMask", 0); string[] sets = { sector == "fjord" ? "FjordTurf" : "ForestFloor", sector == "fjord" || sector == "alpine" && ring == "far" ? "FjordRock" : "Granite", "Pebbles", sector == "alpine" && ring == "far" ? "Snow" : sector == "jersey" ? "Sand" : "Silt" }; float[] k = ring == "near" ? new[] { 1f, 1f, 1f, 1f } : ring == "mid" ? new[] { 4f, 6.5f, 3f, 4f } : new[] { 34f, 52f, 20f, 22f };
+            m.SetTexture("_LayerMaskMap", mt); m.SetFloat("_LayerCount", 4); m.SetFloat("_UVBlendMask", 0); string[] sets = { sector == "fjord" ? "FjordTurf" : "ForestFloor", sector == "fjord" || sector == "alpine" && ring == "far" ? "FjordRock" : "Granite", "Pebbles", sector == "alpine" && ring == "far" ? "Snow" : "Silt" }; float[] k = ring == "near" ? new[] { 1f, 1f, 1f, 1f } : ring == "mid" ? new[] { 4f, 6.5f, 3f, 4f } : new[] { 34f, 52f, 20f, 22f };
             for (int i = 0; i < 4; i++)
             {
                 var set = TextureForge.Sets[sets[i]]; m.SetTexture("_BaseColorMap" + i, TextureForge.Get(sets[i], "Albedo")); m.SetTexture("_NormalMap" + i, TextureForge.Get(sets[i], "Normal")); m.SetTexture("_MaskMap" + i, TextureForge.Get(sets[i], "MaskMap")); m.SetFloat("_NormalScale" + i, ring == "far" ? (i == 3 ? .45f : 1.1f) : 1f); m.SetFloat("_UVBase" + i, i == 1 || ring != "near" ? 5 : 4); m.SetFloat("_TexWorldScale" + i, 1f / (set.Tile * k[i])); m.SetColor("_BaseColor" + i, i == 0 && ring == "far" ? new Color(.62f, .74f, .52f) : i == 1 && ring == "far" && sector == "alpine" ? new Color(.88f, .92f, 1f) : Color.white); m.SetFloat("_SmoothnessRemapMax" + i, i == 2 ? 1f : sector == "fjord" && i == 1 ? .5f : .9f);

@@ -11,7 +11,7 @@ namespace Leviathan.Client
     /// </summary>
     public sealed class InstancedScatter : MonoBehaviour
     {
-        public ScatterData Data; public Mesh[] Lods; public Material[] Materials; public float LodDistance, MaxDistance = 60, CellSize = 10; public bool Shadows = true; public Vector4 ClearBox;
+        public ScatterData Data; public Mesh[] Lods; public Material[] Materials; [Tooltip("For the simpler mesh. Empty: the same as the full one's.")] public Material[] FarMaterials; public float LodDistance, MaxDistance = 60, CellSize = 10; public bool Shadows = true; public Vector4 ClearBox;
         [Tooltip("Speed while it walks, m/s. 0 lies still.")] public float Walk; [Tooltip("Widest circle it walks, metres.")] public float Reach = .5f; [Tooltip("One walk and the rest after it, seconds.")] public float Bout = 10; [Tooltip("Which way the model faces, degrees from +Z.")] public float Faces;
         /// <summary>The ground they walk on and the time. ReefPlay sets both. Without them everybody stays where it was put.</summary>
         public static Bathymetry Ground; public static double Clock;
@@ -43,9 +43,9 @@ namespace Leviathan.Client
             if (!Views.TryCover(out var view)) return; Views.Sides(view, planes); Vector3 e = view.Position, e2 = default; bool two = Views.TryInset(out var small); if (two) { Views.Sides(small, more); e2 = small.Position; }
             foreach (var c in cells)
             {
-                float d = c.Gap(e); bool extra = false; if (two) { float d2 = c.Gap(e2); extra = d2 < Mathf.Min(MaxDistance, 40) && GeometryUtility.TestPlanesAABB(more, c.B); if (extra) d = Mathf.Min(d, d2); } if (d > MaxDistance) continue; bool seen = extra || GeometryUtility.TestPlanesAABB(planes, c.B); bool cast = Shadows && d < (CellSize > 50 ? 160 : 26); if (!seen && !(cast && d < 40)) continue; var mesh = Lods[Lods.Length > 1 && d > LodDistance ? 1 : 0];
+                float d = c.Gap(e); bool extra = false; if (two) { float d2 = c.Gap(e2); extra = d2 < Mathf.Min(MaxDistance, 40) && GeometryUtility.TestPlanesAABB(more, c.B); if (extra) d = Mathf.Min(d, d2); } if (d > MaxDistance) continue; bool seen = extra || GeometryUtility.TestPlanesAABB(planes, c.B); bool cast = Shadows && d < (CellSize > 50 ? 160 : 26); if (!seen && !(cast && d < 40)) continue; int lod = Lods.Length > 1 && d > LodDistance ? 1 : 0; var mesh = Lods[lod]; var paint = lod == 1 && FarMaterials is { Length: > 0 } ? FarMaterials : Materials;
                 if (Walk > 0 && Ground != null && d < 9) for (int q = 0; q < c.Who.Count; q++) c.Batches[q / 500][q % 500] = Pose(c.Who[q]);
-                foreach (var b in c.Batches) for (int s = 0; s < mesh.subMeshCount; s++) { if (mesh.subMeshCount > 1 && d > 420 && Materials[s].name == "M_Bark") continue; var rp = new RenderParams(Materials[s]) { worldBounds = c.B, shadowCastingMode = cast ? ShadowCastingMode.On : ShadowCastingMode.Off, receiveShadows = true, layer = gameObject.layer }; Graphics.RenderMeshInstanced(rp, mesh, s, b); }
+                foreach (var b in c.Batches) for (int s = 0; s < mesh.subMeshCount; s++) { if (mesh.subMeshCount > 1 && d > 420 && paint[s].name == "M_Bark") continue; var rp = new RenderParams(paint[s]) { worldBounds = c.B, shadowCastingMode = cast ? ShadowCastingMode.On : ShadowCastingMode.Off, receiveShadows = true, layer = gameObject.layer }; Graphics.RenderMeshInstanced(rp, mesh, s, b); }
             }
         }
     }

@@ -95,6 +95,12 @@ namespace Leviathan.Water
             float scale = constants.FlowScale; float3 f = Currents.At(p, bed, scale >= 0, out turbulence); turbulence *= Math.Abs(scale); return WaterFormulas.Current(f, scale, constants.SurfaceDrift, constants.SurfaceDriftDepth, p.y);
         }
 
+        /// <summary>What pushes a drifting boat: the tide of the reef, and what the tide here has more or less than there. Reads only what never changes, so any thread may ask.</summary>
+        public Vector3 Stream(float x, float z, Vector3 tide)
+        {
+            float phase = Tide.Phase(sky.ClockSeconds) * TideStrength; float2 here = Currents.Map(x, z, phase >= 0), there = Currents.Map(Middle.x, Middle.y, phase >= 0); phase = Math.Abs(phase); return tide + new Vector3((here.x - there.x) * phase, 0, (here.y - there.y) * phase);
+        }
+
         public WaterColumnSample Sample(float3 pos)
         {
             // Depth down to the sand as it is drawn, ripples and all: this is where sinkers and fish come to rest. The current map only knows the bottom every 1.5 m.

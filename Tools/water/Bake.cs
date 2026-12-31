@@ -11,11 +11,11 @@ using UnityEngine;
 public static class Bake
 {
     // The box: 1 m x 0.5 m x 1 m cells round all ten wrecks, from below the lowest sand to the surface.
-    const int Bx = 124, By = 50, Bz = 124, MapN = 201; static readonly float3 Size = new float3(Bx, By * .5f, Bz);
+    const int Bx = 124, By = 50, Bz = 124, MapN = 501; static readonly float3 Size = new float3(Bx, By * .5f, Bz);
     /// <summary>Depth-averaged current in 23.5 m of water at the biggest spring flood, m/s. Charts give 8 to 20 cm/s for the main tide in this part of the ocean; an ordinary one here peaks near 12.</summary>
     const float ShelfSpeed = .21f;
-    /// <summary>Average speed in the inlet at the biggest spring tide. NOAA predicts up to 2.8 knots in mid channel at the surface; the average over the channel is near 0.7 of that.</summary>
-    const float InletSpeed = 1f, LatticeSpeed = .09f, LidAbove = 6f; // metres from the top of the highest wreck to the lid; above it the current is as in open water
+    /// <summary>Average speed in the inlet at the biggest spring tide. NOAA's station in it (ACT4001) runs up to 3.1 knots on the flood and 3.3 on the ebb at the surface in mid channel; the average over the channel is near 0.7 of that.</summary>
+    const float InletSpeed = 1.14f, LatticeSpeed = .09f, LidAbove = 6f; // metres from the top of the highest wreck to the lid; above it the current is as in open water
 
     const float West = -58, South = -48; static float3 Origin; static float Lid;
 
@@ -23,25 +23,32 @@ public static class Bake
     {
         var bed = Bathymetry.Load(heights); var wrecks = new WreckShapes(bed); var map = new short[2][]; var box = new short[2][];
         // The box reaches from just below the lowest sand, in steps of half a metre, to the surface or above.
-        float deepest = 0, top = -100; for (int k = 0; k <= Bz; k++) for (int i = 0; i <= Bx; i++) deepest = Math.Min(deepest, bed.HeightAt(West + i, South + k)); foreach (var w in wrecks.All) top = Math.Max(top, w.Position.y + w.Height);
+        float deepest = 0, top = -100; for (int k = 0; k <= Bz; k++) for (int i = 0; i <= Bx; i++) deepest = Math.Min(deepest, bed.HeightAt(West + i, South + k)); foreach (var w in Middle(wrecks)) top = Math.Max(top, w.Position.y + w.Height);
         Origin = new float3(West, MathF.Floor(deepest * 2) / 2 - .5f, South); if (Origin.y + Size.y < 0) throw new Exception($"the box is {Size.y} m high, and the bottom goes down to {deepest:0.0} m"); Lid = Math.Min(-1, top + LidAbove); Console.WriteLine($"reef {ReefWater.MeanDepth(bed):0.0} m deep, {-deepest:0.0} at most, wrecks up to {top:0.0}, lid at {Lid:0.0}");
         for (int state = 0; state < 2; state++)
         {
-            var clock = Stopwatch.StartNew(); var flat = new Shallow(bed, state == 0 ? 1 : -1, ShelfSpeed, InletSpeed); flat.Run(6);
-            map[state] = new short[MapN * MapN * 2]; for (int j = 0; j < MapN; j++) for (int i = 0; i < MapN; i++) { float x = (i / (MapN - 1f) - .5f) * bed.Size, z = (j / (MapN - 1f) - .5f) * bed.Size; var (u, w) = bed.DepthAt(x, z) > .2f ? flat.At(x, z) : (0, 0); map[state][(j * MapN + i) * 2] = Pack(u); map[state][(j * MapN + i) * 2 + 1] = Pack(w); }
-            var (ru, rw) = flat.At(4, 14); var (iu, iw) = flat.At(-1000, 120); Console.WriteLine($"{(state == 0 ? "flood" : "ebb")}: reef {ru:0.000} east {rw:0.000} north m/s, inlet {iu:0.00} m/s, {clock.Elapsed.TotalSeconds:0} s");
+            var clock = Stopwatch.StartNew(); var flat = new Shallow(bed, state == 0 ? 1 : -1, ShelfSpeed, InletSpeed); flat.Run(5);
+            map[state] = new short[MapN * MapN * 2]; for (int j = 0; j < MapN; j++) for (int i = 0; i < MapN; i++) { float x = Shallow.West + i / (MapN - 1f) * Shallow.N * Shallow.Cell, z = Shallow.South + j / (MapN - 1f) * Shallow.N * Shallow.Cell; var (u, w) = bed.DepthAt(x, z) > .2f ? flat.At(x, z) : (0, 0); map[state][(j * MapN + i) * 2] = Pack(u); map[state][(j * MapN + i) * 2 + 1] = Pack(w); }
+            var (ru, rw) = flat.At(4, 14); var (iu, iw) = flat.At(-6094, 648); Console.WriteLine($"{(state == 0 ? "flood" : "ebb")}: reef {ru:0.000} east {rw:0.000} north m/s, inlet {MathF.Sqrt(iu * iu + iw * iw):0.00} m/s in the middle of its {flat.Throat:0} m2, {clock.Elapsed.TotalSeconds:0} s");
             string part = output + (state == 0 ? ".flood" : ".ebb"); // a finished state is kept, so a stopped run goes on from there
             if (System.IO.File.Exists(part)) box[state] = MemoryMarshal.Cast<byte, short>(System.IO.File.ReadAllBytes(part)).ToArray();
             else { box[state] = Reef(bed, wrecks, flat, ru, rw, cell, turnovers, part + ".half"); System.IO.File.WriteAllBytes(part, MemoryMarshal.AsBytes<short>(box[state]).ToArray()); System.IO.File.Delete(part + ".half"); }
         }
-        new FlowField(bed.Size, MapN, map[0], map[1], Origin, Size, Bx, By, Bz, box[0], box[1]).Save(output); Console.WriteLine($"wrote {output}: {new System.IO.FileInfo(output).Length / 1e6:0.0} MB");
+        new FlowField(Shallow.N * Shallow.Cell, MapN, map[0], map[1], Origin, Size, Bx, By, Bz, box[0], box[1], new float2(Shallow.West + Shallow.N * Shallow.Cell / 2, Shallow.South + Shallow.N * Shallow.Cell / 2)).Save(output); Console.WriteLine($"wrote {output}: {new System.IO.FileInfo(output).Length / 1e6:0.0} MB");
     }
+    /// <summary>Only the map, as plain east and north speeds in rows from the south, to look at.</summary>
+    public static void Map(string heights, string folder)
+    {
+        var bed = Bathymetry.Load(heights); Parallel.For(0, 2, state => { var clock = Stopwatch.StartNew(); var flat = new Shallow(bed, state == 0 ? 1 : -1, ShelfSpeed, InletSpeed); flat.Run(5); var o = new float[MapN * MapN * 2]; for (int k = 0; k < MapN * MapN; k++) (o[2 * k], o[2 * k + 1]) = flat.At(Shallow.West + k % MapN * 20f, Shallow.South + k / MapN * 20f); System.IO.File.WriteAllBytes(System.IO.Path.Combine(folder, state == 0 ? "flood.f32" : "ebb.f32"), MemoryMarshal.AsBytes<float>(o).ToArray()); var (ru, rw) = flat.At(4, 14); Console.WriteLine($"throat {flat.Throat:0} m2, reef {ru:0.000} {rw:0.000}, {clock.Elapsed.TotalSeconds:0} s"); });
+    }
+    /// <summary>The ten in the middle of the reef. Those further out are too small and too far apart to change each other's current.</summary>
+    static WreckShapes.Wreck[] Middle(WreckShapes w) => w.All[..WorldLayout.Reef.Length];
     static short Pack(float v) => (short)Math.Clamp(MathF.Round(v * FlowField.Units), -32767, 32767);
 
     static short[] Reef(Bathymetry bed, WreckShapes wrecks, Shallow flat, float ru, float rw, float cell, float turnovers, string half)
     {
         var clock = Stopwatch.StartNew(); float speed = MathF.Sqrt(ru * ru + rw * rw), sx = ru / speed, sz = rw / speed; // the lattice's x runs with the current, its z across it
-        float s0 = 1e9f, s1 = -1e9f, t0 = 1e9f, t1 = -1e9f; foreach (var w in wrecks.All) { float s = w.Position.x * sx + w.Position.z * sz, t = -w.Position.x * sz + w.Position.z * sx; s0 = Math.Min(s0, s - 9); s1 = Math.Max(s1, s + 9); t0 = Math.Min(t0, t - 9); t1 = Math.Max(t1, t + 9); }
+        float s0 = 1e9f, s1 = -1e9f, t0 = 1e9f, t1 = -1e9f; foreach (var w in Middle(wrecks)) { float s = w.Position.x * sx + w.Position.z * sz, t = -w.Position.x * sz + w.Position.z * sx; s0 = Math.Min(s0, s - 9); s1 = Math.Max(s1, s + 9); t0 = Math.Min(t0, t - 9); t1 = Math.Max(t1, t + 9); }
         s0 -= 24; s1 += 42; t0 -= 20; t1 += 20; float low = Origin.y + .1f, depth = ReefWater.MeanDepth(bed), flatBed = -depth; int nx = (int)((s1 - s0) / cell), ny = (int)((Lid - low) / cell), nz = (int)((t1 - t0) / cell); cell = (Lid - low) / ny;
         using var l = new Lattice(nx, ny, nz); l.Friction = SeaFormulas.Karman / MathF.Log(.5f * cell / SeaFormulas.BedRoughness);
         Vector3 World(float x, float y, float z) { float s = s0 + (x - .5f) * cell, t = t0 + (z - .5f) * cell; return new Vector3(s * sx - t * sz, low + (y - .5f) * cell, s * sz + t * sx); }

@@ -1,4 +1,4 @@
-"""Jersey Shore: stripped Redbird subway cars, a sunken ten-wheeler, reef growth, lighthouse, beach houses and jetty."""
+"""Jersey reef: stripped Redbird subway cars, a sunken ten-wheeler, the growth on them, and the wreck grapnel."""
 import numpy as np, math
 from lvlib import *
 from tackle import cyl, bez
@@ -61,22 +61,6 @@ def loco():
     def on(k): a = k.uniform(-1.3, 1.3); return (.84 * math.sin(a), cy + .84 * math.cos(a), k.uniform(-2, 4.4))
     growth(m, 71, on, 210); growth(m, 72, lambda k: (k.choice([-1, 1]) * k.uniform(.8, 1.3), 1.76, k.uniform(-2.2, 4.2)), 70); growth(m, 73, lambda k: (k.uniform(-1.4, 1.4), 4.05, k.uniform(-4.4, -2.1)), 40); m.save('reef/Locomotive')
 
-def coast():
-    m = Mesh(); addlathe(m, 'LightRed', [(3.9, 0), (3.85, .3), (3.0, 14.5)], None, 48, uvscale=2.); addlathe(m, 'LightWhite', [(3.0, 14.5), (2.05, 29)], None, 48, uvscale=2.); addlathe(m, 'CastIron', [(2.05, 29), (2.9, 29.6), (2.9, 29.9), (1.5, 30.0), (1.5, 30.9), (1.55, 31)], None, 40); addlathe(m, 'LampGlass', [(1.4, 31), (1.4, 33.6)], None, 32); addlathe(m, 'CastIron', [(1.75, 33.6), (1.7, 33.9), (.3, 35.2), (.12, 35.9), (0, 36)], None, 32); addlathe(m, 'BulbGlow', [(0, 31.6), (.5, 31.8), (.6, 32.5), (.4, 33.1), (0, 33.2)], None, 20); [addtube(m, 'CastIron', [(2.8 * math.cos(a), 29.9, 2.8 * math.sin(a)), (2.8 * math.cos(a), 31.1, 2.8 * math.sin(a))], .035, 6) for a in np.linspace(0, 6.28, 25)]; a = np.linspace(0, 2 * np.pi, 49); addtube(m, 'CastIron', np.stack([2.8 * np.cos(a), 0 * a + 31.1, 2.8 * np.sin(a)], 1), .04, 6, caps=False); [addbox(m, 'DarkCedar', (.9, 1.6, .3), (3.55 * math.sin(q) * (1 - y / 110), y, 3.55 * math.cos(q) * (1 - y / 110)), R('y', math.degrees(q)), bevel=.03) for y, q in ((6, 0), (12, 1.6), (18, 3.1), (24, 4.7))]; m.save('reef/Lighthouse')
-    from structures import roof
-    for i, (w, d, h, mat) in enumerate(((9, 11, 6.2, 'SidingBlue'), (8, 12, 6.8, 'SidingWhite'), (10, 10, 5.6, 'SidingGrey'), (8.5, 10, 6.4, 'SidingYellow'))):
-        m = Mesh(); y0 = 2.2; [addbox(m, 'DockPost', (.32, y0 + 1.5, .32), (x, (y0 - 1.5) / 2, z), bevel=.03, grain=1) for x in np.linspace(-w / 2 + .3, w / 2 - .3, 4) for z in np.linspace(-d / 2 + .3, d / 2 - .3, 4)]; addbox(m, mat, (w, h, d), (0, y0 + h / 2, 0), bevel=.04)
-        for s in (-1, 1):   # gable ends
-            v = np.array([[-w / 2, y0 + h, s * d / 2], [w / 2, y0 + h, s * d / 2], [0, y0 + h + 2.4, s * d / 2]]); m.add(mat, v, orient(v, np.array([[0, 1, 2]]), (0, y0 + h, 0)), v[:, :2])
-        roof(m, (0, y0 + h + 2.4, -d / 2), (0, y0 + h + 2.4, d / 2), w / 2 + .5, 2.4 * (w / 2 + .5) / (w / 2), 90 + i, .5)
-        for s in (-1, 1): [addbox(m, 'WindowDark', (1.1, 1.5, .08), (x, y, s * (d / 2 + .02)), bevel=.01) for x in np.linspace(-w / 2 + 1.4, w / 2 - 1.4, 3) for y in (y0 + 1.7, y0 + 4.5)]; [addbox(m, 'WindowDark', (.08, 1.5, 1.1), (s * (w / 2 + .02), y, z), bevel=.01) for z in np.linspace(-d / 2 + 1.5, d / 2 - 1.5, 4) for y in (y0 + 1.7, y0 + 4.5)]
-        addbox(m, 'DeckPlank', (w, .12, 2.6), (0, y0 + .02, d / 2 + 1.3), bevel=.02); [beam(m, 'PaintCream', (x, y0, d / 2 + 2.5), (x, y0 + 2.9, d / 2 + 2.5), .14, .14, up=(1, 0, 0)) for x in np.linspace(-w / 2 + .2, w / 2 - .2, 4)]; m.save(f'reef/BeachHouse{i}')
-    r = np.random.RandomState(3); from nature import rock
-    m = Mesh()   # 30 m of jetty: dark quarry stone
-    for i in range(170):
-        s = r.uniform(.8, 1.7); lay = r.randint(3); v, t, u, n = box(2, 2, 2, bevel=.35, seg=2); q = v * (1 + .10 * fbm(v[:, 0] * 1.5 + i, v[:, 1] * 1.5, v[:, 2] * 1.5, 3, 5))[:, None] * [s * .62, s * .45, s * .5]; M = R('y', r.rand() * 360) @ R('x', r.uniform(-18, 18)) @ R('z', r.uniform(-18, 18)); m.add('Granite', q @ M[:3, :3].T + [r.uniform(-1, 1) * (3.4 - lay), -1.2 + lay * 1.25, r.uniform(-15, 15)], t)
-    m.save('reef/Jetty')
-
 def grapnel():
     """Galvanized wreck grapnel: 62 cm shank, five bent tines, a ring and half a metre of chain. Stands upright on its crown."""
     m = Mesh(); addtube(m, 'Steel', [(0, .02, 0), (0, .30, 0), (0, .58, 0)], [.017, .015, .013], 20, uvscale=.3); addlathe(m, 'Steel', [(0, .115), (.024, .11), (.034, .09), (.034, .03), (.024, .008), (0, 0)], None, 28)
@@ -84,4 +68,4 @@ def grapnel():
         a = k * 2 * math.pi / 5; t = np.linspace(0, 1, 22); r = .02 + .21 * np.sin(t * 1.75) / math.sin(1.571); y = .05 + .012 * t - .05 * np.sin(t * math.pi * .7) + .21 * t ** 2.6; P = np.stack([r * math.cos(a), y, r * math.sin(a)], 1); addtube(m, 'Steel', P, np.where(t < .82, .0095, .0095 * (1 - (t - .82) / .18) + .0014), 14, uvscale=.3)
     a = np.linspace(0, 2 * np.pi, 33); addtube(m, 'Steel', np.stack([.028 * np.cos(a), .60 + .028 * np.sin(a), 0 * a], 1), .006, 12, caps=False); m.save('structures/Grapnel')
 
-def build(): grapnel(); car('SubwayCar0', 1); car('SubwayCar1', 2, .6); car('SubwayCar2', 3, 1.); loco(); coast()
+def build(): grapnel(); car('SubwayCar0', 1); car('SubwayCar1', 2, .6); car('SubwayCar2', 3, 1.); loco()
