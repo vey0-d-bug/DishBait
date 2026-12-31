@@ -410,15 +410,16 @@ namespace Leviathan.Tackle
         void Breaks(double h)
         {
             // Rubbing wears whatever lies against something rough: force times distance.
+            bool dangling = State == RigState.AtRod && !HasFish; // a rig that only hangs at the rod tip is kept from swinging itself to pieces, as an angler would do with a hand
             double main = 1.15 - Setup.Main.AbrasionResistance, lead = 1.15 - Setup.Rig.Leader.AbrasionResistance; Strain = 0;
             for (int i = CoreData.Hook; i <= c->Top; i++)
             {
                 double soft = i <= CoreData.LeaderTop ? lead : main, speed = math.length(c->V0[i]) * h, rub = i > CoreData.Hook ? (c->BedForce[i] * bottom.Wear + c->SolidForce[i] * solid.Wear) * speed * soft : 0; if (c->MidForce[i] > 0 && i < c->Top) rub += c->MidForce[i] * solid.Wear * 0.5 * math.length(c->V0[i] + c->V0[i + 1]) * h * soft;
-                wear[i] = math.min(1, wear[i] + rub); double limit = strength[i] * (1 - 0.9 * wear[i]); if (i == CoreData.Hook) limit *= 1 - Bitten; /* a scraped line keeps a tenth of its strength, one that is cut through keeps none */ double share = limit > 1e-6 ? c->SegT[i] / limit : 1; Strain = math.max(Strain, share); if (share < 1 || State == RigState.Lost) continue;
+                wear[i] = math.min(1, wear[i] + rub); double limit = strength[i] * (1 - 0.9 * wear[i]); if (i == CoreData.Hook) limit *= 1 - Bitten; /* a scraped line keeps a tenth of its strength, one that is cut through keeps none */ double share = limit > 1e-6 ? c->SegT[i] / limit : 1; Strain = math.max(Strain, share); if (share < 1 || State == RigState.Lost || dangling) continue;
                 if (i < c->Top) c->SegEA[i] = 0; else { c->SegEA[i - 1] = 0; } // the piece at the rod parts just below the tip
                 State = RigState.Lost; Raise(TackleEvent.RigLost);
             }
-            if (!Jig && !SinkerGone && c->SegT[1] > strength[1]) { SinkerGone = true; c->SegEA[1] = 0; Raise(TackleEvent.SinkerLost); }
+            if (!Jig && !SinkerGone && !dangling && c->SegT[1] > strength[1]) { SinkerGone = true; c->SegEA[1] = 0; Raise(TackleEvent.SinkerLost); }
             RodStrain = 0; for (int j = 0; j < c->RodCount; j++) { double s = c->RodStrain[j] / Setup.Rod.BreakStrain; if (RodBroken) continue; RodStrain = math.max(RodStrain, s); if (s > 1) { RodBroken = true; c->RodK[j] *= 0.004; Raise(TackleEvent.RodBroke); } }
         }
 
