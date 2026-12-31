@@ -103,7 +103,7 @@ namespace Leviathan.Reef
         /// <summary>Hands and rod pose become the control record of the tackle, for the anglers whose rods this PC runs.</summary>
         void Hold(in AnglerBody b)
         {
-            if (!b.HasPose || b.Player != session.LocalPlayer || !hands.TryGetValue(b.AnglerId, out var h)) { inputs.Remove(b.AnglerId); return; } if (!shapers.TryGetValue(b.AnglerId, out var s)) shapers[b.AnglerId] = s = new ControlShaper(); s.FullCrankRpm = h.FullCrankRpm; s.DragSetting = h.DragSetting; var rod = Rods.Find(b.AnglerId); s.BrakeDial = rod?.Setup.Rig.BrakeDial ?? .3f; s.FastestTurn = rod == null || rod.State == RigState.Out ? ControlShaper.ArmSpeed : ControlShaper.GentleSpeed;
+            if (!b.HasPose || b.Player != session.LocalPlayer || !hands.TryGetValue(b.AnglerId, out var h)) { inputs.Remove(b.AnglerId); return; } if (!shapers.TryGetValue(b.AnglerId, out var s)) shapers[b.AnglerId] = s = new ControlShaper(); s.FullCrankRpm = h.FullCrankRpm; s.DragSetting = h.DragSetting; s.BrakeDial = Rods.Find(b.AnglerId)?.Setup.Rig.BrakeDial ?? .3f;
             var r = h.Reel; r.DragClicks = 0; var c = s.Step(r, b.RodButt, b.RodRotation, Tick); if (b.AnglerId == netAngler && net.Held) NetHands.OneHanded(ref c); inputs[b.AnglerId] = c;
         }
 
