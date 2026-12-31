@@ -46,7 +46,7 @@ namespace Leviathan.Client
         public static bool ByTheMouth(int species, out FishPlace jaw, out bool upright)
         {
             upright = species == 8; jaw = upright ? new FishPlace { At = new float3(-.0235f, -.0453f, .4865f), Along = normalize(new float3(.335f, .806f, -.488f)), Up = normalize(new float3(-.874f, .46f, .159f)), Wide = .0125f, High = .027f, Firm = 3 } // black sea bass
-                : new FishPlace { At = new float3(-.0285f, .018f, .455f), Along = normalize(new float3(.82f, 0, -.57f)), Up = normalize(new float3(.57f, 0, .82f)), Wide = .0074f, High = .017f }; return species == 7 || upright; // summer flounder
+                : new FishPlace { At = new float3(.004f, -.002f, .5075f), Along = normalize(new float3(.8f, 0, -.6f)), Up = normalize(new float3(.6f, 0, .8f)), Wide = .0128f, High = .012f }; return species == 7 || upright; // summer flounder
         }
 
         /// <summary>
