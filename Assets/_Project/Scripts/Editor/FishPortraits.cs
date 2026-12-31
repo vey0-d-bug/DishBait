@@ -30,6 +30,10 @@ namespace Leviathan.EditorTools
                 {
                     cam.transform.SetPositionAndRotation(at + from, Quaternion.LookRotation(-from)); for (int i = 0; i < 12; i++) cam.Render(); var old = RenderTexture.active; RenderTexture.active = rt; var t = new Texture2D(W, H, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, W, H), 0, 0); t.Apply(); RenderTexture.active = old; File.WriteAllBytes($"{dir}/{name}_{what}.png", t.EncodeToPNG()); Object.DestroyImmediate(t); made++;
                 }
+                if (name == "SeaBass" && fish.GetComponentsInChildren<Transform>().FirstOrDefault(t => t.name == "Jaw") is { } jaw)
+                {   // with the mouth a little open: is there a dark spot inside the tip of the lower lip? Which way the jaw opens shows in the pictures, so both ways
+                    var shut = jaw.localRotation; foreach (int side in new[] { 1, -1 }) { jaw.localRotation = Quaternion.AngleAxis(side * 14, jaw.parent.InverseTransformDirection(Vector3.right)) * shut; Vector3 at = new(0, -.06f, .44f), from = new(.16f, .07f, .20f); cam.transform.SetPositionAndRotation(at + from, Quaternion.LookRotation(-from)); for (int i = 0; i < 12; i++) cam.Render(); var old = RenderTexture.active; RenderTexture.active = rt; var t = new Texture2D(W, H, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, W, H), 0, 0); t.Apply(); RenderTexture.active = old; File.WriteAllBytes($"{dir}/SeaBass_open{(side > 0 ? "A" : "B")}.png", t.EncodeToPNG()); Object.DestroyImmediate(t); made++; } jaw.localRotation = shut;
+                }
                 Debug.Log($"[LVN] portraits: {name}, " + string.Join(", ", fish.GetComponentsInChildren<Renderer>().SelectMany(r => r.sharedMaterials).Distinct().Select(m => m.name.Replace("M_New", "") + " " + m.shader.name.Split('/')[^1]))); Object.DestroyImmediate(fish);
             }
             // Before and after: the wet film as one smooth coat, and broken up over the scales. The light goes round the fish in eight steps. The last pictures have the light behind the fins.
