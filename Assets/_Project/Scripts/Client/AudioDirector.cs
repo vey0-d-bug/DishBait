@@ -10,7 +10,7 @@ namespace Leviathan.Client
     {
         /// <summary>The game starts silent every time, until its mix is right. The Esc menu turns the sound on for this session, and so does -sound.</summary>
         public static bool Muted { get; private set; } = true;
-        public static void SetMuted(bool m) { Muted = m; AudioListener.volume = m ? 0 : Volume("vol.master"); }
+        public static void SetMuted(bool m) { Hush.Closed = Muted = m; AudioListener.volume = m ? 0 : Volume("vol.master"); }
         public static float Volume(string k) => PlayerPrefs.GetFloat(k, k == "vol.master" ? .55f : .8f);
         public static void SetVolume(string k, float v) { PlayerPrefs.SetFloat(k, v); if (k == "vol.master") AudioListener.volume = Muted ? 0 : v; else if (k == "vol.nature") nature = v; else fx = v; }
         static float nature = .8f, fx = .8f;

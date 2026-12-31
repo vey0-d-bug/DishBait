@@ -11,11 +11,12 @@ namespace Leviathan.Client
         public GameObject[] Prefabs; public Material[] Materials; public AudioClip[] Clips; public ComputeShader Ripples; public Shader Composite; public Material WaterDecal; public PanelSettings Panel; public Font Font; public Texture2D SoftParticle; /** Rays and picture of the bottom sonar, and the lit glass of its screen on the boat. */ public ComputeShader Sonar; public Material SonarGlow;
         /// <summary>Optional: a rigged humanoid used for the local player. Kept in Assets/_Private, never in the repository.</summary>
         public GameObject CustomBody;
+        /// <summary>First versions that have a successor. Everything in the bank is loaded all the time, so they would only take up memory on the graphics card.</summary>
+        public static GameObject[] WithoutSuperseded(GameObject[] all) { var names = new HashSet<string>(); foreach (var g in all) if (g != null) names.Add(g.name); return Array.FindAll(all, g => g != null && !names.Contains("New" + g.name)); }
         Dictionary<string, GameObject> p; Dictionary<string, Material> m; Dictionary<string, AudioClip> c;
         static Dictionary<string, T> Map<T>(T[] a, string prefix) where T : UnityEngine.Object { var d = new Dictionary<string, T>(); foreach (var x in a) if (x != null) d[prefix.Length > 0 && x.name.StartsWith(prefix) ? x.name[prefix.Length..] : x.name] = x; return d; }
-        /// <summary>Newer models are stored as New + name. -oldmodels shows the first versions, for comparing.</summary>
-        public static bool NewModels = Array.IndexOf(Environment.GetCommandLineArgs(), "-oldmodels") < 0;
-        public bool HasNew(string n) => NewModels && (p ??= Map(Prefabs, "")).ContainsKey("New" + n);
+        /// <summary>Newer models are stored as New + name. Then the first version is not in the game any more, see Superseded.</summary>
+        public bool HasNew(string n) => (p ??= Map(Prefabs, "")).ContainsKey("New" + n);
         /// <summary>True for a model of either kind, old or new.</summary>
         public bool Has(string n) => HasNew(n) || (p ??= Map(Prefabs, "")).ContainsKey(n);
         public GameObject Prefab(string n) => (p ??= Map(Prefabs, "")).TryGetValue(HasNew(n) ? "New" + n : n, out var g) ? g : throw new ArgumentException("no prefab " + n);

@@ -25,7 +25,7 @@ namespace Leviathan.Tests.Reef
         sealed class Trip : ISkySource, IDisposable
         {
             public double ClockSeconds { get; private set; } = 9 * 3600; public WeatherState Weather { get; } = new WeatherState { WindSpeed = 4, WindDirection = 200, Cloud = .3f, AirTemp = 22 };
-            public readonly ReefSim Sim; public readonly List<LandedFish> Caught = new(); public readonly Dictionary<uint, ReefAngler> Minds = new(); public readonly List<TackleEvent> Told = new(); public RodHands Mine = new() { AnglerId = Me, FullCrankRpm = 420, DragSetting = .35f }; public float Raise = 43, Aside; public double Now;
+            public readonly ReefSim Sim; public readonly List<LandedFish> Caught = new(); public readonly Dictionary<uint, ReefAngler> Minds = new(); public readonly List<TackleEvent> Told = new(); public RodHands Mine = new() { AnglerId = Me, FullCrankRpm = 420, DragSetting = .35f }; public float Raise = 43, Aside, Turned; public double Now;
             readonly BoatState[] boats = new BoatState[4]; readonly AnglerBody[] bodies; readonly int count;
 
             public Trip(int anglers, int fish)
@@ -51,7 +51,7 @@ namespace Leviathan.Tests.Reef
             }
             AnglerBody Body(uint id, int boat, int spot, float raise)
             {
-                var b = boats[boat]; Vector3 feet = (Vector3)b.Position + (Quaternion)b.Rotation * WorldLayout.BoatDeckSpots[spot] + Vector3.right * Aside; var facing = Quaternion.Euler(0, ((Quaternion)b.Rotation).eulerAngles.y + (spot % 2 == 0 ? 90 : -90), 0);
+                var b = boats[boat]; Vector3 feet = (Vector3)b.Position + (Quaternion)b.Rotation * WorldLayout.BoatDeckSpots[spot] + Vector3.right * Aside; var facing = Quaternion.Euler(0, ((Quaternion)b.Rotation).eulerAngles.y + (spot % 2 == 0 ? 90 : -90) + (id == Me ? Turned : 0), 0);
                 return new AnglerBody { AnglerId = id, Player = 0, BoatId = (uint)boat, Feet = feet, Facing = facing, Head = feet + Vector3.up * 1.65f, HeadRotation = facing, RodButt = feet + facing * new Vector3(.1f, 1.1f, .3f), RodRotation = facing * Quaternion.Euler(-raise, 0, 0), HasPose = true };
             }
             public void Dispose() => Sim.Dispose();
@@ -74,6 +74,17 @@ namespace Leviathan.Tests.Reef
             foreach (float far in new[] { .5f, 2f, 10f, 60f })
             {
                 using var t = new Trip(0, 0); for (int i = 0; i < 120; i++) t.Step(); t.Aside = far; for (int i = 0; i < 180; i++) t.Step(); Assert.IsFalse(t.Sim.Rods.Find(Me).RodBroken, $"the rod broke after a jump of {far} m"); Assert.IsFalse(t.Told.Contains(TackleEvent.RigLost) || t.Told.Contains(TackleEvent.SinkerLost), $"the rig was lost after a jump of {far} m");
+            }
+        }
+
+        /// <summary>As when the game stands still for a moment while the player looks about: the turn that belongs to the lost time arrives in a single frame.</summary>
+        [Test] public void A_quick_turn_in_a_stutter_does_not_fling_the_hanging_rig_off()
+        {
+            foreach (float turn in new[] { 60f, 150f, 180f })
+            {
+                using var t = new Trip(0, 0); for (int i = 0; i < 120; i++) t.Step(); Assert.AreEqual(RigState.AtRod, t.Sim.Rods.Find(Me).State);
+                for (int swing = 0; swing < 6; swing++) { t.Turned = swing % 2 == 0 ? turn : 0; for (int i = 0; i < 27; i++) t.Step(); } for (int i = 0; i < 120; i++) t.Step();
+                Assert.IsFalse(t.Told.Contains(TackleEvent.SinkerLost) || t.Told.Contains(TackleEvent.RigLost), $"the rig was flung off by turns of {turn} degrees"); Assert.AreEqual(RigState.AtRod, t.Sim.Rods.Find(Me).State, $"after turns of {turn} degrees");
             }
         }
 
