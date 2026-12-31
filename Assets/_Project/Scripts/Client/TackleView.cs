@@ -87,7 +87,7 @@ namespace Leviathan.Client
 
     public sealed partial class FishView : MonoBehaviour
     {
-        static readonly string[] Names = { "Trout", "Grayling", "Chinook", "Char", "Cod", "Halibut", "Leviathan", "Flounder", "SeaBass", "Trout", "Dogfish", "Skate", "Bluefish" }; public SpeciesId Species; Transform[] spine; Quaternion[] rest; bool flat; public float Phase, Speed, Bend, Limp;
+        static readonly string[] Names = { "Trout", "Grayling", "Chinook", "Char", "Cod", "Halibut", "Leviathan", "Flounder", "SeaBass", "Trout", "Dogfish", "Skate", "Bluefish" }; public static string ModelOf(SpeciesId s) => (int)s < Names.Length ? Names[(int)s] : null; public SpeciesId Species; Transform[] spine; Quaternion[] rest; bool flat; public float Phase, Speed, Bend, Limp;
         public static FishView Create(GameAssets g, SpeciesId s, float kg, Transform parent) { string model = Names[(int)s]; /* the newest fish only exist as finished models: a copy of the project without those files shows the nearest built-in one */ if (s >= SpeciesId.SmoothDogfish && !g.HasNew(model)) model = s == SpeciesId.ClearnoseSkate ? "Flounder" : "Cod"; var go = g.Spawn(model, parent); var f = go.AddComponent<FishView>(); f.Species = s; f.Sense = new FishSense { Mode = FishMode.Cruise, Stamina = 1, Light = 1 }; f.flat = s is SpeciesId.AtlanticHalibut or SpeciesId.SummerFlounder or SpeciesId.ClearnoseSkate; go.transform.localScale = Vector3.one * Core.Species.Get(s).LengthFor(kg); f.Init(); return f; }
         readonly List<Transform[]> chains = new();
         /// <summary>The bone of the back that is nearest to this place. What a hand holds moves with it.</summary>

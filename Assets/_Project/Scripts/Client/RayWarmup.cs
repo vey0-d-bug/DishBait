@@ -60,11 +60,11 @@ namespace Leviathan.Client
         }
         void Release<T>() where T : VolumeComponent { if (holding != null && holding.TryGet(out T c)) c.active = false; }
 
-        /// <summary>One small square for each material that any model of the game wears, in rows before the camera. Fish and lures that turn up later then find their programs ready.</summary>
+        /// <summary>One small square for each material that any loaded model wears, in rows before the camera. Fish and lures that turn up later then find their programs ready.</summary>
         void Squares()
         {
             sheet = new Mesh { name = "Warm-up square" }; sheet.vertices = new[] { new Vector3(-.5f, -.5f, 0), new Vector3(.5f, -.5f, 0), new Vector3(-.5f, .5f, 0), new Vector3(.5f, .5f, 0) }; var uv = new[] { Vector2.zero, Vector2.right, Vector2.up, Vector2.one }; sheet.uv = uv; sheet.uv2 = uv; sheet.colors = Enumerable.Repeat(Color.white, 4).ToArray(); sheet.normals = Enumerable.Repeat(Vector3.back, 4).ToArray(); sheet.tangents = Enumerable.Repeat(new Vector4(1, 0, 0, 1), 4).ToArray(); sheet.triangles = new[] { 0, 2, 1, 1, 2, 3 };
-            var all = app.Assets.Prefabs.Where(p => p != null).SelectMany(p => p.GetComponentsInChildren<Renderer>(true)).SelectMany(r => r.sharedMaterials).Concat(app.Assets.Materials).Where(m => m != null && m.shader != null).Distinct().ToArray(); int wide = Mathf.CeilToInt(Mathf.Sqrt(all.Length * 1.8f));
+            var all = app.Assets.Loaded.SelectMany(p => p.GetComponentsInChildren<Renderer>(true)).SelectMany(r => r.sharedMaterials).Concat(app.Assets.Materials).Where(m => m != null && m.shader != null).Distinct().ToArray(); int wide = Mathf.CeilToInt(Mathf.Sqrt(all.Length * 1.8f));
             for (int i = 0; i < all.Length; i++)
             {
                 var o = new GameObject("Warm-up " + all[i].name); o.transform.SetParent(app.Cam.transform, false); o.transform.localPosition = new Vector3((i % wide - wide * .5f) * .06f, (i / wide - all.Length / wide * .5f) * .06f, 2); o.transform.localScale = Vector3.one * .05f; o.AddComponent<MeshFilter>().sharedMesh = sheet; var r = o.AddComponent<MeshRenderer>(); r.sharedMaterial = all[i]; r.rayTracingMode = UnityEngine.Experimental.Rendering.RayTracingMode.DynamicTransform; squares.Add(o);

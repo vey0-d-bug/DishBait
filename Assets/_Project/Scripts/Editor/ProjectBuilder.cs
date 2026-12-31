@@ -145,9 +145,21 @@ namespace Leviathan.EditorTools
         /// <summary>Development build in Builds/Dev, which can report the GPU time of every render pass: Leviathan.exe -gpulog.</summary>
         public static void PlayerDev() { var o = new BuildPlayerOptions { scenes = EditorBuildSettings.scenes.Select(s => s.path).ToArray(), locationPathName = "Builds/Dev/Leviathan.exe", target = BuildTarget.StandaloneWindows64, options = BuildOptions.CompressWithLz4 | BuildOptions.Development }; Directory.CreateDirectory("Builds/Dev"); var r = BuildPipeline.BuildPlayer(o); Log($"dev player: {r.summary.result}, {r.summary.totalErrors} errors"); if (r.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded) EditorApplication.Exit(3); }
 
+        /// <summary>
+        /// Leaves out old models that have a successor, and puts every model that only some places need on the shelf. What stays in the bank is loaded all the time. Safe to repeat: models already on the shelf are looked at again.
+        /// </summary>
+        static void Shelve(GameAssets bank)
+        {
+            string dir = "Assets/_Project/Generated/Resources/" + ShelfModel.Folder; Directory.CreateDirectory(dir); var there = AssetDatabase.FindAssets("t:ShelfModel", new[] { dir }).Select(AssetDatabase.GUIDToAssetPath).ToDictionary(Path.GetFileNameWithoutExtension, p => p);
+            var all = bank.Prefabs.Concat(there.Values.Select(p => AssetDatabase.LoadAssetAtPath<ShelfModel>(p).Prefab)).Where(g => g != null).Distinct().ToArray(); var kept = GameAssets.WithoutSuperseded(all); if (kept.Length != all.Length) Log("left out, because there is a newer one: " + string.Join(", ", all.Except(kept).Select(g => g.name)));
+            var twice = kept.GroupBy(g => g.name).FirstOrDefault(g => g.Count() > 1); if (twice != null) throw new Exception("two models are called " + twice.Key); var some = kept.Where(g => !PlaceModels.Everywhere(g.name)).ToArray(); var names = some.Select(g => g.name).ToHashSet(); foreach (var (n, p) in there) if (!names.Contains(n)) AssetDatabase.DeleteAsset(p);
+            foreach (var g in some) { string p = $"{dir}/{g.name}.asset"; var m = AssetDatabase.LoadAssetAtPath<ShelfModel>(p); if (m == null) { m = ScriptableObject.CreateInstance<ShelfModel>(); AssetDatabase.CreateAsset(m, p); } m.Prefab = g; EditorUtility.SetDirty(m); }
+            bank.Prefabs = kept.Except(some).ToArray(); bank.Shelf = names.OrderBy(n => n, StringComparer.Ordinal).ToArray(); EditorUtility.SetDirty(bank); AssetDatabase.SaveAssets(); Log($"asset bank: {bank.Prefabs.Length} models always loaded, {bank.Shelf.Length} on the shelf: {string.Join(", ", bank.Shelf)}");
+        }
+
         [MenuItem("Leviathan/6 Build Windows player")] public static void Player()
         {
-            var bank = AssetDatabase.LoadAssetAtPath<GameAssets>(Set + "/GameAssets.asset"); if (bank == null) throw new Exception("GameAssets.asset is missing"); var kept = GameAssets.WithoutSuperseded(bank.Prefabs); if (kept.Length != bank.Prefabs.Length) { Log("left out, because there is a newer one: " + string.Join(", ", bank.Prefabs.Except(kept).Where(g => g != null).Select(g => g.name))); bank.Prefabs = kept; EditorUtility.SetDirty(bank); AssetDatabase.SaveAssets(); }
+            var bank = AssetDatabase.LoadAssetAtPath<GameAssets>(Set + "/GameAssets.asset"); if (bank == null) throw new Exception("GameAssets.asset is missing"); Shelve(bank);
             string dir = "Builds/Leviathan"; Directory.CreateDirectory(dir); var o = new BuildPlayerOptions { scenes = EditorBuildSettings.scenes.Select(s => s.path).ToArray(), locationPathName = dir + "/Leviathan.exe", target = BuildTarget.StandaloneWindows64, options = Environment.GetEnvironmentVariable("LVN_PACK") == "0" ? BuildOptions.None : BuildOptions.CompressWithLz4 /* packing needs about 32 GB of free space, not packing 27, for a game that is a third bigger */ }; var r = BuildPipeline.BuildPlayer(o); Log($"player: {r.summary.result}, {r.summary.totalErrors} errors, {r.summary.totalSize / 1048576} MB, {r.summary.totalTime}"); if (r.summary.result != BuildResult.Succeeded && Application.isBatchMode) EditorApplication.Exit(4);
         }
     }
