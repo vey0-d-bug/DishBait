@@ -16,7 +16,7 @@ namespace Leviathan.FishSim
     /// Workstream 03. Asks the world what reaches each fish, lets Mind decide on that alone, and moves the bodies.
     /// This class is the only one here that sees the shared context, so everything a fish can know passes through Feel().
     /// </summary>
-    public sealed class FishModule : ISimModule, IFishReadout, IFishHandover, IAcousticProxySource, IRenderInstanceSource
+    public sealed partial class FishModule : ISimModule, IFishReadout, IFishHandover, IAcousticProxySource, IRenderInstanceSource
     {
         public const float SenseRange = 100f;      // decision Bio-2: beyond this a fish only lives its simple life
         const float LureRange = 25f, HullArea = 22f, PersonArea = 0.45f, DaySpeed = 30f; // hull and person sizes [E]; the game's day takes 48 minutes
@@ -26,6 +26,7 @@ namespace Leviathan.FishSim
         sealed class Agent : IHookedFishBody
         {
             public FishModule Home; public FishSpecies Kind; public FishCore F; public Intent Want; public SpineShape Shape; public SpineState Bones; public bool HasBones, Near; public double Thought; public SpineOutput Last; public WaterColumnSample Here; public int Micro; public long HeardTo; public NetHoop Net, NetWas; public double NetTime; public bool HasNet, SawBoat, NetTouch, TouchTold, Touching; public NetHold Hold, In; public Burrow Den; public float Sawed, Bitten; public bool Netted; /* its line is gone, but it lies in the bag */ public float Knocked; public float3 HeadWas, MiddleWas, TailWas; public float3x4 Pose, PosePrev;
+            public double SeenAt, SaidAt; public float3 Truth, Slip, Ahead, Above; public float[] Curl; // only for a fish that another PC runs, see FishModule.Friends.cs
             public FishToTackle StepMicro(in TackleToFish pull, float dt) => Home.Micro(this, pull, dt);
         }
 
@@ -109,7 +110,7 @@ namespace Leviathan.FishSim
         public void Step(SimLoops loop, double time, float dt)
         {
             uint n = world.Session.WorldNumber; if (!begun) { begun = true; worldNumber = n; SkipOldSounds(); } else if (n != worldNumber) { worldNumber = n; Clear(); }
-            switch (loop) { case SimLoops.Macro: Macro(time, dt); break; case SimLoops.Meso: Move(time, dt); Think(time); break; case SimLoops.Frame: foreach (var a in fish) { a.PosePrev = a.Pose; a.Pose = PoseOf(a); } break; }
+            switch (loop) { case SimLoops.Macro: Macro(time, dt); break; case SimLoops.Meso: Follow(time, dt); Move(time, dt); Think(time); break; case SimLoops.Frame: foreach (var a in fish) { a.PosePrev = a.Pose; a.Pose = PoseOf(a); } break; }
             last = time;
         }
         void SkipOldSounds() { Span<AcousticImpulseEvent> s = fresh; while (world.Sounds.Read(ref soundCursor, s, out _) > 0) { } }
@@ -318,7 +319,11 @@ namespace Leviathan.FishSim
         /// <summary>The hooked fish as the angler sees it at the boat.</summary>
         public bool TryGetCatch(uint anglerId, out HookedView v)
         {
-            var a = OnLine(anglerId); v = default; if (a == null) return false; Points(a, out v.Mouth, out v.Middle, out v.Tail); v.FishId = a.F.Id; v.Species = a.F.Species; v.Kg = a.F.Kg; v.LengthM = a.F.Length; v.Contact = a.F.Contact; v.LineGone = a.Netted; v.Hold = a.Hold; v.LastRuns = a.F.LastRuns; v.Running = a.F.Running == 1; v.Touched = a.Touching; v.Velocity = a.Last.Velocity; v.Up = a.Last.Up; v.HalfWide = 0.5f * a.F.Length * (a.Kind.Flat ? a.Kind.DepthShare : a.Kind.WidthShare); v.HalfHigh = 0.5f * a.F.Length * (a.Kind.Flat ? a.Kind.WidthShare : a.Kind.DepthShare); v.Wet = a.Last.Wet; return true;
+            var a = OnLine(anglerId); v = default; if (a == null) return false; View(a, out v); return true;
+        }
+        static void View(Agent a, out HookedView v)
+        {
+            v = default; Points(a, out v.Mouth, out v.Middle, out v.Tail); v.FishId = a.F.Id; v.Species = a.F.Species; v.Kg = a.F.Kg; v.LengthM = a.F.Length; v.Contact = a.F.Contact; v.LineGone = a.Netted; v.Hold = a.Hold; v.LastRuns = a.F.LastRuns; v.Running = a.F.Running == 1; v.Touched = a.Touching; v.Velocity = a.Last.Velocity; v.Up = a.Last.Up; v.HalfWide = 0.5f * a.F.Length * (a.Kind.Flat ? a.Kind.DepthShare : a.Kind.WidthShare); v.HalfHigh = 0.5f * a.F.Length * (a.Kind.Flat ? a.Kind.WidthShare : a.Kind.DepthShare); v.Wet = a.Last.Wet;
         }
         Agent OnLine(uint angler) { foreach (var a in fish) if (a.HasBones && a.F.AnglerId == angler && Mine(a) && OnHook(a.F.Contact)) return a; return null; }
         static void Points(Agent a, out float3 head, out float3 middle, out float3 tail) { head = a.Last.Mouth; middle = a.Last.Centre; tail = middle * 2f - head; }

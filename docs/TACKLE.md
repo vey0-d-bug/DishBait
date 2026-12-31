@@ -72,7 +72,7 @@ Do this after the water. The fish workstream follows.
 
 ## Several players
 
-Today the host runs every fight. The move, in order:
+Built in `ReefShare`, see `REEF.md`, "Friends on one reef". The steps as they were planned; where the two differ, `REEF.md` holds:
 
 1. Each PC runs the rods whose `AnglerSeat.Player` is its own `Session.LocalPlayer`. `TackleModule` already skips the rest. AI anglers belong to player 0, the host.
 2. An angler's PC sends the host its `LureTelemetryState` and, when it changes, its `RigDescriptor`. The host's free fish sense and judge that bait like any other.

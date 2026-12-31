@@ -33,7 +33,7 @@ One hand holds the net, so the reel stands still while it is out. Reel the fish 
 4. The rod needs a real height control. `PlayerRig` holds the lift at .45 unless a fish is on, and a player leads a fish by raising and lowering the tip.
 5. `Mate(anglerId, true)` for every AI angler, and for a player with the option on. Their rod must be led to the boat by whoever controls it.
 6. `Landed` gives a `LandedFish` with the packed fish. Keep: use its weight, length and species. Release: `LandingModule.LetGo`.
-7. Online: the module runs only the seats of its own PC. Send the `LandedFish` to the host reliably. The host removes its copy of that fish id, or calls `LetGo` for a release. `LandingModule` is an `ILandingNetSource`; send its `LandingNetState` with the pose so that others see the net. A net that is put away is in there for one more tick with `InHand` 0.
+7. Online (done by `ReefShare`): the module runs only the seats of its own PC. Send the `LandedFish` to the host reliably. The host removes its copy of that fish id, or calls `LetGo` for a release. `LandingModule` is an `ILandingNetSource`; send its `LandingNetState` with the pose so that others see the net. A net that is put away is in there for one more tick with `InHand` 0.
 8. Draw from `LandingNetState`, or from `TryGetNet` for the player's own net in world space. See "The model".
    Whoever implements `IFeedbackContext` or `IRenderContext` gets the new member `Nets`.
 9. The fish packet changed. Its mark was `FSH4` then and is `FSH7` now, so every PC needs the same build.

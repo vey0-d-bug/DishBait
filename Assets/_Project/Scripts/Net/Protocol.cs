@@ -12,14 +12,17 @@ namespace Leviathan.Net
     {
         // client to server
         Hello = 1, SetGear, Buy, Resolve, Travel, Director, Assist, UdpHello, Input, ResetLine, Anchor, Tie,
+        ReefRun = 20, ReefCatch, ReefMail, // the shared reef, see ReefRoom
         // server to client
         Welcome = 32, Profile, Feed, Announce, Event, Market, Board, Party, Bounties, Lightning, Reject, Note,
-        World = 64, Players, Boats, Fish, Self
+        ReefRoster = 48, ReefPost,
+        World = 64, Players, Boats, Fish, Self,
+        ReefFast = 72, ReefRod // both ways, and may be lost
     }
 
     public static class Wire
     {
-        public const int Version = 10, DefaultPort = 27960, MaxFrame = 1 << 18, MaxDatagram = 1200;
+        public const int Version = 20, DefaultPort = 27960, MaxFrame = 1 << 18, MaxDatagram = 1200;
         public static void Put(this BinaryWriter w, Vector3 v) { w.Write(v.x); w.Write(v.y); w.Write(v.z); }
         public static Vector3 V3(this BinaryReader r) => new(r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
         public static void PutQ(this BinaryWriter w, Quaternion q) { w.Write((short)(q.x * 32767)); w.Write((short)(q.y * 32767)); w.Write((short)(q.z * 32767)); w.Write((short)(q.w * 32767)); }

@@ -30,13 +30,15 @@ namespace Leviathan.Net
         public void Attach(Link l) => arriving.Enqueue(l);
         /// <summary>Sends every friend back to their own world.</summary>
         public void Dismiss(string why) => Run(_ => { foreach (var c in clients) if (c.Tcp.Peer != 0) { c.Tcp.Send(Msg.Reject, w => w.Write(why)); c.Tcp.Close(); } });
+        /// <summary>The players who share the Jersey reef's new fishing.</summary>
+        public readonly ReefRoom Reef;
         public long Ticks { get; private set; } public double AverageStepMs { get; private set; }
         readonly Socket listener, udp; readonly List<Client> clients = new(); readonly byte[] buf = new byte[2048]; readonly MemoryStream ms = new(new byte[4096], 0, 4096, true, true); readonly BinaryWriter mw; readonly RandomNumberGenerator rngKey = RandomNumberGenerator.Create();
         Thread thread; volatile bool stop; double time, nextSlow; int sendTick; public const float Tick = 1f / 60f;
 
         public NetServer(WorldServer world, int port = Wire.DefaultPort, bool lan = false)
         {
-            World = world; mw = new BinaryWriter(ms, Encoding.UTF8); var ip = lan ? IPAddress.Any : IPAddress.Loopback;
+            World = world; Reef = new ReefRoom(world); mw = new BinaryWriter(ms, Encoding.UTF8); var ip = lan ? IPAddress.Any : IPAddress.Loopback;
             // Port 0 lets the system choose, but it only checks TCP: the same number can be reserved for UDP, so choose again then.
             for (int attempt = 0; ; attempt++)
             {
@@ -74,7 +76,7 @@ namespace Leviathan.Net
             time += dt; Ticks++; while (queue.TryDequeue(out var job)) job(World); Accept();
             for (int i = clients.Count - 1; i >= 0; i--) { var c = clients[i]; c.Tcp.Poll((m, r) => OnTcp(c, m, r)); if (c.Tcp.Closed || !c.Greeted && time - c.Joined > 10) Drop(c); }
             { int n = 0; foreach (var c in clients) if (c.Greeted) n++; Volatile.Write(ref people, n); } if (Sleep && clients.Count == 0) return;
-            ReceiveUdp(); World.Step(dt);
+            ReceiveUdp(); World.Step(dt); if (Reef.Step(time)) foreach (var c in clients) if (c.Greeted && Reef.Has(c.Player.Id)) c.Tcp.Send(Msg.ReefRoster, Reef.Write);
             if (++sendTick % 2 == 0) foreach (var c in clients) if (c.Greeted) SendSnapshot(c);
             if (time < nextSlow) return; nextSlow = time + 1.0;
             foreach (var c in clients) if (c.Greeted) { SendParty(c); c.Tcp.Send(Msg.Market, w => { foreach (var s in Species.All) { w.Write(World.Market.Demand(s.Id)); w.Write(World.Market.Trend(s.Id)); } }); c.Tcp.Send(Msg.Board, w => { w.Write((byte)World.Board.Top.Count); foreach (var r in World.Board.Top) w.Put(r); }); if (c.Player.Dirty) SendProfile(c); }
@@ -105,7 +107,20 @@ namespace Leviathan.Net
                 case Msg.Anchor: World.ToggleAnchor(p); break;
                 case Msg.Tie: Tell(c, World.ToggleTie(p)); break;
                 case Msg.Input: OnInput(c, r); break; // used when UDP is blocked
+                case Msg.ReefRun or Msg.ReefCatch or Msg.ReefMail or Msg.ReefFast or Msg.ReefRod: OnReef(c, m, r); break;
             }
+        }
+
+        void OnReef(Client c, Msg m, BinaryReader r)
+        {
+            uint me = c.Player.Id; switch (m)
+            {
+                case Msg.ReefRun: Reef.Run(c.Player, r.ReadUInt32(), r.ReadBoolean(), time); return;
+                case Msg.ReefRod: Reef.Rod(c.Player, r); return;
+                case Msg.ReefCatch: Reef.Catch(c.Player, r.ReadUInt32(), (SpeciesId)r.ReadByte(), r.ReadSingle()); return;
+            }
+            bool fast = m == Msg.ReefFast; uint to = r.ReadUInt32(); int most = fast ? ReefRoom.MostFast : ReefRoom.MostMail; var data = r.ReadBytes(most + 1); if (data.Length > most || !Reef.Has(me)) return; Reef.Heard(me, time);
+            foreach (var o in clients) if (o.Greeted && Reef.Goes(me, to, o.Player.Id)) { if (fast) Emit(o, Msg.ReefFast, w => { w.Write(me); w.Write(data); }); else o.Tcp.Send(Msg.ReefPost, w => { w.Write(me); w.Write(data); }); }
         }
 
         void Greet(Client c, BinaryReader r)
@@ -137,8 +152,8 @@ namespace Leviathan.Net
             {
                 EndPoint from = new IPEndPoint(IPAddress.Any, 0); int len; try { if (udp.Available == 0) return; len = udp.ReceiveFrom(buf, ref from); } catch (SocketException) { return; }
                 if (len < 5) continue; uint key = BitConverter.ToUInt32(buf, 1); Client c = null; foreach (var x in clients) if (x.Greeted && x.UdpKey == key) { c = x; break; } if (c == null) continue;
-                c.Udp = from; if ((Msg)buf[0] != Msg.Input) continue;
-                try { using var r = new BinaryReader(new MemoryStream(buf, 5, len - 5, false)); OnInput(c, r); } catch (EndOfStreamException) { }
+                c.Udp = from; var kind = (Msg)buf[0]; if (kind is not (Msg.Input or Msg.ReefFast or Msg.ReefRod)) continue;
+                try { using var r = new BinaryReader(new MemoryStream(buf, 5, len - 5, false)); if (kind == Msg.Input) OnInput(c, r); else OnReef(c, kind, r); } catch (EndOfStreamException) { }
             }
         }
 

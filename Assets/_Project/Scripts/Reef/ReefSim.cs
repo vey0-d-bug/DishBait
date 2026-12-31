@@ -29,6 +29,10 @@ namespace Leviathan.Reef
         public const float Tick = 1f / SimRates.MesoHz; const float Fine = 1f / SimRates.MicroHz; /** After a hitch the simulation catches up this far and lets the rest go. */ public const int MostTicks = 6;
 
         public readonly ReefWater Sea; public readonly TackleModule Rods; public readonly FishModule Fish; public readonly LandingModule Net; public readonly SonarModule Screen; public readonly FeelModule Feel; public readonly AnglerRoster Roster = new();
+        /// <summary>The baits the fish of this PC can meet: its own rods', and those that friends' PCs tell about.</summary>
+        public readonly FriendLines Lines;
+        /// <summary>What this PC's own rods and fish let out, kept for the friends' PCs while somebody listens.</summary>
+        public readonly Outbox<AcousticImpulseEvent> SoundsOut; public readonly Outbox<OdorPuffEmit> OdorsOut;
         readonly EventRing<AcousticImpulseEvent> sounds = new(4096); readonly EventRing<OdorPuffEmit> odors = new(2048); readonly EventRing<TactileTelemetryFrame> touch = new(4096); readonly EventRing<FishDiagnosticTrace> trace = new(8192);
         readonly IAcousticProxySource[] echoes; readonly Dictionary<uint, ControlShaper> shapers = new(); readonly Dictionary<uint, AnglerControlInput> inputs = new(); readonly Dictionary<uint, RodHands> hands = new(); readonly Dictionary<uint, HullShape> hulls = new();
         BoatState[] boatsWas = new BoatState[32], boatsNow = new BoatState[32], boatsAt = new BoatState[32]; int boatsWere, boats; AnglerBody[] bodiesWas = new AnglerBody[64], bodiesNow = new AnglerBody[64], bodiesAt = new AnglerBody[64]; int bodiesWere, bodies;
@@ -45,7 +49,8 @@ namespace Leviathan.Reef
         /// <summary>rodHelpers: threads that work on the rods beside this one.</summary>
         public ReefSim(Bathymetry bed, ISkySource sky, uint seed, ComputeShader sonar, int rodHelpers = 3)
         {
-            Sea = ReefWater.Create(this, sky, bed, seed); Rods = new TackleModule(this, rodHelpers); Fish = new FishModule(this); Net = new LandingModule(this, Rods, Fish); Feel = new FeelModule(this) { Anglers = Roster }; echoes = new IAcousticProxySource[] { Sea, Rods, Fish }; if (sonar != null) Screen = new SonarModule(this, this, sonar);
+            SoundsOut = new Outbox<AcousticImpulseEvent>(sounds); OdorsOut = new Outbox<OdorPuffEmit>(odors);
+            Sea = ReefWater.Create(this, sky, bed, seed); Rods = new TackleModule(this, rodHelpers); Lines = new FriendLines(Rods, () => Time); Fish = new FishModule(this); Net = new LandingModule(this, Rods, Fish); Feel = new FeelModule(this) { Anglers = Roster }; echoes = new IAcousticProxySource[] { Sea, Rods, Fish }; if (sonar != null) Screen = new SonarModule(this, this, sonar);
             Feel.Net.Hull = (boat, p) => hulls.TryGetValue(boat, out var h) ? HullDistance(h, p) : 10f;
         }
         public void Dispose() { Rods.Dispose(); Screen?.Dispose(); }
@@ -53,13 +58,19 @@ namespace Leviathan.Reef
         /// <summary>Fills the reef. The same seed gives the same fish.</summary>
         public void Populate(IReadOnlyList<ReefStock> stock, float2 centre, float radius, uint seed) { uint s = seed; foreach (var k in stock) Fish.Populate(k.Kind, k.Count, centre, radius, k.TypicalKg, k.MinKg, k.MaxKg, s++); }
         /// <summary>Another world: every part forgets what it remembered.</summary>
-        public void NewWorld(uint localPlayer = 0) { session.WorldNumber++; session.LocalPlayer = localPlayer; shapers.Clear(); inputs.Clear(); boatsWere = bodiesWere = 0; owed = 0; Fish.Step(SimLoops.Frame, Time, 0); /* the fish of the old world go now, so that Populate can follow at once */ }
+        public void NewWorld(uint localPlayer = 0) { session.WorldNumber++; session.LocalPlayer = localPlayer; shapers.Clear(); inputs.Clear(); boatsWere = bodiesWere = 0; owed = 0; Lines.Clear(); Fish.Step(SimLoops.Frame, Time, 0); /* the fish of the old world go now, so that Populate can follow at once */ }
+
+        /// <summary>The same world goes on, but from now on this PC is player number so-and-so in it: 0 when it takes over the free fish from a friend's PC. Rod, line and a hooked fish stay as they are. Call it between two frames.</summary>
+        public void Become(uint localPlayer) { if (localPlayer == session.LocalPlayer) return; uint was = session.LocalPlayer; session.LocalPlayer = localPlayer; Fish.Renumber(was, localPlayer); }
+        /// <summary>Something that happened on a friend's PC. Everybody here notices it, and it isn't sent on.</summary>
+        public void Hear(in AcousticImpulseEvent e) => sounds.Post(e); public void Smell(in OdorPuffEmit e) => odors.Post(e); public void Learn(in FishDiagnosticTrace t) => trace.Post(t); public IEventStream<FishDiagnosticTrace> Traces => trace;
 
         // ---- what the game tells it, once a frame ------------------------------------------------------------------------
 
         public void SetBoats(ReadOnlySpan<BoatState> now) { (boatsWas, boatsNow) = (boatsNow, boatsWas); boatsWere = boats; boats = Math.Min(now.Length, boatsNow.Length); now[..boats].CopyTo(boatsNow); }
         /// <summary>Everybody on the reef, in world space, with the rod's own pose for the anglers this PC runs.</summary>
         public void SetBodies(ReadOnlySpan<AnglerBody> now) { (bodiesWas, bodiesNow) = (bodiesNow, bodiesWas); bodiesWere = bodies; bodies = Math.Min(now.Length, bodiesNow.Length); now[..bodies].CopyTo(bodiesNow); }
+        public bool TryGetBody(uint angler, out AnglerBody body) { for (int i = 0; i < bodies; i++) if (bodiesNow[i].AnglerId == angler) { body = bodiesNow[i]; return true; } body = default; return false; }
         public void SetHands(in RodHands h) => hands[h.AnglerId] = h;
         public void SetHull(uint boat, HullShape shape) => hulls[boat] = shape;
         public void SetNet(uint angler, in NetInput want) { netAngler = angler; net = want; }
@@ -112,13 +123,13 @@ namespace Leviathan.Reef
 
         // ---- what each part may ask --------------------------------------------------------------------------------------
 
-        public WorldSession Session => session; public WeatherSample Weather => Sea != null ? Sea.Weather : default; public IWaterField Water => Sea; public ISurfaceField Surface => Sea; public IOpticalField Optics => Sea; public IOdorField Odor => Sea; public ISolidField Solids => Sea; public ITackleReadout Tackle => Rods; public IAnglerSource Anglers => Roster; public ILandingNetSource Nets => Net; public ISonarReadout Sonar => Screen; public IRenderReadout Render => this;
+        public WorldSession Session => session; public WeatherSample Weather => Sea != null ? Sea.Weather : default; public IWaterField Water => Sea; public ISurfaceField Surface => Sea; public IOpticalField Optics => Sea; public IOdorField Odor => Sea; public ISolidField Solids => Sea; public ITackleReadout Tackle => Lines; public IAnglerSource Anglers => Roster; public ILandingNetSource Nets => Net; public ISonarReadout Sonar => Screen; public IRenderReadout Render => this;
         public int CopyBoats(Span<BoatState> into) { int n = Math.Min(boats, into.Length); boatsAt.AsSpan(0, n).CopyTo(into); return n; }
         public bool TryGetBoat(uint id, out BoatState boat) { for (int i = 0; i < boats; i++) if (boatsAt[i].BoatId == id) { boat = boatsAt[i]; return true; } boat = default; return false; }
         public int CopyAnglers(Span<AnglerPresence> into) => Roster.CopyPresence(into); public int CopyMoorings(Span<BoatMooring> into) => 0;
         public bool TryGetInput(uint angler, out AnglerControlInput input) => inputs.TryGetValue(angler, out input); public bool TryGetHookedFish(uint angler, out IHookedFishBody fish) => Fish.TryGetHookedFish(angler, out fish); public bool TryGetFight(uint angler, out HookedFishForceBridge fight) => Rods.TryGetFight(angler, out fight);
         public bool TryGetNetInput(uint angler, out NetInput want) { want = net; return angler == netAngler && angler != 0; } public bool TryGetHull(uint boat, out HullShape hull) => hulls.TryGetValue(boat, out hull);
-        IEventStream<OdorPuffEmit> IWaterContext.Odors => odors; IEventSink<AcousticImpulseEvent> IWaterContext.Sounds => sounds; IEventSink<AcousticImpulseEvent> ITackleContext.Sounds => sounds; IEventSink<OdorPuffEmit> ITackleContext.Odors => odors; IEventSink<TactileTelemetryFrame> ITackleContext.Touch => touch; IEventStream<AcousticImpulseEvent> IFishContext.Sounds => sounds; IEventSink<OdorPuffEmit> IFishContext.Odors => odors; IEventSink<FishDiagnosticTrace> IFishContext.Trace => trace; IEventSink<AcousticImpulseEvent> IElectronicsContext.Sounds => sounds;
+        IEventStream<OdorPuffEmit> IWaterContext.Odors => odors; IEventSink<AcousticImpulseEvent> IWaterContext.Sounds => sounds; IEventSink<AcousticImpulseEvent> ITackleContext.Sounds => SoundsOut; IEventSink<OdorPuffEmit> ITackleContext.Odors => OdorsOut; IEventSink<TactileTelemetryFrame> ITackleContext.Touch => touch; IEventStream<AcousticImpulseEvent> IFishContext.Sounds => sounds; IEventSink<OdorPuffEmit> IFishContext.Odors => OdorsOut; IEventSink<FishDiagnosticTrace> IFishContext.Trace => trace; IEventSink<AcousticImpulseEvent> IElectronicsContext.Sounds => sounds;
         IEventStream<AcousticImpulseEvent> IFeedbackContext.Sounds => sounds; IEventStream<TactileTelemetryFrame> IFeedbackContext.Touch => touch; IEventStream<FishDiagnosticTrace> IFeedbackContext.Trace => trace; public bool LiveSimLensAllowed => Practice; public bool ReplayAllowed => !Tournament; public BatterySystemState Battery => new() { Volts = 12.8f, CapacityAh = 100, RemainingAh = 100, BoatId = LocalBoat };
         public ReadOnlySpan<IAcousticProxySource> ProxySources => echoes; public SonarSettings Settings => Knobs; public FrameBudgetState Budget => default; public bool TryGetSharedScene(out SharedBvhInfo info) { info = default; return false; }
     }

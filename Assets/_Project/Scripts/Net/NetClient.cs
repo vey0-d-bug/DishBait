@@ -88,6 +88,16 @@ namespace Leviathan.Net
             void Body(BinaryWriter w) { w.Write(seq); w.Write((byte)((cast ? 1 : 0) | (move ? 2 : 0) | (slowReel ? 4 : 0) | (butt != null ? 8 : 0))); w.Write(strikes); w.Write(drag); w.Put(aim); w.Put(pos); w.Write(yaw); w.Write(lift); w.Write(throttle); w.Write(steer); if (butt is { } b) { w.PutHalf(b.x); w.PutHalf(b.y); w.PutHalf(b.z); } }
             if (UsingUdp) SendUdp(Msg.Input, Body); else tcp.SendFast(Msg.Input, Body);
         }
+        /// <summary>What came for the shared reef since it was last looked at, in order. Whoever fishes there empties it once a frame.</summary>
+        public readonly Queue<ReefNote> Reef = new();
+        void Keep(in ReefNote n) { if (Reef.Count > 8192) Reef.Clear(); Reef.Enqueue(n); }
+        void Fast(Msg m, Action<BinaryWriter> b) { if (UsingUdp) SendUdp(m, b); else tcp?.SendFast(m, b); }
+        /// <summary>This PC runs that angler's rod from now on, or no longer.</summary>
+        public void ReefRun(uint angler, bool on) => tcp?.Send(Msg.ReefRun, w => { w.Write(angler); w.Write(on); });
+        public void ReefCatch(uint angler, SpeciesId s, float kg) => tcp?.Send(Msg.ReefCatch, w => { w.Write(angler); w.Write((byte)s); w.Write(kg); });
+        public void ReefRod(uint angler, RodReport r) => Fast(Msg.ReefRod, w => { w.Write(angler); w.Write(SimTime); ReefRoom.Put(w, r); });
+        /// <summary>To another PC on the reef: a player's number, or one of the addresses in ReefRoom.</summary>
+        public void ReefSend(uint to, byte[] data, bool mustArrive) { void Body(BinaryWriter w) { w.Write(to); w.Write(data); } if (mustArrive) tcp?.Send(Msg.ReefMail, Body); else Fast(Msg.ReefFast, Body); }
         public void SetGear(Loadout g) => tcp?.Send(Msg.SetGear, w => w.Put(g));
         public void Buy(int slot, int i) => tcp?.Send(Msg.Buy, w => { w.Write((byte)slot); w.Write((byte)i); });
         public void Resolve(bool keep) => tcp?.Send(Msg.Resolve, w => w.Write(keep));
@@ -105,6 +115,8 @@ namespace Leviathan.Net
                 case Msg.Welcome: Id = r.ReadUInt32(); udpKey = r.ReadUInt32(); SeaSeed = r.ReadUInt32(); SimTime = r.ReadDouble(); Name = r.ReadString(); break;
                 case Msg.Reject: Error = r.ReadString(); break;
                 case Msg.Profile: { string j = r.ReadString(); Profile = JsonUtility.FromJson<PlayerProfile>(j); ProfileReceived?.Invoke(j); break; }
+                case Msg.ReefRoster: Keep(new ReefNote { Roster = ReefRoom.Read(r) }); break;
+                case Msg.ReefPost or Msg.ReefFast: { uint from = r.ReadUInt32(); Keep(new ReefNote { From = from, Data = r.ReadBytes(ReefRoom.MostMail) }); break; }
                 case Msg.Note: Noted?.Invoke(r.ReadString()); break;
                 case Msg.Feed: { var c = r.Catch(); bool t = r.ReadBoolean(); Feed.Add(c); if (Feed.Count > 32) Feed.RemoveAt(0); Caught?.Invoke(c, t); break; }
                 case Msg.Announce: Announced?.Invoke(r.ReadString()); break;
