@@ -37,7 +37,7 @@ def cover(x, z, h):
     """Shares of sand, green, gravel yards and mud."""
     n1, n2 = fbm(x / 60, z / 60, 0, 4, 501), fbm(x / 13, z / 13, 0, 4, 502); off = sea(z) - x      # metres in from the ocean
     beach = 1 - smooth(95, 150, off + 45 * n1); beach = beach * (1 - smooth(2.6, 3.6, h + .9 * n2)); inlet = smooth(330, 420, z) * smooth(1500, 1350, z) * (1 - smooth(.9, 1.6, h + .5 * n1)); beach = np.maximum(beach, inlet)
-    land = smooth(.25, .6, h + .12 * n2); green = land * (1 - beach) * (.45 + .55 * smooth(-.35, .10, n2 + .5 * n1)); yard = town(x, z, h) * (.25 + .6 * smooth(-.1, .25, n2)); mud = smooth(130, 260, off) * smooth(-.1, -.5, h) * smooth(-4.5, -3, h)
+    land = smooth(.25, .6, h + .12 * n2); green = land * (1 - beach) * (.45 + .55 * smooth(-.35, .10, n2 + .5 * n1)); yard = town(x, z, h) * (.15 + .5 * smooth(-.05, .3, n2)); mud = smooth(130, 260, off) * smooth(-.1, -.5, h) * smooth(-4.5, -3, h)
     w = np.stack([np.zeros_like(h), green * (1 - yard), land * yard, mud], -1); w[..., 0] = np.maximum(0, 1 - w.sum(-1)); return w.astype(F)
 
 def town(x, z, h):

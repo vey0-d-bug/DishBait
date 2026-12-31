@@ -54,7 +54,7 @@ The first version was laid beside 20 public photos that the US Geological Survey
 
 ## Shape
 
-- The wrecks rest at the same heights as before, to a millimetre. Depth is 45 to 50.5 ft within 100 m of the middle, the whole range is still 40 to 73 ft.
+- The ground under all this is now the real one, see [MAP.md](MAP.md). Depth is 49.5 to 54.5 ft within 130 m of the middle, and the wrecks rest where `seabed_check.py` lists them.
 - New in the 1.5 m depth map (`jersey.lvh`): the hollows and banks round the wrecks, the coarse bands, low storm hummocks.
 - New beside it: `jersey_sand.lvh`, the 200 m square with the wrecks at 10 cm, ripples and ray pits included. `Bathymetry.Load` finds it by itself, `Bathymetry.SandAt` reads it. 99% of the drawn sand is within 13 mm of it up close.
 - Drawn as 256 tiles of 12.5 m. By the wrecks a point every 5 cm, further out every 10. Three or four versions each for distance, with a skirt that closes the cracks between them.

@@ -2,7 +2,7 @@
 
 A fishing game for Windows PC, built in Unity 7 with the High Definition Render Pipeline. Fish live in a simulated ecosystem and remember the lures that hooked them. The line, rod, drag, tide and boats run on physics, and AI anglers fish next to you.
 
-Every model, texture, landscape and sound is made by code in this repository or by our own Blender scripts. There are no bought or downloaded assets.
+Every model, texture, landscape and sound is made by code in this repository or by our own Blender scripts. There are no bought or downloaded assets. The shape of the Jersey map comes from public-domain surveys by NOAA and the USGS, see [docs/MAP.md](docs/MAP.md).
 
 ![Jersey Shore: the drift rod in hand](docs/screenshots/11_jersey_drift_outfit.png)
 
@@ -14,7 +14,7 @@ Every model, texture, landscape and sound is made by code in this repository or 
 | Timberline Marina | Tackle shop, weigh-in table, fish market |
 | Nordic Fjord | Cod, halibut and the Leviathan, in heavy seas |
 | Chinook Run | Chinook salmon in fast water |
-| Jersey Shore Reef | Summer flounder and black sea bass over sunken subway cars and a steam locomotive |
+| Jersey Shore Reef | Summer flounder and black sea bass on the real Barnegat Light Reef, 3 miles off Barnegat Inlet, with its sunken tanks and boats, and with our own subway cars and steam locomotive in the middle |
 
 ## Play
 

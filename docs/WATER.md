@@ -7,7 +7,7 @@ Everything about the Jersey reef's water in one module: tide, current, waves, wa
 | Part | How it works |
 |---|---|
 | Tide | Five real tide constituents. About 6.2 hours between slack waters, springs and neaps. |
-| Current | Worked out ahead of time by `Tools/water`: a flat model of the whole 2.4 km map, then a 3D large-swirl simulation of the reef with every doorway of the wrecks. The game scales the flood or ebb result by the tide and wind of the moment. |
+| Current | Worked out ahead of time by `Tools/water`: a flat model of the whole 10 km map with the inlet, the jetties and the bay, then a 3D large-swirl simulation of the reef with every doorway of the wrecks. The game scales the flood or ebb result by the tide and wind of the moment. |
 | Waves | Four sheets of 64 x 64 waves, half a kilometre down to 70 cm, that grow with wind and open water and break on the beach. The same seed gives the same waves on every PC. |
 | Layers | A warm layer over cold water. Wind, sun and hours move it. Oxygen falls where the temperature does. |
 | Light | Absorption and scattering for red, green and blue. Daylight is split into straight sun and sky (`SunShare`), for soft shadows under water. Sight through the surface bends and loses light as it should. |

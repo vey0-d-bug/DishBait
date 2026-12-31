@@ -6,14 +6,14 @@ import numpy as np
 import seabed, terrain
 from lvlib import F
 
-# Where the wrecks have rested since the reef was built. The current map, the sonar's shapes and the fish all count on it.
-REST = [-15.204, -14.953, -15.300, -15.214, -15.360, -14.982, -15.330, -14.974, -14.965, -15.334]
+# Where the wrecks have rested since the reef got its real ground. The current map, the sonar's shapes and the fish all count on it.
+REST = [-16.469, -16.204, -16.537, -16.421, -16.596, -16.255, -16.516, -16.185, -16.366, -16.544]
 bad = 0
 def say(ok, text): global bad; bad += not ok; print(('ok   ' if ok else 'BAD  ') + text, flush=True)
 
 n, size = 1601, 2400.; a = np.linspace(-size / 2, size / 2, n, dtype=F); k = np.abs(a) < 135; s = a[k]; H = terrain.height('jersey', *np.meshgrid(s, s))
 def sample(h, lo, step, x, z): u, v = (x - lo) / step, (z - lo) / step; i, j = int(u), int(v); u -= i; v -= j; return (h[j, i] * (1 - u) + h[j, i + 1] * u) * (1 - v) + (h[j + 1, i] * (1 - u) + h[j + 1, i + 1] * u) * v
-for r, lo, hi, mean in ((60, 45, 51.5, 47.4), (100, 44, 52, 47.5), (130, 43, 53.5, 47.6)):
+for r, lo, hi, mean in ((60, 49.3, 55, 51.5), (100, 49, 55, 51.4), (130, 49, 55, 51.4)):
     d = -H[np.ix_(np.abs(s) <= r, np.abs(s) <= r)] * 3.28084; say(d.min() > lo and d.max() < hi and abs(d.mean() - mean) < .6, f'depth within {r} m of the middle: {d.min():.1f} to {d.max():.1f} ft, {d.mean():.1f} on average')
 rest = [min(sample(H, s[0], 1.5, w[0] + math.sin(math.radians(w[2])) * i, w[1] + math.cos(math.radians(w[2])) * i) for i in range(-7, 8)) for w in seabed.REEF]
 say(max(abs(p - q) for p, q in zip(rest, REST)) < .004, 'wrecks rest at ' + ', '.join(f'{p:.3f}' for p in rest)); g = np.arange(-60, 60, .25, dtype=F); W = seabed.over(lambda x, z: seabed.weights(seabed.ground(x, z)), g, g); say(abs(W.sum(-1) - 1).max() < 1e-4 and W.min() >= 0, 'shares add up; round the wrecks: ' + ', '.join(f'{t} {100 * v:.0f}%' for t, v in zip(('fine sand', 'coarse sand', 'shell', 'silt'), W.mean((0, 1)))))
