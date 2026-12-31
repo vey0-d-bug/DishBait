@@ -13,6 +13,8 @@ namespace Leviathan.EditorTools
     public static class EyeForge
     {
         const string Raw = "GeneratedRaw/items"; public static bool Has(string item) => File.Exists($"{Raw}/{item}/{item}_eyes3.fbx");
+        /// <summary>Fish that come with finished eyes: a set-back iris, a clear dome in front of it, and lids with pictures of their own. Nothing is made up for them here.</summary>
+        public static bool OwnEyes(string item) => item == "BlackSeaBass" && File.Exists($"{Raw}/{item}/SeaBassEyelid_BaseColor.png");
         static Texture2D Read(string p) { var t = new Texture2D(2, 2, TextureFormat.RGBA32, false, true); if (!t.LoadImage(File.ReadAllBytes(p))) throw new Exception("not a picture: " + p); return t; }
         static void Write(string p, int w, int h, Color32[] px) { var t = new Texture2D(w, h, TextureFormat.RGBA32, false, true); t.SetPixels32(px); File.WriteAllBytes(p, t.EncodeToPNG()); UnityEngine.Object.DestroyImmediate(t); }
         static bool Stale(string made, params string[] from) => !File.Exists(made) || from.Any(f => File.GetLastWriteTimeUtc(f) > File.GetLastWriteTimeUtc(made));

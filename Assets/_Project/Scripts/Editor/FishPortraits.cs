@@ -25,6 +25,7 @@ namespace Leviathan.EditorTools
                 // Whole fish, head, a patch of skin, and that patch against the light. Fish are one metre long and look along +z.
                 var views = new (string what, Vector3 at, Vector3 from)[] { ("whole", new(0, 0, -.05f), flat ? new(.9f, 1.9f, .5f) : new(2.3f, .5f, .5f)), ("head", new(0, .01f, flat ? .16f : .30f), flat ? new(.22f, .55f, .28f) : new(.62f, .14f, .30f)), ("skin", new(0, .02f, .05f), flat ? new(.05f, .22f, .06f) : new(.22f, .06f, .04f)), ("shine", new(0, .02f, .05f), flat ? new(-.24f, .12f, .20f) : new(.17f, .17f, -.12f)) };
                 if (name == "Flounder") views = views.Append(("eyes", new(.028f, .028f, .398f), new(.05f, .17f, .07f))).ToArray();
+                if (name == "SeaBass") views = views.Concat(new (string, Vector3, Vector3)[] { ("mouth", new(0, -.06f, .44f), new(.20f, .05f, .16f)), ("eye", new(.05f, .03f, .36f), new(.26f, .05f, .12f)), ("tail", new(0, 0, -.42f), new(.55f, .10f, -.10f)) }).ToArray();
                 foreach (var (what, at, from) in views)
                 {
                     cam.transform.SetPositionAndRotation(at + from, Quaternion.LookRotation(-from)); for (int i = 0; i < 12; i++) cam.Render(); var old = RenderTexture.active; RenderTexture.active = rt; var t = new Texture2D(W, H, TextureFormat.RGB24, false); t.ReadPixels(new Rect(0, 0, W, H), 0, 0); t.Apply(); RenderTexture.active = old; File.WriteAllBytes($"{dir}/{name}_{what}.png", t.EncodeToPNG()); Object.DestroyImmediate(t); made++;

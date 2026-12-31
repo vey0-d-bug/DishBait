@@ -176,7 +176,7 @@ namespace Leviathan.EditorTools
             if (n.StartsWith("NetCard") && n.EndsWith("_BaseColor")) { t.mipMapsPreserveCoverage = true; t.alphaTestReferenceValue = 0.4f; t.alphaIsTransparency = true; } // twine keeps its width far away
             if (n == "T_Needles_Albedo") { t.mipMapsPreserveCoverage = true; t.alphaTestReferenceValue = 0.42f; t.alphaIsTransparency = true; }
             if (n.EndsWith("_Height")) { t.alphaSource = TextureImporterAlphaSource.None; var ps = t.GetPlatformTextureSettings("Standalone"); ps.overridden = true; ps.maxTextureSize = 8192; ps.format = TextureImporterFormat.BC4; t.SetPlatformTextureSettings(ps); } // which ground sticks out of the other where two meet
-            if (n.EndsWith("_Coat") || n.EndsWith("_Thickness") || n.StartsWith("T_") && n.Contains("_Iridescence")) { t.alphaSource = TextureImporterAlphaSource.None; var ps = t.GetDefaultPlatformTextureSettings(); ps.format = TextureImporterFormat.Automatic; ps.textureCompression = TextureImporterCompression.Compressed; t.SetPlatformTextureSettings(ps); }
+            if (n.EndsWith("_Coat") || n.EndsWith("_Thickness") && !n.StartsWith("SeaBass") /* a very fine range, which coarser packing would turn into steps */ || n.StartsWith("T_") && n.Contains("_Iridescence")) { t.alphaSource = TextureImporterAlphaSource.None; var ps = t.GetDefaultPlatformTextureSettings(); ps.format = TextureImporterFormat.Automatic; ps.textureCompression = TextureImporterCompression.Compressed; t.SetPlatformTextureSettings(ps); }
         }
     }
 }
