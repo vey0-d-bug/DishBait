@@ -76,7 +76,7 @@ namespace Leviathan.Client
         void BeginHang(SpeciesId s)
         {
             raised = 0; leaving = -1; hang = null; jawBone = held.Jaw; if (jawBone == null || !ArmHold.ByTheMouth((int)s, out jawAt, out upright)) return;
-            jawAt.At = jawBone.InverseTransformPoint(held.transform.TransformPoint(jawAt.At)); hang = new FishHang(); held.Mouth = upright ? .95f : .72f;
+            Vector3 off = held.transform.InverseTransformPoint(jawBone.position) - (Vector3)ArmHold.JawHinge((int)s); jawAt.At += (float3)Vector3.ClampMagnitude(off, .03f); /* another model of the same fish has its jaw a little higher or lower */ jawAt.At = jawBone.InverseTransformPoint(held.transform.TransformPoint(jawAt.At)); hang = new FishHang(); held.Mouth = upright ? .95f : .72f;
         }
         /// <summary>Lets the fish hang from the hand and swing. Seen from the chest, which turns with the view but does not nod with it.</summary>
         void Hang(Vector3 eye, Quaternion chest, float dt)
@@ -84,7 +84,7 @@ namespace Leviathan.Client
             float length = held.transform.localScale.x, t = Time.time; Vector3 at = (Vector3)FishHang.At(length) + new Vector3(.006f * Mathf.Sin(t * .7f), .008f * Mathf.Sin(t * 1.3f) - .55f * StillDown, .005f * Mathf.Sin(t * .9f + 1)) + Away, grip = eye + chest * at;
             hang.Step(Quaternion.Inverse(chest) * grip, length, dt); held.Limp = .25f; held.Bend = 0; held.Speed = .75f * hang.Beat; held.Phase += dt * (4 + 14 * hang.Beat);
             Vector3 hold = held.transform.InverseTransformPoint(jawBone.TransformPoint(jawAt.At)); held.transform.localPosition = Vector3.zero; held.transform.localRotation = Quaternion.identity; Quaternion turn = chest * (Quaternion)hang.Pose(hold, upright); revealRoot.SetPositionAndRotation(grip - turn * (hold * length), turn);
-            var j = new ArmHold.FishPlace { At = grip, Along = jawBone.TransformDirection(jawAt.Along), Up = jawBone.TransformDirection(jawAt.Up), Wide = jawAt.Wide * length, High = jawAt.High * length }; armL.HoldJaw(j, eye, chest, dt); armR.Show(false); // the other hand has the rod, down at the side
+            var j = new ArmHold.FishPlace { At = grip, Along = jawBone.TransformDirection(jawAt.Along), Up = jawBone.TransformDirection(jawAt.Up), Wide = jawAt.Wide * length, High = jawAt.High * length, Firm = jawAt.Firm }; armL.HoldJaw(j, eye, chest, dt); armR.Show(false); // the other hand has the rod, down at the side
         }
     }
 
