@@ -93,9 +93,17 @@ namespace Leviathan.Tests.Friends
         public void Settle() { Assert.IsTrue(Until(() => Pcs.All(p => p.Stopped || p.On), 10), "not everybody got a place on the reef"); For(1); }
         readonly Dictionary<Pc, double> fed = new(); uint seed = 1;
         /// <summary>So that a test needn't wait for the luck of a drift: now and then a flounder of 1 kg settles two metres from this player's bait on the bottom. Whether it bites is up to the fish.</summary>
-        public void Tempt(Pc p) { if (fed.TryGetValue(p, out double at) && Now - at < 8 || p.HasFish || !p.Rod.OnBottom || p.Rod.State != RigState.Out) return; fed[p] = Now; var k = Pcs.FirstOrDefault(x => !x.Stopped && x.Friends is { IsKeeper: true }); if (k == null) return; float w = seed * 2.4f; k.Sim.Fish.Add(FishSpecies.SummerFlounder, 1, (float3)p.Rod.Bait + new float3(2 * math.cos(w), 0, 2 * math.sin(w)), seed++ * 977); Tempted++; }
+        public void Tempt(Pc p, bool sure = true) { if (sure) SetHook(p); if (fed.TryGetValue(p, out double at) && Now - at < 8 || p.HasFish || !p.Rod.OnBottom || p.Rod.State != RigState.Out) return; fed[p] = Now; var k = Pcs.FirstOrDefault(x => !x.Stopped && x.Friends is { IsKeeper: true }); if (k == null) return; float w = seed * 2.4f; k.Sim.Fish.Add(FishSpecies.SummerFlounder, 1, (float3)p.Rod.Bait + new float3(2 * math.cos(w), 0, 2 * math.sin(w)), seed++ * 977); Tempted++; }
         /// <summary>For the message of a test that failed.</summary>
         public string How(Pc p) => $"after {Now:0} s, {Tempted} flounder put there, {p.Hooks} hooked, {p.Friends.Share.BitesIn} bites in, {p.Friends.Share.BitesLate} late, rod {p.Rod.State}, on the bottom {p.Rod.OnBottom}, bait {p.Rod.Bait}, tip {p.Rod.RodTip}, line out {p.Rod.LineOut:0.0}, keeper sent {string.Join(",", Pcs.Where(x => x.Friends?.Share != null).Select(x => x.Friends.Share.BitesOut))}, bad {string.Join(",", Pcs.Where(x => x.Friends?.Share != null).Select(x => x.Friends.Share.Bad))}";
+        readonly Dictionary<Pc, double> bitten = new();
+        /// <summary>The AI angler hooks only one bite in eight or so, alone just as with friends. For tests about what comes after, a bite that lasted 1.5 s on this PC is hooked for certain.</summary>
+        void SetHook(Pc p)
+        {
+            if (p.Sim == null || !p.Sim.Fish.TryGetCatch(p.Me, out var v) || v.Contact != HookContact.Mouthed || !p.Sim.Fish.Runs(v.FishId)) { bitten.Remove(p); return; } if (!bitten.TryGetValue(p, out double since)) { bitten[p] = Now; return; } if (Now - since < 1.5) return; bitten.Remove(p);
+            const System.Reflection.BindingFlags any = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic; var all = (System.Collections.IDictionary)typeof(FishModule).GetField("byId", any).GetValue(p.Sim.Fish); object agent = all[v.FishId]; var core = agent.GetType().GetField("F", any); var f = (FishCore)core.GetValue(agent);
+            f.Contact = HookContact.Hooked; f.InMouth = 1; f.Depth = 6; f.HookedAt = p.Sim.Time; f.Held = 0; f.Fear = 1; f.FleeWhy = TraceReason.Hooked; core.SetValue(agent, f);
+        }
         public int Tempted;
         public Pc Keeper => Pcs.Single(p => !p.Stopped && p.Friends is { IsKeeper: true });
         public void Dispose() { foreach (var p in Pcs) p.Dispose(); Server.Dispose(); AnglerBot.AllOnTheReef = false; }

@@ -80,7 +80,7 @@ namespace Leviathan.Tests.Friends
 
         [Test] public void Three_friends_and_AI_anglers_fish_for_five_minutes()
         {
-            using var b = new Bay(8); var a = b.Join("Ada", 0, 0); b.For(1); var c = b.Join("Bo", .04, .01, .02); var d = b.Join("Cy", .09, .03, .05); b.Settle(); double from = b.Now; long up = c.Link.Bytes, all = 0; int t = 0; b.For(300, () => { b.Tempt(c); b.Tempt(d); if (++t % 60 == 0) { OneOwner(b); all = Math.Max(all, a.Run().Length); } }); double s = b.Now - from;
+            using var b = new Bay(8); var a = b.Join("Ada", 0, 0); b.For(1); var c = b.Join("Bo", .04, .01, .02); var d = b.Join("Cy", .09, .03, .05); b.Settle(); double from = b.Now; long up = c.Link.Bytes, all = 0; int t = 0; b.For(300, () => { b.Tempt(c, false); b.Tempt(d, false); if (++t % 60 == 0) { OneOwner(b); all = Math.Max(all, a.Run().Length); } }); double s = b.Now - from;
             TestContext.WriteLine($"bites handed over {a.Friends.Share.BitesOut}, felt {c.Friends.Share.BitesIn} and {d.Friends.Share.BitesIn}, late {c.Friends.Share.BitesLate + d.Friends.Share.BitesLate}; hooked {a.Hooks} {c.Hooks} {d.Hooks}; landed {a.Caught.Count} {c.Caught.Count} {d.Caught.Count}, AI {a.Booked.Count - a.Caught.Count}; guest sends {(c.Link.Bytes - up) / s / 1000:0.0} kB/s; slowest frame {a.Slowest:0.0} {c.Slowest:0.0} {d.Slowest:0.0} ms");
             Assert.AreEqual(0, a.Friends.Share.Bad + c.Friends.Share.Bad + d.Friends.Share.Bad); Assert.AreEqual(0, a.Sim.Fish.Resets + c.Sim.Fish.Resets + d.Sim.Fish.Resets); Assert.Greater(a.Friends.Share.BitesOut, 0, "no fish took a guest's bait");
         }
