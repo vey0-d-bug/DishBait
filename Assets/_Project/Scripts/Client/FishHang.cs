@@ -30,12 +30,12 @@ namespace Leviathan.Client
         /// <summary>How the model lies: z towards the head and up, its upper side towards the eye. hold: where the hand has it, from the middle of the model, in fish lengths. Its weight comes to rest below the hand. upright: a fish that shows its side.</summary>
         public quaternion Pose(float3 hold, bool upright = false)
         {
-            if (upright) { var roll = Quat.AxisAngle(new float3(0, 0, 1), -PI / 2); return mul(Pose(rotate(roll, hold)), roll); } // the belly takes the place of the flatfish's jaw side
+            if (upright) { var roll = Quat.AxisAngle(new float3(0, 0, 1), -PI / 2); return mul(Quat.AxisAngle(new float3(0, 1, 0), Further), mul(Pose(rotate(roll, hold)), roll)); } // the belly takes the place of the flatfish's jaw side
             float3 up = new(0, 1, 0), d = normalize(new float3(hold.x, 0, hold.z - Weight)); quaternion plumb = Quat.AxisAngle(up, -atan2(d.x, d.z)) /* the way from the weight to the hand becomes the model's z */, stand = Quat.LookRotation(up, new float3(0, 0, -1));
             return mul(mul(Quat.AxisAngle(new float3(0, 0, 1), Lean.x), Quat.AxisAngle(new float3(1, 0, 0), -Lean.y)), mul(Quat.AxisAngle(up, Turn + Aside), mul(stand, plumb)));
         }
         /// <summary>The middle of its weight, ahead of the middle of the model, and how far it is turned out of the eye's way, so that one sees it is not a plate.</summary>
-        const float Weight = .05f, Aside = .42f;
+        const float Weight = .05f, Aside = .42f, Further = .30f /* its thick lips want the thumb from the side */;
 
         /// <summary>Where the hand holds it, from the middle of the shoulders at eye height. A long fish is held higher, so that more of it is in the picture.</summary>
         public static float3 At(float length) => new(-.11f, lerp(0, .04f, saturate((length - .4f) / .5f)), .42f);

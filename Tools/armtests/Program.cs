@@ -11,7 +11,7 @@ static class Program
     /// <summary>A flounder that hangs still from the hand, and its lower jaw where the hand has it, open by 21 degrees.</summary>
     public static void Hang(int species, float length, out float3 middle, out quaternion turn, out ArmHold.FishPlace jaw)
     {
-        ArmHold.ByTheMouth(species, out jaw, out bool upright); float3 pivot = upright ? new(0, -.0617f, .3855f) : new(-.0371f, 0, .3825f); quaternion open = upright ? Quat.RotateX(radians(27)) : Quat.RotateY(-radians(21)); jaw.At = pivot + rotate(open, jaw.At - pivot); turn = new FishHang().Pose(jaw.At, upright); middle = FishHang.At(length) - rotate(turn, jaw.At * length); jaw = new ArmHold.FishPlace { At = FishHang.At(length), Along = rotate(mul(turn, open), jaw.Along), Up = rotate(mul(turn, open), jaw.Up), Wide = jaw.Wide * length, High = jaw.High * length };
+        ArmHold.ByTheMouth(species, out jaw, out bool upright); float3 pivot = ArmHold.JawHinge(species); quaternion open = upright ? Quat.RotateX(radians(27)) : Quat.RotateY(-radians(21)); jaw.At = pivot + rotate(open, jaw.At - pivot); turn = new FishHang().Pose(jaw.At, upright); middle = FishHang.At(length) - rotate(turn, jaw.At * length); jaw = new ArmHold.FishPlace { At = FishHang.At(length), Along = rotate(mul(turn, open), jaw.Along), Up = rotate(mul(turn, open), jaw.Up), Wide = jaw.Wide * length, High = jaw.High * length, Firm = jaw.Firm };
     }
     static int Main(string[] a)
     {

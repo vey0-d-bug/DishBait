@@ -36,14 +36,16 @@ namespace Leviathan.Client
         public static ArmGoal Star(float3 spool, float3 along, float3 up, float[] fingers) { float3 side = cross(up, along); return Knob(spool + side * .044f + up * -.0075f + along * -.0095f, side, fingers); }
 
         /// <summary>The lower jaw between thumb and index finger, the thumb in the mouth. Along points from the fingers to the thumb, Up along the jaw to its tip, Wide is half the thickness.</summary>
-        public static ArmGoal Jaw(in FishPlace p, float[] fingers) { ArmSolver.Between(ArmData.Jaws, p.Wide, fingers, out var at, out var way, out var up); return new ArmGoal { At = at, Way = way, Side = up, Point = p.At, Along = p.Along, Palm = p.Up, Firm = .4f }; }
+        public static ArmGoal Jaw(in FishPlace p, float[] fingers) { ArmSolver.Between(ArmData.Jaws, p.Wide, fingers, out var at, out var way, out var up); return new ArmGoal { At = at, Way = way, Side = up, Point = p.At, Along = p.Along, Palm = p.Up, Firm = p.Firm > 0 ? p.Firm : .4f }; }
+        /// <summary>The hinge of the lower jaw on the models that these places were measured on, in fish lengths.</summary>
+        public static float3 JawHinge(int species) => species == 8 ? new float3(0, -.0747f, .3836f) : new float3(-.0371f, 0, .3825f);
         /// <summary>
-        /// Whether this fish is held up by the mouth, and where its lower jaw is taken then: on the model with the mouth shut, in fish lengths. Along points into the mouth, Up along the jaw to its tip.
+        /// Whether this fish is held up by the mouth, and where its lower jaw is taken then: on the model with the mouth shut, in fish lengths. Along points into the mouth and Up along the jaw to its tip, or where that side of the hand has to look.
         /// upright: it swims with its back up, so its left side looks at the player while it hangs. A flatfish shows its upper side.
         /// </summary>
         public static bool ByTheMouth(int species, out FishPlace jaw, out bool upright)
         {
-            upright = species == 8; jaw = upright ? new FishPlace { At = new float3(-.007f, -.0485f, .487f), Along = normalize(new float3(0, .88f, -.47f)), Up = normalize(new float3(0, .47f, .88f)), Wide = .0073f, High = .020f } // black sea bass
+            upright = species == 8; jaw = upright ? new FishPlace { At = new float3(-.0235f, -.0453f, .4865f), Along = normalize(new float3(.335f, .806f, -.488f)), Up = normalize(new float3(-.874f, .46f, .159f)), Wide = .0125f, High = .027f, Firm = 3 } // black sea bass
                 : new FishPlace { At = new float3(-.0285f, .018f, .455f), Along = normalize(new float3(.82f, 0, -.57f)), Up = normalize(new float3(.57f, 0, .82f)), Wide = .0074f, High = .017f }; return species == 7 || upright; // summer flounder
         }
 
@@ -101,7 +103,7 @@ namespace Leviathan.Client
             public void Spots(float length, out float3 belly, out float3 tail) { float more = max(0, HandRoom / length - (Belly - Tail)) * .5f; belly = new float3(0, BellyLow, Belly + more); tail = new float3(0, TailLow, Tail - (Flat ? more : 0)); if (!Flat) belly.z += more; }
         }
         /// <summary>One of the two places in the world or seen from the shoulders: the lowest point of the skin, the way the fish runs from head to tail, its upper side, and half its width and height there in metres.</summary>
-        public struct FishPlace { public float3 At, Along, Up; public float Wide, High; }
+        public struct FishPlace { public float3 At, Along, Up; public float Wide, High; /** How firmly the hand keeps its side to Up, for a jaw. Zero for the usual. */ public float Firm; }
         const float HandRoom = .115f;
         /// <summary>By the number of the species (SpeciesId). A new round fish does well enough with the salmon's numbers, a new flat one needs its own.</summary>
         public static FishHold Fish(int species) => species switch
