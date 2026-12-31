@@ -100,7 +100,7 @@ public static class Checks
 
     static void Currents(World w, ReefWater sea, Bathymetry bed)
     {
-        Near("map grid is the big depth map's size", sea.Constants.MapSize, bed.Coast.Size, .01); Near("and its texels fill it", MathF.Round(sea.Constants.MapSize / sea.Constants.MapTexel) * sea.Constants.MapTexel, sea.Constants.MapSize, .01); var f = sea.Currents; double worst = 0, size = 0; int n = 0; float top = -100; var middle = sea.Wrecks.All[..10]; foreach (var wreck in middle) top = Math.Max(top, wreck.Position.y + wreck.Height); float under = -sea.Depth - .5f;
+        Near("map grid is the depth map's", (bed.Resolution - 1) * sea.Constants.MapTexel, sea.Constants.MapSize, .01); var f = sea.Currents; double worst = 0, size = 0; int n = 0; float top = -100; var middle = sea.Wrecks.All[..10]; foreach (var wreck in middle) top = Math.Max(top, wreck.Position.y + wreck.Height); float under = -sea.Depth - .5f;
         // Water can't pile up. Compare what flows into 6 m blocks of open water in the box with what flows out.
         for (float x = f.Origin.x + 12; x < f.Origin.x + f.Size.x - 18; x += 6) for (float z = f.Origin.z + 12; z < f.Origin.z + f.Size.z - 18; z += 6)
             {
@@ -152,9 +152,9 @@ public static class Checks
     /// <summary>The real place: reef, open water, inlet and beach, and the way between them.</summary>
     static void Place(World w, ReefWater sea, Bathymetry bed)
     {
-        // From the reef past the ends of the jetties and through the inlet into the bay, in a boat that keeps to the deepest water within 60 m of the straight line.
-        var way = new[] { new Vector2(0, 0), new Vector2(-5300, 0), new Vector2(-5700, 250), new Vector2(-6300, 750) }; float shallow = 99, where = 0; for (int leg = 1; leg < way.Length; leg++) { Vector2 a = way[leg - 1], b = way[leg], side = new Vector2(a.y - b.y, b.x - a.x).normalized; int n = (int)((b - a).magnitude / 20); for (int i = 0; i <= n; i++) { Vector2 p = a + (b - a) * ((float)i / n); float d = 0; for (int k = -15; k <= 15; k++) { Vector2 q = p + side * (4 * k); d = Math.Max(d, bed.DepthAt(q.x, q.y)); } if (d < shallow) { shallow = d; where = p.x; } } }
-        Check("a boat has 10 ft of water from the reef into the inlet", shallow > 2.9f, $"{3.28084f * shallow:0.0} ft at the shallowest, {-where / 1852:0.0} nautical miles west of the reef");
+        // Fill the water that is deep enough, from the reef on, and see whether it reaches the lighthouse. Low tide takes 36 cm off.
+        const int N = 1250; const float step = 8, deep = 3.05f + .36f; var seen = new bool[N * N]; var todo = new Queue<int>(); int Cell(float x, float z) => (int)((z + 5200) / step) * N + (int)((x + 8000) / step); todo.Enqueue(Cell(0, 0)); while (todo.Count > 0) { int c = todo.Dequeue(), i = c % N, j = c / N; if (seen[c] || bed.DepthAt(i * step - 8000 + 4, j * step - 5200 + 4) < deep) continue; seen[c] = true; if (i > 0) todo.Enqueue(c - 1); if (i < N - 1) todo.Enqueue(c + 1); if (j > 0) todo.Enqueue(c - N); if (j < N - 1) todo.Enqueue(c + N); }
+        Check("a boat has 10 ft of water at low tide from the reef to the lighthouse", seen[Cell(-6800, 880)], "a way without a gap");
         double seam = 0, sand = 0; for (int i = -1195; i <= 1195; i += 5) foreach (var (x, z, ox, oz) in new (float, float, float, float)[] { (i, 1199.9f, 0f, .2f), (i, -1199.9f, 0f, -.2f), (1199.9f, i, .2f, 0f), (-1199.9f, i, -.2f, 0f) }) seam = Math.Max(seam, Math.Abs(bed.HeightAt(x, z) - bed.HeightAt(x + ox, z + oz))); Check("no step in the bottom where the fine map ends", seam < .25, $"{100 * seam:0} cm at worst");
         w.ClockSeconds = 0; float most = 0, reef = 0; for (int t = 0; t < 60; t++) { w.ClockSeconds = t * 1500; sea.Step(SimLoops.Macro, 0, 1); var v = sea.Sample(new float3(-6250, -2, 700)).Flow; most = Math.Max(most, MathF.Sqrt(v.x * v.x + v.z * v.z)); v = sea.Sample(new float3(200, -5, 200)).Flow; reef = Math.Max(reef, MathF.Sqrt(v.x * v.x + v.z * v.z)); } Check("the inlet runs hard and the reef doesn't", most > .9f && most < 2.4f && reef < .5f, $"{1.94384f * most:0.0} knots in the inlet, {1.94384f * reef:0.0} on the reef");
         // The list by place has to find what a look at everything finds, and nothing may hang in the water or lie buried.
