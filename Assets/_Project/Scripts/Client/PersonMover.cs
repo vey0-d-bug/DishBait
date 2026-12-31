@@ -25,7 +25,7 @@ namespace Leviathan.Client
             }
             if (!feet.enabled || (feet.transform.position - pos).sqrMagnitude > 1e-6f) { feet.enabled = false; feet.transform.position = pos; feet.enabled = true; }
             float here = bed.HeightAt(pos.x, pos.z); bool onLand = pos.y < here + .03f; Vector3 normal = onLand ? bed.NormalAt(pos.x, pos.z) : Vector3.up, step = Body.Drive(dt, wish, top, jump, normal, Mathf.Max(0, sea - pos.y), current, load); bool was = Body.Grounded; if (was) step.y -= .06f;
-            var hit = feet.Move(step); Vector3 p = feet.transform.position; float half = bed.Size * .47f; p.x = Mathf.Clamp(p.x, -half, half); p.z = Mathf.Clamp(p.z, -half, half); float ground = bed.HeightAt(p.x, p.z); bool below = (hit & CollisionFlags.Below) != 0 && Body.Vel.y <= .01f;
+            var hit = feet.Move(step); Vector3 p = feet.transform.position; bed.KeepIn(ref p, bed.Size * .03f); float ground = bed.HeightAt(p.x, p.z); bool below = (hit & CollisionFlags.Below) != 0 && Body.Vel.y <= .01f;
             if (ground > pos.y + .55f) { p = new Vector3(pos.x, Mathf.Max(p.y, here), pos.z); ground = here; } // a cliff is a wall
             bool land = p.y <= ground + .005f || was && !below && Body.Vel.y <= .01f && p.y - ground < .30f; if (land) p.y = ground; bool afloat = sea - p.y > 1.36f; Body.Settle(dt, p - pos, (land || below) && !afloat);
             if (Body.Swimming && (jump || wish.sqrMagnitude > .1f && (hit & CollisionFlags.Sides) != 0)) TryClimb(p, wish, sea);

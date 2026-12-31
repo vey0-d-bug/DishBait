@@ -5,13 +5,14 @@ import math, os, struct
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 import numpy as np
+import barnegat
 from lvlib import noise, fbm, smooth, lerp, F
 
 # Wrecks on the reef: x, z, yaw, roll, kind, and the height of the sand they rest on. WorldLayout.cs holds the same places.
-# With that last number each wreck lies exactly where it lay before the bottom was remade. After a change of shape, seabed_check.py says what they must become.
-REEF = [(3, 13, 24, 7, 'loco', -15.2309), (-13, 6, 78, -5, 'car', -14.9560), (15, 24, 112, 12, 'car', -15.3122), (-6, 29, 8, 3, 'car', -15.2207), (24, 4, 64, -14, 'car', -15.3765),
-        (-24, 26, 140, 6, 'car', -14.9873), (9, 42, 85, -4, 'car', -15.3388), (-17, -14, 30, 9, 'car', -14.9814), (34, 30, 20, -7, 'car', -14.9722), (13, -16, 155, 4, 'car', -15.3429)]
-SHORE = -900.                      # mean line of the beach
+# With that last number each wreck lies 60 cm to a metre into the sand round it. After a change of shape, seabed_check.py says how high the wrecks rest.
+REEF = [(3, 13, 24, 7, 'loco', -16.4945), (-13, 6, 78, -5, 'car', -16.2065), (15, 24, 112, 12, 'car', -16.5490), (-6, 29, 8, 3, 'car', -16.4273), (24, 4, 64, -14, 'car', -16.6104),
+        (-24, 26, 140, 6, 'car', -16.2600), (9, 42, 85, -4, 'car', -16.5248), (-17, -14, 30, 9, 'car', -16.1917), (34, 30, 20, -7, 'car', -16.3722), (13, -16, 155, 4, 'car', -16.5522)]
+WIDE = 800.                        # out to here (square, from the middle) the survey gets the small shapes it couldn't see; from there on it is drawn as it is
 SWELL = (-.90, .436)               # the way the summer swell runs (WaveField.cs): west-northwest, so crests lie a little east of north
 NEAR = 200.                        # side of the square with full detail, metres
 SAND, COARSE, SHELL, SILT = 0, 1, 2, 3   # columns of weights()
@@ -108,9 +109,9 @@ def coarse_mask(x, z):
     """
     wx, wz = x + 16 * f2(x / 46, z / 46, 3, 421), z + 11 * f2(x / 31, z / 31, 3, 422); b = f2(wx / 120, wz / 34, 2, 423) + .10 * f2(x / 3.4, z / 3.4, 3, 424); return smooth(.145, .235, b), smooth(.09, .34, b)
 
-def depth(x, z, w):
-    """Depth of the smooth ground, the same as before the overhaul: 40 to 73 ft over the fishing grounds, about 50 at the wrecks. w: metres to the water's edge."""
-    out = x - SHORE; bar = 1.8 * np.exp(-((out - 95) / 26) ** 2); dep = np.minimum(.003 * w, 3.8) + 3.6 * smooth(10, 160, out) + 5 * smooth(140, 560, out) + 3.1 * smooth(520, 850, out) + 6.5 * smooth(1000, 1900, out) + 1.6 * fbm(x / 230, z / 420, 0, 3, 61) * smooth(300, 700, out) - bar; dep = np.minimum(dep, 21.7); return np.where(out < 20, np.minimum(6.5, .10 * w + 1.5), dep).astype(F)
+def depth(x, z):
+    """Depth of the smooth ground: the real reef, 48 to 54 ft round the wrecks and 45 to 65 over the rest of the fishing grounds. See barnegat.py."""
+    return -barnegat.smooth_(x, z)
 
 def pits(x, z):
     """Hollows that skates and rays dig for clams, 40 to 80 cm wide, with a little heap on one side. About one in 60 square metres."""
@@ -131,12 +132,13 @@ def ground(x, z, fine=True):
         g.trough = lerp(lerp((1 - p) / 2 * m, (1 - q) / 2 * n, g.sharp), (1 - o) / 2 * l, g.moat)   # 1 in the bottom of a ripple, 0 on its crest: shell bits roll in there and stay
     return g
 
-def surface(g, w):
-    """Height of the sea floor (metres, water level 0). w: metres to the water's edge. The ripples and pits are only in it when the ground was made fine: they are too small for the 1.5 m depth map."""
-    x, z = g.x, g.z; dep = depth(x, z, w); off = smooth(320, 520, x - SHORE); open_ = 1 - g.moat; h = .9 * fbm(x / 48, z / 48, 0, 4, 58)   # off: full detail only well off the beach
-    h = h + off * (open_ * (.17 * f2(x / 11, z / 14, 2, 441) + .07 * f2(x / 4.2, z / 5.5, 2, 442) * (1 - .5 * g.sharp) + .05 * g.still) - .30 * g.wide) - g.dig      # with the low hummocks a storm leaves behind
-    if g.fine: h = h + off * ((1 - g.under) * (.030 * f2(x / 1.3, z / 1.3, 3, 443) * (.35 + .65 * g.moat + .4 * g.still) + pits(x, z) * open_) + g.ripple)
-    h = -np.maximum(np.minimum(.03 * w, 3), dep) + h * smooth(2, 8, dep); h = lerp(h, g.bed, g.under); return (h + .012 * f2(x / .9, z / .9, 2, 444) * g.under if g.fine else h).astype(F)
+def surface(g):
+    """Height of the sea floor (metres, water level 0). The ripples and pits are only in it when the ground was made fine: they are too small for the 1.5 m depth map."""
+    x, z = g.x, g.z; open_ = 1 - g.moat; h = .55 * fbm(x / 48, z / 48, 0, 4, 58); edge = smooth(WIDE - 15, WIDE - 75, np.maximum(np.abs(x), np.abs(z)))
+    h = h + open_ * (.17 * f2(x / 11, z / 14, 2, 441) + .07 * f2(x / 4.2, z / 5.5, 2, 442) * (1 - .5 * g.sharp) + .05 * g.still) - .30 * g.wide - g.dig      # with the low hummocks a storm leaves behind
+    if g.fine: h = h + (1 - g.under) * (.030 * f2(x / 1.3, z / 1.3, 3, 443) * (.35 + .65 * g.moat + .4 * g.still) + pits(x, z) * open_) + g.ripple
+    h = lerp(h - depth(x, z), g.bed, g.under); h = h + .012 * f2(x / .9, z / .9, 2, 444) * g.under if g.fine else h
+    return (h if edge.min() >= 1 else lerp(barnegat.flat(x, z), h, edge)).astype(F)
 
 # ---------------------------------------------------------------- what the bottom is made of
 def weights(g):

@@ -287,7 +287,7 @@ namespace Leviathan.Core
             float top = f.Mode == FishMode.Hooked ? 1.2f : -0.12f - f.Length * 0.1f;
             if (f.Pos.y > top) { f.Pos.y = top; if (f.Vel.y > 0) f.Vel.y = 0; }
             if (bed > -0.25f) { Vector3 n = Bed.NormalAt(f.Pos.x, f.Pos.z); n.y = 0; f.Vel += n.normalized * dt * 4f; f.Pos += n.normalized * dt * 1.5f; }
-            float half = Bed.Size * 0.49f; f.Pos.x = Mathf.Clamp(f.Pos.x, -half, half); f.Pos.z = Mathf.Clamp(f.Pos.z, -half, half);
+            Bed.KeepIn(ref f.Pos, Bed.Size * 0.01f);
             float sp = f.Vel.magnitude;
             if (sp > 0.03f)
             {

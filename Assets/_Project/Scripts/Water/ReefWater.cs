@@ -21,6 +21,8 @@ namespace Leviathan.Water
 
         /// <summary>1 = the real tide. The player's switch for a stronger or weaker one.</summary>
         public float TideStrength = 1f;
+        /// <summary>The middle of the square of ground that is on the graphics card. WaterGpu moves it along with the player.</summary>
+        public float2 Window;
         public WeatherSample Weather { get; private set; }
         public WaterGpuConstants Constants => constants;
         public WaterState State => state;
@@ -74,7 +76,7 @@ namespace Leviathan.Water
             constants = new WaterGpuConstants
             {
                 AbsorptionPerMetre = a, ScatteringPerMetre = b, PhaseG = WaterClarity.PhaseG, TurbidityNtu = state.Ntu, SurfaceTempC = state.SurfaceTempC, DeepTempC = state.DeepTempC, ThermoclineDepth = state.ThermoclineDepth, ThermoclineWidth = WaterLayers.ThermoclineWidth,
-                MapOrigin = new float2(-Bed.Size / 2, -Bed.Size / 2), MapSize = Bed.Size, MapTexel = Bed.Size / (Bed.Resolution - 1), FlowOrigin = Currents.Origin, FlowSize = Currents.Size, TidePhase = tide, FlowScale = tide * TideStrength + state.WindCurrent / Reference, SurfaceDrift = WaterLayers.SurfaceDrift(state), SurfaceDriftDepth = WaterLayers.SurfaceDriftDepth, SalinityPpt = WaterLayers.SalinityPpt,
+                MapOrigin = new float2(Window.x - Bed.Size / 2, Window.y - Bed.Size / 2), MapSize = Bed.Size, MapTexel = Bed.Size / (Bed.Resolution - 1), FlowOrigin = Currents.Origin, FlowSize = Currents.Size, TidePhase = tide, FlowScale = tide * TideStrength + state.WindCurrent / Reference, SurfaceDrift = WaterLayers.SurfaceDrift(state), SurfaceDriftDepth = WaterLayers.SurfaceDriftDepth, SalinityPpt = WaterLayers.SalinityPpt,
                 SunDirection = Weather.SunDirection, SurfaceLux = WaterClarity.SurfaceLux(sunHeight, w.Cloud, w.Rain, (float)(clock / WorldClock.SecondsPerDay % 29.53 / 29.53), ripple, out float sunShare)
             };
             constants.SunShare = sunShare;

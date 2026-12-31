@@ -13,21 +13,21 @@ namespace Leviathan.Water
     /// </summary>
     public sealed class FlowField
     {
-        const uint Magic = 0x3146564Cu; // "LVF1"
+        const uint Magic = 0x3146564Cu, MagicOff = 0x3246564Cu; // "LVF1", and "LVF2" whose map has a centre of its own
         /// <summary>Stored whole numbers are this many to 1 m/s.</summary>
         public const float Units = 8000f;
 
-        public readonly float MapSize; public readonly int MapN;             // corners, like Bathymetry
+        public readonly float MapSize; public readonly int MapN; public readonly float2 MapMid; // corners, like Bathymetry
         public readonly float3 Origin, Size; public readonly int Nx, Ny, Nz;  // lowest corner of the box; values sit in the middle of each cell, as a 3D texture has them
         /// <summary>Depth-averaged current on the flat map: east, north. Row by row, going north.</summary>
         public readonly short[] MapFlood, MapEbb;
         /// <summary>East, up, north and turbulent speed per direction. x runs fastest, then y, then z.</summary>
         public readonly short[] BoxFlood, BoxEbb;
 
-        public FlowField(float mapSize, int mapN, short[] mapFlood, short[] mapEbb, float3 origin, float3 size, int nx, int ny, int nz, short[] boxFlood, short[] boxEbb)
+        public FlowField(float mapSize, int mapN, short[] mapFlood, short[] mapEbb, float3 origin, float3 size, int nx, int ny, int nz, short[] boxFlood, short[] boxEbb, float2 mapMid = default)
         {
             if (mapFlood.Length != mapN * mapN * 2 || mapEbb.Length != mapFlood.Length || boxFlood.Length != nx * ny * nz * 4 || boxEbb.Length != boxFlood.Length) throw new ArgumentException("flow data doesn't match its size");
-            MapSize = mapSize; MapN = mapN; MapFlood = mapFlood; MapEbb = mapEbb; Origin = origin; Size = size; Nx = nx; Ny = ny; Nz = nz; BoxFlood = boxFlood; BoxEbb = boxEbb;
+            MapSize = mapSize; MapN = mapN; MapMid = mapMid; MapFlood = mapFlood; MapEbb = mapEbb; Origin = origin; Size = size; Nx = nx; Ny = ny; Nz = nz; BoxFlood = boxFlood; BoxEbb = boxEbb;
         }
 
         /// <summary>
@@ -51,22 +51,22 @@ namespace Leviathan.Water
         /// <summary>Depth-averaged current, east and north.</summary>
         public float2 Map(float x, float z, bool flood)
         {
-            float u = Math.Clamp((x / MapSize + .5f) * (MapN - 1), 0, MapN - 1.001f), v = Math.Clamp((z / MapSize + .5f) * (MapN - 1), 0, MapN - 1.001f); int i = (int)u, j = (int)v; u -= i; v -= j;
+            float u = Math.Clamp(((x - MapMid.x) / MapSize + .5f) * (MapN - 1), 0, MapN - 1.001f), v = Math.Clamp(((z - MapMid.y) / MapSize + .5f) * (MapN - 1), 0, MapN - 1.001f); int i = (int)u, j = (int)v; u -= i; v -= j;
             var a = flood ? MapFlood : MapEbb; int o = (j * MapN + i) * 2, r = MapN * 2; const float k = 1 / Units;
             float F(int c) => ((a[o + c] * (1 - u) + a[o + 2 + c] * u) * (1 - v) + (a[o + r + c] * (1 - u) + a[o + r + 2 + c] * u) * v) * k; return new float2(F(0), F(1));
         }
 
         public static FlowField Load(byte[] file)
         {
-            using var s = new MemoryStream(file); using var h = new BinaryReader(s); if (h.ReadUInt32() != Magic) throw new InvalidDataException("not a Leviathan flow file");
+            using var s = new MemoryStream(file); using var h = new BinaryReader(s); uint magic = h.ReadUInt32(); if (magic != Magic && magic != MagicOff) throw new InvalidDataException("not a Leviathan flow file");
             using var r = new BinaryReader(new DeflateStream(s, CompressionMode.Decompress));
-            float size = r.ReadSingle(); int n = r.ReadInt32(); var o = new float3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); var e = new float3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); int x = r.ReadInt32(), y = r.ReadInt32(), z = r.ReadInt32();
-            return new FlowField(size, n, Read(r, n * n, 2), Read(r, n * n, 2), o, e, x, y, z, Read(r, x * y * z, 4), Read(r, x * y * z, 4));
+            float size = r.ReadSingle(); int n = r.ReadInt32(); var mid = magic == MagicOff ? new float2(r.ReadSingle(), r.ReadSingle()) : default; var o = new float3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); var e = new float3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()); int x = r.ReadInt32(), y = r.ReadInt32(), z = r.ReadInt32();
+            return new FlowField(size, n, Read(r, n * n, 2), Read(r, n * n, 2), o, e, x, y, z, Read(r, x * y * z, 4), Read(r, x * y * z, 4), mid);
         }
         public void Save(string path)
         {
-            using var f = File.Create(path); using (var h = new BinaryWriter(f, System.Text.Encoding.UTF8, true)) h.Write(Magic); using var w = new BinaryWriter(new DeflateStream(f, System.IO.Compression.CompressionLevel.Optimal));
-            w.Write(MapSize); w.Write(MapN); w.Write(Origin.x); w.Write(Origin.y); w.Write(Origin.z); w.Write(Size.x); w.Write(Size.y); w.Write(Size.z); w.Write(Nx); w.Write(Ny); w.Write(Nz); Write(w, MapFlood, 2); Write(w, MapEbb, 2); Write(w, BoxFlood, 4); Write(w, BoxEbb, 4);
+            using var f = File.Create(path); using (var h = new BinaryWriter(f, System.Text.Encoding.UTF8, true)) h.Write(MagicOff); using var w = new BinaryWriter(new DeflateStream(f, System.IO.Compression.CompressionLevel.Optimal));
+            w.Write(MapSize); w.Write(MapN); w.Write(MapMid.x); w.Write(MapMid.y); w.Write(Origin.x); w.Write(Origin.y); w.Write(Origin.z); w.Write(Size.x); w.Write(Size.y); w.Write(Size.z); w.Write(Nx); w.Write(Ny); w.Write(Nz); Write(w, MapFlood, 2); Write(w, MapEbb, 2); Write(w, BoxFlood, 4); Write(w, BoxEbb, 4);
         }
 
         // Each quantity by itself, as the change from the value before, low bytes and high bytes apart. That packs to about a third.
@@ -87,14 +87,16 @@ namespace Leviathan.Water
     /// <summary>What the bottom is made of, on the same grid corners as the depth map. Tools/water/bottom.py makes it from the same patterns that paint the visible sand.</summary>
     public sealed class BottomMap
     {
-        const uint Magic = 0x3142564Cu; // "LVB1"
-        public readonly int N; public readonly float Size; public readonly byte[] Id;
-        public BottomMap(int n, float size, byte[] id) { if (id.Length != n * n) throw new ArgumentException("bottom map doesn't match its size"); N = n; Size = size; Id = id; }
-        public Contracts.SubstrateId At(float x, float z) { int i = Math.Clamp((int)MathF.Round((x / Size + .5f) * (N - 1)), 0, N - 1), j = Math.Clamp((int)MathF.Round((z / Size + .5f) * (N - 1)), 0, N - 1); return (Contracts.SubstrateId)Id[j * N + i]; }
+        const uint Magic = 0x3142564Cu, MagicTwo = 0x3242564Cu; // "LVB1", and "LVB2" with a second, wider and coarser map
+        public readonly int N; public readonly float Size; public readonly float2 Mid; public readonly byte[] Id;
+        /// <summary>The coast, for places outside this square.</summary>
+        public readonly BottomMap Coast;
+        public BottomMap(int n, float size, byte[] id, float2 mid = default, BottomMap coast = null) { if (id.Length != n * n) throw new ArgumentException("bottom map doesn't match its size"); N = n; Size = size; Id = id; Mid = mid; Coast = coast; }
+        public Contracts.SubstrateId At(float x, float z) { if (Coast != null && (Math.Abs(x - Mid.x) > Size * .5f || Math.Abs(z - Mid.y) > Size * .5f)) return Coast.At(x, z); int i = Math.Clamp((int)MathF.Round(((x - Mid.x) / Size + .5f) * (N - 1)), 0, N - 1), j = Math.Clamp((int)MathF.Round(((z - Mid.y) / Size + .5f) * (N - 1)), 0, N - 1); return (Contracts.SubstrateId)Id[j * N + i]; }
         public static BottomMap Load(byte[] file)
         {
-            using var s = new MemoryStream(file); using var r = new BinaryReader(s); if (r.ReadUInt32() != Magic) throw new InvalidDataException("not a Leviathan bottom map"); int n = r.ReadInt32(); float size = r.ReadSingle();
-            using var d = new BinaryReader(new DeflateStream(s, CompressionMode.Decompress)); return new BottomMap(n, size, d.ReadBytes(n * n));
+            using var s = new MemoryStream(file); using var r = new BinaryReader(s); uint magic = r.ReadUInt32(); if (magic != Magic && magic != MagicTwo) throw new InvalidDataException("not a Leviathan bottom map"); bool two = magic == MagicTwo; int n = r.ReadInt32(), m = 0; float size = r.ReadSingle(), wide = 0; float2 mid = default; if (two) { m = r.ReadInt32(); wide = r.ReadSingle(); mid = new float2(r.ReadSingle(), r.ReadSingle()); }
+            using var d = new BinaryReader(new DeflateStream(s, CompressionMode.Decompress)); var id = d.ReadBytes(n * n); return new BottomMap(n, size, id, default, two ? new BottomMap(m, wide, d.ReadBytes(m * m), mid) : null);
         }
     }
 }

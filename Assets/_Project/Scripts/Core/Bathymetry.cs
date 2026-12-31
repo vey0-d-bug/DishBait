@@ -5,20 +5,21 @@ using UnityEngine;
 namespace Leviathan.Core
 {
     /// <summary>
-    /// Square heightfield centred on the origin. Water level is y = 0. The same file drives the rendered terrain,
+    /// Square heightfield, centred on the origin unless it says otherwise. Water level is y = 0. The same file drives the rendered terrain,
     /// the sonar, the fish and the server, so depth is one shared truth.
+    /// The Jersey reef has three of them inside each other: the sand round the wrecks at 10 cm, the reef at 1.5 m, and the coast from the reef to Barnegat Inlet at 4 m.
     /// </summary>
     public sealed class Bathymetry
     {
-        const uint Magic = 0x3148564Cu; // "LVH1"
+        const uint Magic = 0x3148564Cu, MagicOff = 0x3248564Cu; // "LVH1", and "LVH2" with a centre of its own
         public readonly int Resolution;
-        public readonly float Size;
+        public readonly float Size, MidX, MidZ;
         readonly float[] h;
 
-        public Bathymetry(int resolution, float size, float[] heights)
+        public Bathymetry(int resolution, float size, float[] heights, float midX = 0, float midZ = 0)
         {
             if (heights.Length != resolution * resolution) throw new ArgumentException("height count does not match the resolution");
-            Resolution = resolution; Size = size; h = heights;
+            Resolution = resolution; Size = size; h = heights; MidX = midX; MidZ = midZ;
         }
 
         public static Bathymetry FromFunction(int resolution, float size, Func<float, float, float> f)
@@ -41,31 +42,40 @@ namespace Leviathan.Core
             return Mathf.Abs(x) < reach && Mathf.Abs(z) < reach ? s.HeightAt(x, z) : HeightAt(x, z);
         }
 
-        /// <summary>Loads a heightfield, and with jersey.lvh also jersey_sand.lvh when it lies beside it.</summary>
+        /// <summary>The wide, coarser ground round this one, for a place that reaches further than its own square. HeightAt goes over to it by itself; the two agree where they meet.</summary>
+        public Bathymetry Coast;
+        Bathymetry Widest => Coast ?? this;
+        /// <summary>True for a point of the map, at least "rim" metres from its edge.</summary>
+        public bool Contains(float x, float z, float rim = 0) { var w = Widest; float r = w.Size * .5f - rim; return Mathf.Abs(x - w.MidX) < r && Mathf.Abs(z - w.MidZ) < r; }
+        /// <summary>Moves a point back onto the map, at least "rim" metres from its edge.</summary>
+        public void KeepIn(ref Vector3 p, float rim) { var w = Widest; float r = w.Size * .5f - rim; p.x = Mathf.Clamp(p.x, w.MidX - r, w.MidX + r); p.z = Mathf.Clamp(p.z, w.MidZ - r, w.MidZ + r); }
+
+        /// <summary>Loads a heightfield, and with jersey.lvh also jersey_sand.lvh and jersey_coast.lvh when they lie beside it.</summary>
         public static Bathymetry Load(string path)
         {
             Bathymetry b; using (var s = File.OpenRead(path)) b = Load(s);
-            string fine = Path.Combine(Path.GetDirectoryName(path) ?? "", Path.GetFileNameWithoutExtension(path) + "_sand.lvh");
-            if (File.Exists(fine)) using (var s = File.OpenRead(fine)) b.Sand = Load(s);
+            Bathymetry Beside(string part) { string f = Path.Combine(Path.GetDirectoryName(path) ?? "", Path.GetFileNameWithoutExtension(path) + part + ".lvh"); if (!File.Exists(f)) return null; using var s = File.OpenRead(f); return Load(s); }
+            b.Sand = Beside("_sand"); b.Coast = Beside("_coast");
             return b;
         }
 
         public static Bathymetry Load(Stream s)
         {
             using var r = new BinaryReader(s);
-            if (r.ReadUInt32() != Magic) throw new InvalidDataException("not a Leviathan heightfield");
-            int n = r.ReadInt32(); float size = r.ReadSingle();
+            uint magic = r.ReadUInt32(); if (magic != Magic && magic != MagicOff) throw new InvalidDataException("not a Leviathan heightfield");
+            int n = r.ReadInt32(); float size = r.ReadSingle(), midX = magic == MagicOff ? r.ReadSingle() : 0, midZ = magic == MagicOff ? r.ReadSingle() : 0;
             var bytes = r.ReadBytes(n * n * 4);
             if (bytes.Length != n * n * 4) throw new InvalidDataException("heightfield is cut short");
             var a = new float[n * n];
             Buffer.BlockCopy(bytes, 0, a, 0, bytes.Length);
-            return new Bathymetry(n, size, a);
+            return new Bathymetry(n, size, a, midX, midZ);
         }
 
         public float HeightAt(float x, float z)
         {
-            float u = Mathf.Clamp((x / Size + 0.5f) * (Resolution - 1), 0, Resolution - 1.001f);
-            float v = Mathf.Clamp((z / Size + 0.5f) * (Resolution - 1), 0, Resolution - 1.001f);
+            if (Coast != null && (Mathf.Abs(x - MidX) > Size * .5f || Mathf.Abs(z - MidZ) > Size * .5f)) return Coast.HeightAt(x, z);
+            float u = Mathf.Clamp(((x - MidX) / Size + 0.5f) * (Resolution - 1), 0, Resolution - 1.001f);
+            float v = Mathf.Clamp(((z - MidZ) / Size + 0.5f) * (Resolution - 1), 0, Resolution - 1.001f);
             int i = (int)u, j = (int)v; float fu = u - i, fv = v - j; int k = j * Resolution + i;
             return Mathf.Lerp(Mathf.Lerp(h[k], h[k + 1], fu), Mathf.Lerp(h[k + Resolution], h[k + Resolution + 1], fu), fv);
         }
@@ -87,7 +97,7 @@ namespace Leviathan.Core
             {
                 float a = rng.Range(0, Mathf.PI * 2), r = radius * Mathf.Sqrt(rng.Value);
                 p = centre + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * r;
-                if (Mathf.Abs(p.x) < Size * 0.49f && Mathf.Abs(p.y) < Size * 0.49f && IsWater(p.x, p.y, minDepth)) return true;
+                if (Contains(p.x, p.y, Size * 0.01f) && IsWater(p.x, p.y, minDepth)) return true;
             }
             p = centre; return false;
         }

@@ -2,7 +2,7 @@
 import glob, numpy as np, struct, os, math
 from concurrent.futures import ThreadPoolExecutor
 from lvlib import *
-import lvlib, seabed
+import barnegat, lvlib, seabed
 
 # Shorelines as polygons (x, z). Inside is water.
 LAKES = {
@@ -10,8 +10,6 @@ LAKES = {
  'marina': [(-30,-60),(-22,0),(-18,20),(-4,29),(10,34),(22,52),(60,90),(50,160),(120,260),(200,300),(330,220),(360,60),(280,-80),(120,-140),(0,-120)],
  'fjord':  [(-70,-600),(-60,-100),(-75,60),(-140,200),(-120,420),(-260,700),(-180,1000),(100,1400),(420,1200),(380,800),(520,500),(430,200),(560,-100),(480,-600),(200,-900),(0,-900)],
 }
-# Barnegat-like coast: open Atlantic to the east, a barrier beach 900 m west, cut by an inlet between two jetties.
-JERSEY_SHORE, INLET = -900., 120.
 RIVER = [(-2,-140),(3,-90),(-3,-45),(0,-10),(2,20),(-2,50),(6,85),(-4,130)]
 
 def sdf_poly(x, z, poly):
@@ -28,8 +26,7 @@ def sdf_river(x, z, halfwidth):
     return halfwidth - d
 
 def shore(name, x, z):
-    if name == 'jersey':
-        coast = JERSEY_SHORE + 26 * noise(z / 420, z * 0, 0, 3) + 5 * noise(z / 60, z * 0, 0, 4); sea = x - coast; bay = coast - 420 - x + 60 * noise(z / 260, z * 0, 0, 5); inlet = np.minimum(62 - np.abs(z - INLET - 8 * noise(x / 120, x * 0, 0, 6)), coast + 160 - x); return np.maximum(np.maximum(sea, bay), inlet)
+    if name == 'jersey': return np.clip(-40 * barnegat.flat(x, z), -400, 400)      # no line to measure from: just wet or dry, and by how much
     if name == 'river': return sdf_river(x, z, 8.5) + 1.6 * fbm(x / 9, z / 9, 0, 3, 41)
     d = sdf_poly(x, z, LAKES[name]); r = np.hypot(x, z); amp = np.interp(r, [0, 40, 200], [0.7, 2.2, 9]); f = np.interp(r, [0, 40, 200], [7, 14, 45]); return d + amp * fbm(x / 14, z / 14, 0, 4, 7) + np.interp(r, [60, 250], [0, 7]) * fbm(x / 45, z / 45, 0, 3, 9)
 
@@ -79,7 +76,6 @@ def macro(name):
         R = ridged(wx / 800, wz / 800, 7, 31); h = land * 1.6; plateau = 190 + 330 * R + 160 * fbm(wx / 500, wz / 500, 0, 4, 32); h = plateau * (1 - np.exp(-land / 85)) + smooth(300, 1500, land) * 450 * R
         # Side valleys cut the wall into separate headlands.
         h *= 0.28 + 0.72 * smooth(-.18, .22, noise(z / 330 + 3.3, x / 1500, 0, 33))
-    elif name == 'jersey': R = fbm(wx / 300, wz / 300, 0, 4, 55) * .5 + .5; h = 1.2 + 3.2 * smooth(12, 60, land) * (.5 + R)
     else:
         R = fbm(wx / 500, wz / 500, 0, 6, 51) * .5 + .5; h = .5 + land * 0.05 + smooth(8, 400, land) * (30 + 160 * R) + smooth(400, 2000, land) * 420 * ridged(wx / 1400, wz / 1400, 5, 52)
     h = np.where(d > 0, 0, h); h2 = erode(h, OUTER / (ON - 1), {'alpine': 90, 'fjord': 50}.get(name, 60)); m = smooth(0, 60, land) * .6; _macro[name] = (h2 * m + h * (1 - m)).astype(F); return _macro[name]
@@ -91,10 +87,8 @@ def crag(M, name, x, z):
 
 def height(name, x, z, fine=False):
     """Final height at any point. Water level is 0. fine: with the ripples of the Jersey sand, for meshes that are close enough to show them."""
+    if name == 'jersey': return seabed.surface(seabed.ground(x, z, fine)) if min(np.abs(x).min(), np.abs(z).min()) < seabed.WIDE else barnegat.flat(x, z)      # the real ground, with finer shapes round the reef
     d = shore(name, x, z); land = np.maximum(0, -d); w = np.maximum(0, d); r = np.hypot(x, z); far = np.interp(r, [100, 800], [0, 1])
-    if name == 'jersey':   # 40 to 75 ft over the fishing grounds, about 50 at the wrecks, with ridges and swales like the real shelf
-        dune = 1.1 * smooth(0, 20, land) + (3.2 + 2.6 * fbm(x / 26, z / 34, 0, 4, 56)) * smooth(28, 52, land) * smooth(130, 80, land) + .7 * smooth(100, 160, land)
-        return np.where(d > 0, seabed.surface(seabed.ground(x, z, fine), w), dune + .10 * fbm(x / 3, z / 3, 0, 3, 60)).astype(F)
     M = bilinear(macro(name), OUTER, x, z); rough = {'alpine': 1.0, 'fjord': 1.5, 'marina': .4, 'river': .35}[name]
     if name == 'fjord':
         near = land * 2.2 + 3 * fbm(x / 9, z / 9, 0, 5, 61); H = lerp(near, M, smooth(4, 45, land)); cl = ridged(x / 38 + z / 90, z / 38, 5, 62) - .5; H = H + smooth(3, 40, land) * (34 * cl + 13 * (ridged(x / 19, z / 23, 4, 63) - .5) + 40 * (ridged(x / 120 + z / 260, z / 95, 6, 76) - .5) * smooth(20, 90, land))

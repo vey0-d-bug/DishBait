@@ -127,7 +127,7 @@ namespace Leviathan.Net
         /// <summary>Carries on from where a player stood in another world: same spot, same boat, same anchor, and the same fish on the line.</summary>
         public void Settle(ServerPlayer p, Arrival a)
         {
-            if (!a.HasPlace) return; var s = Sectors[(int)p.Sector]; float half = s.Bed.Size * .5f; p.Yaw = a.Yaw; bool Inside(Vector3 v) => Mathf.Abs(v.x) < half && Mathf.Abs(v.z) < half;
+            if (!a.HasPlace) return; var s = Sectors[(int)p.Sector]; p.Yaw = a.Yaw; bool Inside(Vector3 v) => s.Bed.Contains(v.x, v.z);
             if (p.BoatId >= 0)
             {
                 if (!a.OnBoat || !Inside(a.BoatPos)) return; var b = s.Boat(p.BoatId); Launch(s, b, a.BoatPos, a.BoatYaw); Vector3 moved = b.Body.Pos - a.BoatPos; moved.y = 0; p.DeckPos = DeckShape.Clear(a.Deck); p.Pos = b.DeckToWorld(p.DeckPos);
