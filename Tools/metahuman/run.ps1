@@ -16,12 +16,13 @@ if ($Steps) { $env:ANGLER_STEPS = $Steps } else { Remove-Item env:ANGLER_STEPS -
 $log = "$out\unreal.log"
 $arguments = "`"$project\Anglers.uproject`" -run=pythonscript -script=`"$project\make_angler.py`" -AllowCommandletRendering -nosplash -nosound -stdout -abslog=`"$log`""
 $p = Start-Process "$Engine\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" $arguments -PassThru -WindowStyle Hidden -RedirectStandardOutput "$out\stdout.txt"
-$peak = 0; $end = (Get-Date).AddMinutes($Minutes)
+$real = 0; $charged = 0; $end = (Get-Date).AddMinutes($Minutes)
 while (-not $p.HasExited) {
     Start-Sleep 3; $p.Refresh(); if ($p.HasExited) { break }
-    $gb = $p.PrivateMemorySize64 / 1GB; if ($gb -gt $peak) { $peak = $gb }
-    if ($gb -gt $MaxGB) { Stop-Process -Id $p.Id -Force; throw ("Stopped: Unreal used {0:n1} GB, the limit is {1} GB." -f $gb, $MaxGB) }
+    # Two numbers: memory that is really in use, and what Windows charges for, which can include graphics memory. The limit goes by the larger one.
+    $real = [Math]::Max($real, $p.WorkingSet64 / 1GB); $charged = [Math]::Max($charged, $p.PrivateMemorySize64 / 1GB)
+    if ([Math]::Max($real, $charged) -gt $MaxGB) { Stop-Process -Id $p.Id -Force; throw ("Stopped at the limit of {0} GB. Peaks: {1:n1} GB in use, {2:n1} GB charged by Windows." -f $MaxGB, $real, $charged) }
     if ((Get-Date) -gt $end) { Stop-Process -Id $p.Id -Force; throw "Stopped after $Minutes minutes." }
 }
-"Unreal ended with code {0}, peak {1:n1} GB" -f $p.ExitCode, $peak
+"Unreal ended with code {0}. Peaks: {1:n1} GB in use, {2:n1} GB charged by Windows." -f $p.ExitCode, $real, $charged
 if (Test-Path "$out\report.json") { Get-Content "$out\report.json" -Raw } else { "No report was written. See $log" }
