@@ -129,6 +129,7 @@ namespace Leviathan.EditorTools
 
         [MenuItem("Leviathan/6 Build Windows player")] public static void Player()
         {
+            var bank = AssetDatabase.LoadAssetAtPath<GameAssets>(Set + "/GameAssets.asset"); if (bank == null) throw new Exception("GameAssets.asset is missing"); var kept = GameAssets.WithoutSuperseded(bank.Prefabs); if (kept.Length != bank.Prefabs.Length) { Log("left out, because there is a newer one: " + string.Join(", ", bank.Prefabs.Except(kept).Where(g => g != null).Select(g => g.name))); bank.Prefabs = kept; EditorUtility.SetDirty(bank); AssetDatabase.SaveAssets(); }
             string dir = "Builds/Leviathan"; Directory.CreateDirectory(dir); var o = new BuildPlayerOptions { scenes = EditorBuildSettings.scenes.Select(s => s.path).ToArray(), locationPathName = dir + "/Leviathan.exe", target = BuildTarget.StandaloneWindows64, options = Environment.GetEnvironmentVariable("LVN_PACK") == "0" ? BuildOptions.None : BuildOptions.CompressWithLz4 /* packing needs about 32 GB of free space, not packing 27, for a game that is a third bigger */ }; var r = BuildPipeline.BuildPlayer(o); Log($"player: {r.summary.result}, {r.summary.totalErrors} errors, {r.summary.totalSize / 1048576} MB, {r.summary.totalTime}"); if (r.summary.result != BuildResult.Succeeded && Application.isBatchMode) EditorApplication.Exit(4);
         }
     }
