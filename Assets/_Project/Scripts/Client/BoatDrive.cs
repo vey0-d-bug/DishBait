@@ -1,3 +1,4 @@
+using Leviathan.Core;
 using UnityEngine;
 
 namespace Leviathan.Client
@@ -12,6 +13,18 @@ namespace Leviathan.Client
         void Awake()
         {
             foreach (var t in GetComponentsInChildren<Transform>(true)) switch (t.name) { case "Engine0": engine[0] = t; break; case "Engine1": engine[1] = t; break; case "Prop0": prop[0] = t; break; case "Prop1": prop[1] = t; break; case "BoatWheel": wheel = t; wheelRest = t.localRotation; break; }
+        }
+        int fitted; LODGroup group; LOD[] stock; readonly Transform[] stockEngine = new Transform[2], stockProp = new Transform[2]; readonly GameObject[] hung = new GameObject[2];
+        /// <summary>Hangs a pair of outboards on the transom, at the places of the pair that the boat was built with. Number 0 is that pair itself.</summary>
+        public void Fit(GameAssets g, int which)
+        {
+            if (which == fitted) return; string model = Outboards.All[which].Model; if (model != null && !g.Has(model) || engine[0] == null || engine[1] == null) return;
+            if (stock == null) { group = engine[0].GetComponentInParent<LODGroup>(); stock = group.GetLODs(); for (int i = 0; i < 2; i++) { stockEngine[i] = engine[i]; stockProp[i] = prop[i]; } }
+            for (int i = 0; i < 2; i++) { if (hung[i] != null) Destroy(hung[i]); hung[i] = null; engine[i] = stockEngine[i]; prop[i] = stockProp[i]; stockEngine[i].gameObject.SetActive(model == null); } fitted = which; if (model == null) { group.SetLODs(stock); return; }
+            // The new pair joins the detail levels of the boat, so hull and engines change together. Both hang the same way round, or the name on the cowling would be mirrored.
+            var levels = new System.Collections.Generic.List<Renderer>[stock.Length]; for (int i = 0; i < levels.Length; i++) levels[i] = new(stock[i].renderers);
+            for (int i = 0; i < 2; i++) { var o = hung[i] = g.Spawn(model, stockEngine[i].parent); o.transform.localPosition = stockEngine[i].localPosition; engine[i] = o.transform; prop[i] = o.transform.Find("Prop"); foreach (var r in o.GetComponentsInChildren<Renderer>()) levels[Mathf.Min(r.name[^1] - '0', levels.Length - 1)].Add(r); }
+            var fresh = (LOD[])stock.Clone(); for (int i = 0; i < fresh.Length; i++) fresh[i].renderers = levels[i].ToArray(); group.SetLODs(fresh);
         }
         void LateUpdate()
         {

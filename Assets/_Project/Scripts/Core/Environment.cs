@@ -25,7 +25,7 @@ namespace Leviathan.Core
         public WorldClock(float startHour = 7.7f) { Seconds = startHour * 3600.0; }
         public void Step(float dt) => Seconds += dt * SecondsPerDay / DayLengthSeconds;
         public float Hour => (float)(Seconds % SecondsPerDay / 3600.0);
-        public int Day => (int)(Seconds / SecondsPerDay);
+        public int Day => DayOf(Seconds); public static int DayOf(double seconds) => (int)(seconds / SecondsPerDay);
         public void SetHour(float hour) => Seconds = Day * SecondsPerDay + Mathf.Repeat(hour, 24f) * 3600.0;
         /// <summary>Tidal current of a coastal sector, m/s. It turns every 6.2 hours, and is slack in between.</summary>
         public Vector3 Tide(SectorId s) => TideAt(s, Seconds);

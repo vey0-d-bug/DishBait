@@ -184,9 +184,16 @@ namespace Leviathan.Net
             return false;
         }
 
+        /// <summary>The boat menu: outboards, and whether the size and catch limits hold for this angler.</summary>
+        public void SetBoat(ServerPlayer p, int engine, bool noLimits) { p.Profile.Engine = Outboards.Clean(engine); p.Profile.NoLimits = noLimits; p.Dirty = true; }
+        /// <summary>The outboards of a boat are those its owner picked. Crews of the computer have the ones that belong to the boat.</summary>
+        public byte EngineOf(ServerBoat b) => b.Owner != 0 && Players.TryGetValue(b.Owner, out var p) ? p.Profile.Engine : (byte)0;
+
+        /// <summary>Keeps or releases the landed fish. One that the limits protect goes back even when the angler wanted to keep it: see Kept of the record.</summary>
         public CatchRecord ResolveCatch(ServerPlayer p, bool keep)
         {
             if (p.Session.State != AnglerState.TrophyReveal) return null;
+            if (keep && p.Session.Hooked is { } held) keep = p.Profile.Judge(held.Def.Id, held.Length, p.Sector, Clock.Seconds) == CatchVerdict.Keep;
             var f = p.Session.Resolve(keep, out int bounty); if (f == null) return null;
             var r = p.Profile.Book(f, p.Sector, keep, bounty, Market, Clock.Seconds); p.Dirty = true;
             Feed.Add(r); if (Feed.Count > 32) Feed.RemoveAt(0);

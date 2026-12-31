@@ -61,7 +61,7 @@ namespace Leviathan.Core
             new() { Id = SpeciesId.SummerFlounder, Name = "Summer Flounder", Sectors = new[] { SectorId.JerseyReef }, MinKg = 0.4f, TypicalKg = 1.5f, MaxKg = 10f, TrophyKg = 4.5f, LengthCoeff = 11f, TempOpt = 14, TempWidth = 5, MinOxygen = 4.5f, Bottom = true,
                 DepthMin = 5, DepthMax = 45, Strength = 14, Endurance = 0.5f, Wariness = 0.35f, Aggression = 0.7f, LightPreference = 0.2f, HatchFeeding = 0, JumpChance = 0, BasePrice = 26, Population = 44,
                 LureAffinity = A(0.1f, 0.1f, 0.45f, 0, 1f, 1f, 0.6f) },
-            new() { Id = SpeciesId.BlackSeaBass, Name = "Black Sea Bass", Sectors = new[] { SectorId.JerseyReef }, MinKg = 0.25f, TypicalKg = 0.9f, MaxKg = 4.5f, TrophyKg = 2.3f, LengthCoeff = 16f, TempOpt = 14, TempWidth = 5, MinOxygen = 4.5f,
+            new() { Id = SpeciesId.BlackSeaBass, Name = "Black Sea Bass", Sectors = new[] { SectorId.JerseyReef }, MinKg = 0.25f, TypicalKg = 0.9f, MaxKg = 4.5f, TrophyKg = 2.3f, LengthCoeff = 13.3f, TempOpt = 14, TempWidth = 5, MinOxygen = 4.5f,
                 DepthMin = 7, DepthMax = 38, Strength = 17, Endurance = 0.45f, Wariness = 0.3f, Aggression = 0.85f, LightPreference = 0.25f, HatchFeeding = 0, JumpChance = 0, BasePrice = 18, Population = 48,
                 LureAffinity = A(0.2f, 0.2f, 0.6f, 0, 0.7f, 1f, 0.7f) },
             // Sizes and body measures of these three are those of FishSpecies, where the sources stand.

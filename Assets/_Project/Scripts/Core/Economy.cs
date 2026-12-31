@@ -30,6 +30,10 @@ namespace Leviathan.Core
     {
         public string Name = "Angler"; public int Credits = 250; public float Xp; public float ConservationRep; public Loadout Gear = Loadout.Starter;
         public List<int> OwnedRods = new() { 0, 1, 4 }, OwnedReels = new() { 0, 4 }, OwnedLines = new() { 0, 1 }, OwnedLures = new() { 0, 1, 2, 3, 8 }, OwnedWeights = new() { 0, 1, 2, 3 }, OwnedLeaders = new() { 0, 1 }, OwnedSoft = new() { 0 }, OwnedNatural = new() { 0 };
+        /// <summary>Which of the Outboards hangs on the boat.</summary>
+        public byte Engine;
+        /// <summary>The angler has switched New Jersey's size and catch limits off. What they keep is counted all the same.</summary>
+        public bool NoLimits; public DayBag Today = new();
         static readonly List<int> everyColour = new() { 0, 1, 2, 3 }; public const int Slots = 9;
         public List<CatchRecord> TrophyWall = new(), Logbook = new();
         public int Level => 1 + Mathf.FloorToInt(Mathf.Sqrt(Xp / 60f));
@@ -51,12 +55,15 @@ namespace Leviathan.Core
             Credits -= Price(slot, i); Owned(slot).Add(i); return true;
         }
 
+        /// <summary>May this angler keep the fish? Limits hold on the Jersey reef only, and not for those who switched them off.</summary>
+        public CatchVerdict Judge(SpeciesId s, float metres, SectorId sector, double now) => NoLimits || sector != SectorId.JerseyReef ? CatchVerdict.Keep : JerseyLimits.Judge(s, metres, Today.Count(s, WorldClock.DayOf(now)));
+
         /// <summary>Books a landed fish. Keeping sells it, or hangs a trophy on the wall. Releasing earns reputation.</summary>
         public CatchRecord Book(Fish f, SectorId sector, bool keep, int bounty, FishMarket market, double now)
         {
             var r = new CatchRecord { Angler = Name, Species = f.Def.Id, Kg = f.Kg, LengthM = f.Length, Sector = sector, When = now, Kept = keep, FishName = f.Name };
             Xp += 8f + 30f * f.Kg / f.Def.TypicalKg;
-            if (keep) { r.Value = market.Sell(f.Def.Id, f.Kg); if (f.IsTrophy) TrophyWall.Add(r); }
+            if (keep) { if (sector == SectorId.JerseyReef) Today.Add(f.Def.Id, WorldClock.DayOf(now)); r.Value = market.Sell(f.Def.Id, f.Kg); if (f.IsTrophy) TrophyWall.Add(r); }
             else { ConservationRep += 1f + 4f * Mathf.Clamp(f.Kg / f.Def.TrophyKg, 0, 3); Xp += 10f; }
             Credits += r.Value + bounty; Logbook.Add(r); if (Logbook.Count > 200) Logbook.RemoveAt(0); return r;
         }
@@ -68,11 +75,11 @@ namespace Leviathan.Core
             p.Name ??= "Angler"; p.Credits = Mathf.Clamp(p.Credits, 0, 100000000); if (!(p.Xp >= 0 && p.Xp < 1e9f)) p.Xp = 0; if (!(p.ConservationRep >= 0 && p.ConservationRep < 1e9f)) p.ConservationRep = 0; p.Logbook ??= new(); p.TrophyWall ??= new();
             p.OwnedRods ??= new(); p.OwnedReels ??= new(); p.OwnedLines ??= new(); p.OwnedLures ??= new(); p.OwnedWeights ??= new(); p.OwnedLeaders ??= new(); p.OwnedSoft ??= new(); p.OwnedNatural ??= new();
             for (int s = 0; s < Slots; s++) { if (s == 7) continue; int k = s, n = CountOf(s); var l = p.Owned(s); l.RemoveAll(i => i < 0 || i >= n); foreach (int i in fresh.Owned(k)) if (!l.Contains(i)) l.Add(i); }
-            if (!p.Owns(p.InlandGear)) p.InlandGear = Loadout.Starter; if (!p.Owns(p.Gear)) p.Gear = p.InlandGear; return p;
+            if (!p.Owns(p.InlandGear)) p.InlandGear = Loadout.Starter; if (!p.Owns(p.Gear)) p.Gear = p.InlandGear; p.Engine = Outboards.Clean(p.Engine); if (p.Today?.Kept == null || p.Today.Kept.Count > 500) p.Today = new(); return p;
         }
 
         public void Save(string path) { Directory.CreateDirectory(Path.GetDirectoryName(path)); string tmp = path + ".tmp"; File.WriteAllText(tmp, JsonUtility.ToJson(this, true)); if (File.Exists(path)) File.Replace(tmp, path, path + ".bak"); else File.Move(tmp, path); }
-        public static PlayerProfile Load(string path) { try { if (File.Exists(path)) { var p = JsonUtility.FromJson<PlayerProfile>(File.ReadAllText(path)); if (p != null && p.Gear.Valid) return p; } } catch (Exception e) when (e is IOException or ArgumentException) { Debug.LogWarning($"Save {path} could not be read: {e.Message}"); } return null; }
+        public static PlayerProfile Load(string path) { try { if (File.Exists(path)) { var p = JsonUtility.FromJson<PlayerProfile>(File.ReadAllText(path)); if (p != null && p.Gear.Valid) { p.Engine = Outboards.Clean(p.Engine); p.Today = new(); /* the clock starts at day 0 with every launch */ return p; } } } catch (Exception e) when (e is IOException or ArgumentException) { Debug.LogWarning($"Save {path} could not be read: {e.Message}"); } return null; }
     }
 
     /// <summary>Heaviest catches weighed in at Timberline Marina.</summary>

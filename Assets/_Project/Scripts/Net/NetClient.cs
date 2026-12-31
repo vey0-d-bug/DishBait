@@ -89,6 +89,8 @@ namespace Leviathan.Net
             if (UsingUdp) SendUdp(Msg.Input, Body); else tcp.SendFast(Msg.Input, Body);
         }
         public void SetGear(Loadout g) => tcp?.Send(Msg.SetGear, w => w.Put(g));
+        /// <summary>What was picked in the boat menu: the outboards, and whether the size and catch limits hold.</summary>
+        public void SetBoat(int engine, bool noLimits) => tcp?.Send(Msg.Boat, w => { w.Write((byte)engine); w.Write(noLimits); });
         public void Buy(int slot, int i) => tcp?.Send(Msg.Buy, w => { w.Write((byte)slot); w.Write((byte)i); });
         public void Resolve(bool keep) => tcp?.Send(Msg.Resolve, w => w.Write(keep));
         public void Travel(SectorId s) => tcp?.Send(Msg.Travel, w => w.Write((byte)s));
@@ -134,7 +136,7 @@ namespace Leviathan.Net
                         }
                         Prune(Players, t); break;
                     }
-                case Msg.Boats: { double t = r.ReadDouble(); int n = r.ReadByte(); for (int i = 0; i < n; i++) { var b = new BoatState { Id = r.ReadUInt16(), Pos = r.V3(), Rot = r.Q(), Speed = r.Half(), Anchor = (AnchorState)r.ReadByte(), AnchorAt = r.V3(), Owner = r.ReadUInt32(), TiedTo = r.ReadUInt16() }; Get(Boats, b.Id).Push(t, b); } Prune(Boats, t); break; }
+                case Msg.Boats: { double t = r.ReadDouble(); int n = r.ReadByte(); for (int i = 0; i < n; i++) { var b = new BoatState { Id = r.ReadUInt16(), Pos = r.V3(), Rot = r.Q(), Speed = r.Half(), Anchor = (AnchorState)r.ReadByte(), AnchorAt = r.V3(), Owner = r.ReadUInt32(), TiedTo = r.ReadUInt16(), Engine = Outboards.Clean(r.ReadByte()) }; Get(Boats, b.Id).Push(t, b); } Prune(Boats, t); break; }
                 case Msg.Fish: { double t = r.ReadDouble(); int n = r.ReadByte(); for (int i = 0; i < n; i++) { var f = new FishState { Id = r.ReadUInt32(), Species = (SpeciesId)r.ReadByte(), Kg = r.Half(), Pos = r.V3(), Yaw = r.Angle(), Pitch = r.Angle(), TailPhase = r.Half(), Mode = (FishMode)r.ReadByte(), Stamina = r.ReadByte() / 255f, Hue = r.ReadSByte() / 127f }; Get(Fish, f.Id).Push(t, f); } Prune(Fish, t); break; }
             }
         }

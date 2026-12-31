@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Leviathan.Core
 {
-    public enum LineMaterial : byte { Mono, Braid, Fluoro }
+    public enum LineMaterial : byte { Mono, Braid, Fluoro, Wire }
 
     [Serializable] public sealed class RodDef { public string Name; public float Length, ModulusGPa, ButtRadius, TipRadius, WallRatio, CastWeightMin, CastWeightMax, Sensitivity; public int Price; public Color Accent; /** Stiff grip in metres. */ public float Handle = 0.57f; }
     [Serializable] public sealed class ReelDef { public string Name; public bool Baitcaster; /** Conventional reel in free spool: the rig goes straight down instead of being cast. */ public bool Drops; public float MaxDragKg, RetrievePerTurn, GearRatio, Smoothness, SpoolCapacity; public int Price; public Color Accent; }
@@ -39,6 +39,8 @@ namespace Leviathan.Core
             new() { Name = "Fluoro leader 1 m, 9 kg", Length = 1f, Price = 30, Line = new() { Name = "Fluoro leader 9 kg", Material = LineMaterial.Fluoro, BreakKg = 9, DiameterMm = 0.33f, StretchPercent = 14, Visibility = 0.12f, AbrasionResistance = 0.9f, Density = 1.78f } },
             new() { Name = "Fluoro leader 1.5 m, 18 kg", Length = 1.5f, Price = 60, Line = new() { Name = "Fluoro leader 18 kg", Material = LineMaterial.Fluoro, BreakKg = 18, DiameterMm = 0.50f, StretchPercent = 14, Visibility = 0.2f, AbrasionResistance = 0.95f, Density = 1.78f } },
             new() { Name = "Mono shock leader 3 m, 36 kg", Length = 3f, Price = 90, Line = new() { Name = "Mono shock leader 36 kg", Material = LineMaterial.Mono, BreakKg = 36, DiameterMm = 0.90f, StretchPercent = 22, Visibility = 0.6f, AbrasionResistance = 1f, Density = 1.14f } },
+            // Against the teeth of bluefish. Its strength, thickness and stretch are those of LineSpec.WireLeader.
+            new() { Name = "Wire leader 45 cm, 18 kg", Length = .45f, Price = 45, Line = new() { Name = "Wire leader 18 kg", Material = LineMaterial.Wire, BreakKg = 18, DiameterMm = 0.33f, StretchPercent = 1.1f, Visibility = 0.7f, AbrasionResistance = 1.1f, Density = 7.9f } },
         };
         public static readonly RodDef[] Rods =
         {

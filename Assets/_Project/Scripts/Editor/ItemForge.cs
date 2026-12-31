@@ -122,20 +122,33 @@ namespace Leviathan.EditorTools
             levels(root, lod, new[] { .22f, .05f, .003f }); PrefabUtility.SaveAsPrefabAsset(root, $"{Dir}/New{item}.prefab"); UnityEngine.Object.DestroyImmediate(root);
         }
 
+        /// <summary>One part of a boat's file with all its detail levels, under an object at its pivot. place is where the part's own origin goes. Null keeps it where the file has it.</summary>
+        static Transform BoatPart(GameObject fbx, string item, string name, string call, Transform under, Vector3? place)
+        {
+            var parts = fbx.GetComponentsInChildren<MeshFilter>(true).GroupBy(f => f.name[..Mathf.Max(0, f.name.IndexOf("_LOD"))]).ToDictionary(g => g.Key, g => g.ToArray());
+            if (!parts.TryGetValue(name, out var from)) throw new Exception($"{item} has no part {name}, only {string.Join(", ", parts.Keys)}"); var hold = new GameObject(call).transform; hold.SetParent(under, false); hold.localPosition = place ?? from[0].transform.position;
+            foreach (var f in from) { var o = new GameObject(f.name); o.transform.SetParent(hold, false); o.transform.localRotation = f.transform.rotation; o.transform.localScale = f.transform.lossyScale; o.AddComponent<MeshFilter>().sharedMesh = f.sharedMesh; var r = o.AddComponent<MeshRenderer>(); r.sharedMaterials = f.GetComponent<MeshRenderer>().sharedMaterials.Select(m => Mat(item, m.name)).ToArray(); if (r.sharedMaterials.All(m => m.name.EndsWith("Glass"))) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; }
+            return hold;
+        }
+        /// <summary>Where the outboards of the center console hang: the pivot of the starboard engine, and that of its propeller.</summary>
+        static readonly Vector3 EngineAt = new(.45f, .470f, -5.500f), PropAt = new(.45f, -.529f, -6.048f);
+        /// <summary>
+        /// The other pair of outboards, one engine with its propeller. BoatDrive.Fit hangs it on the boat twice. It has no detail switch of its own, because it joins that of the boat.
+        /// Its folder is Outboard2, with Outboard2.fbx and the three maps of BoatEngine2. Without the folder the boat menu says that the pair isn't in this build.
+        /// </summary>
+        static void Outboard2(GameObject fbx)
+        {
+            const string item = "Outboard2"; var root = new GameObject("New" + item); foreach (var (name, want) in new[] { ("BoatEngine", EngineAt), ("BoatProp", PropAt) }) for (int i = 0; i < 3; i++) { var f = fbx.GetComponentsInChildren<MeshFilter>(true).FirstOrDefault(x => x.name == $"{name}_LOD{i}") ?? throw new Exception($"{item} has no {name}_LOD{i}"); if (Vector3.Distance(f.transform.position, want) > .005f) throw new Exception($"{item}: the pivot of {f.name} is at {f.transform.position}, not at {want}. The axes or the size of the FBX are off."); }
+            BoatPart(fbx, item, "BoatEngine", "Engine", root.transform, Vector3.zero); BoatPart(fbx, item, "BoatProp", "Prop", root.transform, PropAt - EngineAt); PrefabUtility.SaveAsPrefabAsset(root, $"{Dir}/New{item}.prefab"); UnityEngine.Object.DestroyImmediate(root);
+        }
+
         /// <summary>The new center console: hull, deck, helm and top as delivered, and the engine and its propeller twice. Places are those of its report. Props hang on their engine, so they tilt with it. Null without the files.</summary>
         public static GameObject Boat => AssetDatabase.LoadAssetAtPath<GameObject>(Dir + "/NewCenterConsole.prefab");
         static void CenterConsole(GameObject fbx, Action<GameObject, Func<Renderer, int>, float[]> levels, Func<Renderer, int> lod)
         {
-            const string item = "CenterConsole"; var root = new GameObject("New" + item); var parts = fbx.GetComponentsInChildren<MeshFilter>(true).GroupBy(f => f.name[..Mathf.Max(0, f.name.IndexOf("_LOD"))]).ToDictionary(g => g.Key, g => g.ToArray());
-            // place is where the part's own origin goes. Null keeps it where the file has it.
-            Transform Part(string name, string call, Transform under, Vector3? place)
-            {
-                if (!parts.TryGetValue(name, out var from)) throw new Exception($"{item} has no part {name}, only {string.Join(", ", parts.Keys)}"); var hold = new GameObject(call).transform; hold.SetParent(under, false); hold.localPosition = place ?? from[0].transform.position;
-                foreach (var f in from) { var o = new GameObject(f.name); o.transform.SetParent(hold, false); o.transform.localRotation = f.transform.rotation; o.transform.localScale = f.transform.lossyScale; o.AddComponent<MeshFilter>().sharedMesh = f.sharedMesh; var r = o.AddComponent<MeshRenderer>(); r.sharedMaterials = f.GetComponent<MeshRenderer>().sharedMaterials.Select(m => Mat(item, m.name)).ToArray(); if (r.sharedMaterials.All(m => m.name.EndsWith("Glass"))) r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; }
-                return hold;
-            }
+            const string item = "CenterConsole"; var root = new GameObject("New" + item); Transform Part(string name, string call, Transform under, Vector3? place) => BoatPart(fbx, item, name, call, under, place);
             foreach (var n in new[] { "BoatHull", "BoatDeck", "BoatHelm", "BoatTop", "BoatWheel" }) Part(n, n, root.transform, null);
-            Vector3 engine = new(.45f, .470f, -5.500f), prop = new(.45f, -.529f, -6.048f); foreach (int s in new[] { -1, 1 }) { var at = new Vector3(engine.x * s, engine.y, engine.z); var e = Part("BoatEngine", s < 0 ? "Engine0" : "Engine1", root.transform, at); Part("BoatProp", s < 0 ? "Prop0" : "Prop1", e, new Vector3(prop.x * s, prop.y, prop.z) - at); }
+            Vector3 engine = EngineAt, prop = PropAt; foreach (int s in new[] { -1, 1 }) { var at = new Vector3(engine.x * s, engine.y, engine.z); var e = Part("BoatEngine", s < 0 ? "Engine0" : "Engine1", root.transform, at); Part("BoatProp", s < 0 ? "Prop0" : "Prop1", e, new Vector3(prop.x * s, prop.y, prop.z) - at); }
             levels(root, lod, new[] { .30f, .07f, .002f }); var all = root.GetComponentsInChildren<Renderer>(); var box = all[0].bounds; foreach (var r in all) box.Encapsulate(r.bounds); if (box.size.z < 9 || box.size.z > 13 || box.size.x < 2.4f || box.size.x > 3.6f) throw new Exception($"{item} is {box.size} m. The axes or the size of the FBX are off.");
             PrefabUtility.SaveAsPrefabAsset(root, $"{Dir}/New{item}.prefab"); UnityEngine.Object.DestroyImmediate(root); Debug.Log($"[LVN] items: the new boat, {box.size.x:0.00} x {box.size.y:0.00} x {box.size.z:0.00} m, from z {box.min.z:0.00} to {box.max.z:0.00}");
         }
@@ -179,7 +192,7 @@ namespace Leviathan.EditorTools
                 Levels(root, Lod, new[] { .10f, .02f, .0015f }); PrefabUtility.SaveAsPrefabAsset(root, $"{Dir}/New{name}.prefab"); UnityEngine.Object.DestroyImmediate(root); made++;
             }
             if (Directory.Exists($"{Raw}/LandingNet")) { if (AssetImporter.GetAtPath($"{Dir}/LandingNet/LandingNet.fbx") is ModelImporter mi && !mi.isReadable) { mi.isReadable = true; mi.SaveAndReimport(); } LandingNet(Fbx("LandingNet"), Levels, Lod); made++; }
-            if (Directory.Exists($"{Raw}/CenterConsole")) { CenterConsole(Fbx("CenterConsole"), Levels, Lod); made++; }
+            if (Directory.Exists($"{Raw}/CenterConsole")) { CenterConsole(Fbx("CenterConsole"), Levels, Lod); made++; } if (Directory.Exists($"{Raw}/CenterConsole") && Directory.Exists($"{Raw}/Outboard2")) { Outboard2(Fbx("Outboard2")); made++; }
             Tint("ReelBody", "NewReelCopper", new Color(1.0f, .52f, .30f)); AssetDatabase.SaveAssets(); Debug.Log($"[LVN] items: {made} prefabs, {mats.Count} materials, {copied} files copied");
         }
     }

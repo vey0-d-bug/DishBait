@@ -150,7 +150,9 @@ namespace Leviathan.Client
         }
         void OnDestroy() { if (grapnel != null) { Destroy(grapnel.gameObject); Destroy(ropeR.gameObject); } foreach (var r in lineR) if (r != null) Destroy(r.gameObject); }
         /// <summary>The new center console has a finer bow: its stem enters the water at z 3.7.</summary>
-        bool Sharp { get { if (sharp == 0) sharp = GetComponent<BoatDrive>() != null ? 1 : -1; return sharp > 0; } } int sharp;
+        bool Sharp { get { if (sharp == 0) sharp = (drive = GetComponent<BoatDrive>()) != null ? 1 : -1; return sharp > 0; } } int sharp; BoatDrive drive;
+        /// <summary>The outboards that its owner picked. They change on a boat that has just appeared or lies nearly still, not under way.</summary>
+        public void Engines(GameAssets g, int which) { if (Sharp && (!init || Speed < 1.5f)) drive.Fit(g, which); }
         public ushort Id; readonly BoatRide ride = new(); Vector3 last; float y; bool init; public float Speed; public Vector3 Heading => transform.forward; float sprayT; List<GameObject> runoff;
         public void Tick(Vector3 pos, Quaternion rot, float speed, SectorRig rig, WeatherFx fx, float dt)
         {

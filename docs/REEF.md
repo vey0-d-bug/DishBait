@@ -25,8 +25,23 @@ Measured outside Unity in three worlds of eight minutes each, 1.1 NTU, boats dri
 - Twice the fish gives only about a quarter more taps. A flounder can't keep up with a bait that drifts and hops, and fish that were pricked stay wary.
 - Four rods on one boat get fewer taps each than one: the fish go back and forth between neighbouring baits.
 
+## Size and catch limits
+
+- `Core/SizeLimits.cs` holds New Jersey's numbers for 2026, with the address of the page and the day it was read. Look them up again each season. The state's own PDF (dep.nj.gov) refuses to be read by a program, so the numbers come from eregulations.com.
+- `FishRuler` turns metres into inches, down to the last full eighth. It knows no rules and no screen, so a weigh-in can use it too. `FishTape` draws it on the catch screen.
+- The game has no date, so `JerseyLimits.GameDate` stands for June 15: 3 flounder of 18 inches, 10 sea bass of 12 1/2, 5 bluefish of any size, no limit for dogfish and skate.
+- The PC of the player refuses to keep a fish outside the limits, and `WorldServer.ResolveCatch` checks again. AI anglers follow the same rule. What is kept counts for one day of the game's clock, and starts at zero with every launch.
+- Everyone switches the limits on or off for themselves in the boat menu (O).
+
+## Outboards
+
+- `Core/Outboards.cs` lists the pairs. The choice is saved in the profile, and friends see it on your boat.
+- To bring in NAMIRO: put `Outboard2.fbx` and `BoatEngine2_BaseColor.png`, `_Normal.png` and `_Mask.png` into `GeneratedRaw/items/Outboard2` and build. `ItemForge.Outboard2` checks names and pivots. Never put these files into the repository. Until then the menu says "Not in this build yet".
+- `BoatDrive.Fit` hangs the pair on the transom. It stays out of memory until somebody has picked it.
+
 ## Known gaps
 
 - Not measured: 17 rods (limit 1.5 ms on average, 4 ms at worst), the sonar on the graphics card (2.5 ms), the net model.
+- Not run in Unity yet: boat menu, ruler, change of outboards.
 - To look at: hands on the raised and lowered rod, which way a hooked fish bends, net against hull, sonar screens on the console.
 - Online play with the new rods is the next step.

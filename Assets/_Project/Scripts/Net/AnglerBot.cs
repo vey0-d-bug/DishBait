@@ -122,7 +122,7 @@ namespace Leviathan.Net
                     Vector3 to = s.LurePos - p.Pos; aimYaw = Mathf.Atan2(to.x, to.z) * Mathf.Rad2Deg; timer = 0;
                     if (s.StateTime > 900) s.Abort(); break;
                 case AnglerState.TrophyReveal:
-                    if (timer <= 0) timer = rng.Range(4f, 8f) + 0.01f; else if (timer - dt <= 0 || s.StateTime > 9f) { bool big = s.Hooked.IsTrophy; bool keep = big ? rng.Chance(0.5f) : rng.Chance(0.6f); w.ResolveCatch(p, keep); timer = 2f; if (keep && rng.Chance(big ? 1f : 0.3f)) Begin(w, p, Plan.WeighIn); }
+                    if (timer <= 0) timer = rng.Range(4f, 8f) + 0.01f; else if (timer - dt <= 0 || s.StateTime > 9f) { bool big = s.Hooked.IsTrophy; bool keep = big ? rng.Chance(0.5f) : rng.Chance(0.6f); keep = w.ResolveCatch(p, keep) is { Kept: true }; timer = 2f; if (keep && rng.Chance(big ? 1f : 0.3f)) Begin(w, p, Plan.WeighIn); }
                     break;
             }
         }

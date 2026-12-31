@@ -311,6 +311,15 @@ namespace Leviathan.Tackle.Tests
             Assert.That(thin, Is.InRange(1.8, 3.1)); Assert.That(slack, Is.InRange(thin, 3.2)); Assert.That(thick / thin, Is.InRange(3.5, 4.6)); Assert.IsTrue(double.IsPositiveInfinity(wire));
         }
 
+        /// <summary>The wire leader of the shop is 45 cm of stiff, heavy line. Lying still, drifting and with a pulling fish on, every step has to find its answer, and the wire must not jerk.</summary>
+        [Test]
+        public void TheShortWireLeaderOfTheShopStaysCalm()
+        {
+            var sea = new TestSea { DepthM = 20, Flow = new float3(0.3f, 0, 0) }; sea.Input.BrakeDial = 0.3f; var setup = TackleSetup.JerseyDrift(); setup.Rig.Leader = LineSpec.WireLeader; setup.Rig.LeaderLength = .45; var m = new TackleModule(sea); var rod = sea.Drop(m, setup); int bad = 0, lost = 0; double idle = 0, fight = 0; rod.Raised += (_, e) => { if (e == TackleEvent.RigLost) lost++; };
+            sea.Run(m, 20, _ => { if (rod.Raw->Residual > 1e-6) bad++; idle = math.max(idle, rod.SegmentPull(CoreData.Hook)); }); sea.Fish = new PullingFish { Position = rod.Bait, Kg = 3, Bed = -20, Thrust = new float3(20, 0, 0) }; sea.Run(m, 20, _ => { if (rod.Raw->Residual > 1e-6) bad++; fight = math.max(fight, rod.SegmentPull(CoreData.Hook)); });
+            TestContext.Out.WriteLine($"hardest pull on the wire {idle:F1} N without a fish, {fight:F1} N with one"); Assert.IsTrue(rod.HasFish); Assert.AreEqual(0, bad); Assert.AreEqual(0, lost); Assert.Less(idle, 30); Assert.Less(fight, 90); m.Dispose();
+        }
+
         /// <summary>A line that is reset or lost with a fish on leaves the fish behind, even while the fish's side still offers it. The next cast starts clean, and a new fish can bite.</summary>
         [Test]
         public void AResetLineLeavesItsFishBehind([Values] bool lost)

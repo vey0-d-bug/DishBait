@@ -48,6 +48,7 @@ The game starts muted. Turn the sound on in the `Esc` menu, or start it with `-s
 | Arrow keys | Drive the boat |
 | `X` | Drop the anchor, or haul it back up |
 | `T` | Tie up to a friend's boat next to yours, or cast off |
+| `O` | Boat menu: outboards, and New Jersey's size and catch limits on or off |
 | `B` | Boat stereo on or off. `N` next song, `Shift`+`N` back, `-` and `=` volume. It plays your own MP3, OGG and WAV files; choose the folder in the Esc menu |
 | `Q` | Reset the line. With a fish on, hold it to let the fish go |
 | `C` | Lure camera, full screen: mouse looks round the lure, wheel zooms, and the reel turns slowly |
@@ -131,6 +132,7 @@ The newer rod, reel, lure, rig, trout and flounder come from a separate set of B
 | `Tools/edittests.sh EditMode` | Simulation, tackle, sea, boats, economy, server rules |
 | `Tools/edittests.sh PlayMode` | Two clients and a server staying in step |
 | `Tools/menutest.sh` | Every menu, with real key presses and clicks |
+| `Tools/coretests/run.sh` | The rules, the shop, the server and online play, without Unity |
 | `Tools/bodytest.sh` | Walks, jumps, swims, anchors and fishes with real key presses |
 | `Tools/talktest.sh` | Talks to people at the marina, and measures frame time with the chat model off, idle and answering |
 | `Tools/stereotest.sh` | Plays test tones in every format on the boat stereo, silently |

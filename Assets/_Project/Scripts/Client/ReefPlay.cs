@@ -129,7 +129,7 @@ namespace Leviathan.Client
         void Gear(bool force)
         {
             var g = app.Net.Profile.Gear; if (!g.Drifts || !force && rigged is { } had && had.Equals(g)) return; var old = Rod; if (old != null && old.State != RigState.AtRod) old.ResetLine();
-            var s = Setup(g); s.Main = Line(g.LineDef); if (g.LeaderDef.Line != null) { s.Rig.Leader = Line(g.LeaderDef.Line); s.Rig.LeaderLength = Mathf.Max(.4f, g.LeaderDef.Length); }
+            var s = Setup(g); s.Main = Line(g.LineDef); if (g.LeaderDef.Line != null) { s.Rig.Leader = Line(g.LeaderDef.Line); s.Rig.LeaderLength = Mathf.Max(.4f, g.LeaderDef.Length); if (g.LeaderDef.Line.Material == LineMaterial.Wire) s.Rig.Leader.KnotStrength = LineSpec.WireLeader.KnotStrength; }
             if (!Sim.Rods.Equip(me, s)) return; rigged = g; var now = Rod; now.Raised -= OnTackle; now.Raised += OnTackle;
             Sim.Feel.Gear = new GearFeel { Line = g.LineDef.Material == LineMaterial.Braid ? Feel.LineKind.Braid : g.LineDef.Material == LineMaterial.Fluoro ? Feel.LineKind.Fluoro : Feel.LineKind.Mono, LineDiameterMm = g.LineDef.DiameterMm, LineDensity = g.LineDef.Density, StretchPercent = g.LineDef.StretchPercent, RodSensitivity = g.RodDef.Sensitivity, DragClicksPerTurn = GearFeel.Default.DragClicksPerTurn, WhinePerTurn = GearFeel.Default.WhinePerTurn };
         }
@@ -139,7 +139,7 @@ namespace Leviathan.Client
             var soft = g.Soft > 0 ? Baits.Soft[g.Soft - 1].Dyed(Baits.Colours[g.Colour]) : null; var natural = g.Natural > 0 ? Baits.Natural[g.Natural - 1] : null; TackleSetup s;
             if (g.IsJig) s = TackleSetup.JerseyJig(g.Lure == TackleCatalog.Bucktail ? Baits.Bucktail(g.LeadOunces) : Baits.Jighead(g.LeadOunces), soft, natural); else { s = TackleSetup.JerseyDrift(g.LeadOunces); s.Rig.Put(null, soft, natural); } s.RigId = ++rigs; return s;
         }
-        static LineSpec Line(LineDef d) => new() { Name = d.Name, Kind = d.Material == LineMaterial.Braid ? Tackle.LineKind.Braid : d.Material == LineMaterial.Fluoro ? Tackle.LineKind.Fluorocarbon : Tackle.LineKind.Nylon, Diameter = d.DiameterMm * .001, BreakN = d.BreakKg * 9.81, StretchAtBreak = d.StretchPercent * .01, AbrasionResistance = d.AbrasionResistance };
+        static LineSpec Line(LineDef d) => new() { Name = d.Name, Kind = d.Material == LineMaterial.Braid ? Tackle.LineKind.Braid : d.Material == LineMaterial.Fluoro ? Tackle.LineKind.Fluorocarbon : d.Material == LineMaterial.Wire ? Tackle.LineKind.Wire : Tackle.LineKind.Nylon, Diameter = d.DiameterMm * .001, BreakN = d.BreakKg * 9.81, StretchAtBreak = d.StretchPercent * .01, AbrasionResistance = d.AbrasionResistance };
 
         void Boats(float dt)
         {

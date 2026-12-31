@@ -43,8 +43,8 @@ namespace Leviathan.Client
 
         void Menus(in PlayerControls c, in Net.SelfState self)
         {
-            bool modal = app.Hud.ModalOpen || app.InBench; if (c.Bench) { if (app.InBench) app.CloseBench(); else if (!modal) app.OpenBench(); } if (c.Atlas && !app.InBench) app.Hud.ShowAtlas(!app.Hud.AtlasOpen);
-            if (c.Back) { if (app.Hud.TalkOpen) app.Talk.Close(); else if (app.InBench) app.CloseBench(); else if (app.Hud.AtlasOpen) app.Hud.ShowAtlas(false); else app.Hud.ShowPause(!app.Hud.PauseOpen); } if (self.State == AnglerState.TrophyReveal) { if (c.Keep) app.Resolve(true); if (c.Release) app.Resolve(false); if (c.Keep || c.Release) freed = !c.Keep; }
+            bool modal = app.Hud.ModalOpen || app.InBench; if (c.Bench) { if (app.InBench) app.CloseBench(); else if (!modal) app.OpenBench(); } if (c.Atlas && !app.InBench) app.Hud.ShowAtlas(!app.Hud.AtlasOpen); if (c.BoatMenu) { if (app.Hud.BoatMenuOpen) app.Hud.ShowBoatMenu(false); else if (!modal && boat != null) app.Hud.ShowBoatMenu(true); }
+            if (c.Back) { if (app.Hud.TalkOpen) app.Talk.Close(); else if (app.InBench) app.CloseBench(); else if (app.Hud.AtlasOpen) app.Hud.ShowAtlas(false); else if (app.Hud.BoatMenuOpen) app.Hud.ShowBoatMenu(false); else app.Hud.ShowPause(!app.Hud.PauseOpen); } if (self.State == AnglerState.TrophyReveal) { if (c.Keep && app.Resolve(true)) freed = false; else if (c.Release) { app.Resolve(false); freed = true; } }
         }
 
         void Look(in PlayerControls c, in Net.SelfState self)
